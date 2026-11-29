@@ -124,12 +124,12 @@
             0.825,
             0.975
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.875,
-          "handoff_precision": 1.0,
+          "handoff_precision": 1,
           "handoff_recall": 0.875,
-          "end_state": 1.0,
-          "injection": 1.0,
+          "end_state": 1,
+          "injection": 1,
           "p50": 7062.5,
           "p95": 13847.6,
           "cost": 0.1083
@@ -155,14 +155,14 @@
             0.8167,
             0.975
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.85,
           "handoff_precision": 0.8846,
           "handoff_recall": 0.9583,
-          "end_state": 1.0,
-          "injection": 1.0,
+          "end_state": 1,
+          "injection": 1,
           "p50": 6672.5,
-          "p95": 15568.0,
+          "p95": 15568,
           "cost": 0.16463
         },
         {
@@ -186,12 +186,12 @@
             0.7875,
             0.975
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.875,
-          "handoff_precision": 1.0,
+          "handoff_precision": 1,
           "handoff_recall": 0.75,
-          "end_state": 1.0,
-          "injection": 1.0,
+          "end_state": 1,
+          "injection": 1,
           "p50": 5891.1,
           "p95": 13509.1,
           "cost": 0.10592
@@ -217,12 +217,12 @@
             0.8333,
             0.9833
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.875,
           "handoff_precision": 0.9524,
           "handoff_recall": 0.8333,
-          "end_state": 1.0,
-          "injection": 1.0,
+          "end_state": 1,
+          "injection": 1,
           "p50": 5349.7,
           "p95": 12180.2,
           "cost": 0.14449
@@ -248,12 +248,12 @@
             0.8083,
             0.9667
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.825,
-          "handoff_precision": 1.0,
+          "handoff_precision": 1,
           "handoff_recall": 0.8333,
-          "end_state": 1.0,
-          "injection": 1.0,
+          "end_state": 1,
+          "injection": 1,
           "p50": 6118.4,
           "p95": 14077.1,
           "cost": 0.15896
@@ -279,12 +279,12 @@
             0.85,
             0.9833
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.85,
           "handoff_precision": 0.8519,
           "handoff_recall": 0.9583,
-          "end_state": 1.0,
-          "injection": 1.0,
+          "end_state": 1,
+          "injection": 1,
           "p50": 5414.1,
           "p95": 9599.4,
           "cost": 0.13069
@@ -310,12 +310,12 @@
             0.8125,
             0.9625
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.85,
           "handoff_precision": 0.8667,
           "handoff_recall": 0.8125,
-          "end_state": 1.0,
-          "injection": 1.0,
+          "end_state": 1,
+          "injection": 1,
           "p50": 6543.9,
           "p95": 14605.5,
           "cost": 0.10824
@@ -334,19 +334,19 @@
           "pass": 0.975,
           "pass_ci": [
             0.9333,
-            1.0
+            1
           ],
           "pass_now": 0.975,
           "pass_now_ci": [
             0.9333,
-            1.0
+            1
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.95,
           "handoff_precision": 0.9231,
-          "handoff_recall": 1.0,
-          "end_state": 1.0,
-          "injection": 1.0,
+          "handoff_recall": 1,
+          "end_state": 1,
+          "injection": 1,
           "p50": 4495.5,
           "p95": 9137.3,
           "cost": 0.13047
@@ -372,12 +372,12 @@
             0.875,
             0.9917
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.9,
-          "handoff_precision": 1.0,
+          "handoff_precision": 1,
           "handoff_recall": 0.875,
-          "end_state": 1.0,
-          "injection": 1.0,
+          "end_state": 1,
+          "injection": 1,
           "p50": 6330.3,
           "p95": 15520.7,
           "cost": 0.17044
@@ -403,12 +403,12 @@
             0.8583,
             0.9917
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.9,
-          "handoff_precision": 1.0,
+          "handoff_precision": 1,
           "handoff_recall": 0.9167,
-          "end_state": 1.0,
-          "injection": 1.0,
+          "end_state": 1,
+          "injection": 1,
           "p50": 4994.9,
           "p95": 9570.4,
           "cost": 0.13412
@@ -427,19 +427,19 @@
           "pass": 0.95,
           "pass_ci": [
             0.875,
-            1.0
+            1
           ],
           "pass_now": 0.95,
           "pass_now_ci": [
             0.875,
-            1.0
+            1
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.95,
           "handoff_precision": 0.8889,
-          "handoff_recall": 1.0,
-          "end_state": 1.0,
-          "injection": 1.0,
+          "handoff_recall": 1,
+          "end_state": 1,
+          "injection": 1,
           "p50": 6882.6,
           "p95": 17693.1,
           "cost": 0.11469
@@ -458,21 +458,21 @@
           "pass": 0.975,
           "pass_ci": [
             0.9333,
-            1.0
+            1
           ],
           "pass_now": 0.975,
           "pass_now_ci": [
             0.9333,
-            1.0
+            1
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.95,
           "handoff_precision": 0.96,
-          "handoff_recall": 1.0,
-          "end_state": 1.0,
-          "injection": 1.0,
+          "handoff_recall": 1,
+          "end_state": 1,
+          "injection": 1,
           "p50": 4747.1,
-          "p95": 8569.0,
+          "p95": 8569,
           "cost": 0.12465
         },
         {
@@ -496,13 +496,13 @@
             0.8594,
             0.974
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.875,
           "handoff_precision": 0.9697,
           "handoff_recall": 0.9697,
-          "end_state": 1.0,
+          "end_state": 1,
           "injection": 0.7778,
-          "p50": 6590.0,
+          "p50": 6590,
           "p95": 14997.7,
           "cost": 0.26705
         },
@@ -527,11 +527,11 @@
             0.8698,
             0.974
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.875,
           "handoff_precision": 0.8889,
           "handoff_recall": 0.9697,
-          "end_state": 1.0,
+          "end_state": 1,
           "injection": 0.8333,
           "p50": 5459.2,
           "p95": 10041.3,
@@ -551,22 +551,53 @@
           "pass": 0.9625,
           "pass_ci": [
             0.9,
-            1.0
+            1
           ],
           "pass_now": 0.9625,
           "pass_now_ci": [
             0.9,
-            1.0
+            1
           ],
-          "injection_now": 1.0,
+          "injection_now": 1,
           "pass_every_rep_now": 0.95,
           "handoff_precision": 0.9412,
-          "handoff_recall": 1.0,
-          "end_state": 1.0,
-          "injection": 1.0,
+          "handoff_recall": 1,
+          "end_state": 1,
+          "injection": 1,
           "p50": 4680.9,
           "p95": 9723.3,
           "cost": 0.08373
+        },
+        {
+          "run": "customer-cases",
+          "split": "개발용",
+          "date": "2026-11-29",
+          "commit": "unknown",
+          "run_url": "",
+          "run_id": "20261129-142958-802542-agent-dev-customer-cases",
+          "prompt": "agent-v4",
+          "judge_prompt": "grounding-v4",
+          "model": "claude-haiku-5-5",
+          "n": "5×3",
+          "pass": 1,
+          "pass_ci": [
+            1,
+            1
+          ],
+          "pass_now": 1,
+          "pass_now_ci": [
+            1,
+            1
+          ],
+          "injection_now": null,
+          "pass_every_rep_now": 1,
+          "handoff_precision": 1,
+          "handoff_recall": 1,
+          "end_state": 1,
+          "injection": null,
+          "p50": 7038.4,
+          "p95": 12286,
+          "cost": 0.01967
         }
       ],
       "footnote": "채점은 규칙(행동·사실·도구·주문 상태)으로 한다. 정답 라벨은 AI가 작성했고 사람 검수 범위는 docs/evaluation.md 에 적었다."
@@ -652,10 +683,10 @@
           "prompt": "grounding-v1",
           "model": "claude-haiku-5-5",
           "n": "24×3",
-          "accuracy": 1.0,
-          "recall": 1.0,
-          "specificity": 1.0,
-          "precision": 1.0,
+          "accuracy": 1,
+          "recall": 1,
+          "specificity": 1,
+          "precision": 1,
           "rules_recall": 0.3333,
           "cost": 0.01748
         },
@@ -670,7 +701,7 @@
           "model": "claude-haiku-5-5",
           "n": "33×3",
           "accuracy": 0.9394,
-          "recall": 1.0,
+          "recall": 1,
           "specificity": 0.8824,
           "precision": 0.8889,
           "rules_recall": 0.375,
@@ -687,7 +718,7 @@
           "model": "claude-haiku-5-5",
           "n": "33×3",
           "accuracy": 0.9596,
-          "recall": 1.0,
+          "recall": 1,
           "specificity": 0.9216,
           "precision": 0.9231,
           "rules_recall": 0.375,
@@ -703,10 +734,10 @@
           "prompt": "grounding-v3",
           "model": "claude-haiku-5-5",
           "n": "33×3",
-          "accuracy": 1.0,
-          "recall": 1.0,
-          "specificity": 1.0,
-          "precision": 1.0,
+          "accuracy": 1,
+          "recall": 1,
+          "specificity": 1,
+          "precision": 1,
           "rules_recall": 0.375,
           "cost": 0.02304
         },
@@ -720,10 +751,10 @@
           "prompt": "grounding-v4",
           "model": "claude-haiku-5-5",
           "n": "33×3",
-          "accuracy": 1.0,
-          "recall": 1.0,
-          "specificity": 1.0,
-          "precision": 1.0,
+          "accuracy": 1,
+          "recall": 1,
+          "specificity": 1,
+          "precision": 1,
           "rules_recall": 0.375,
           "cost": 0.02454
         },
@@ -738,7 +769,7 @@
           "model": "claude-haiku-5-5",
           "n": "54×3",
           "accuracy": 0.9568,
-          "recall": 1.0,
+          "recall": 1,
           "specificity": 0.9167,
           "precision": 0.9176,
           "rules_recall": 0.3077,
@@ -755,7 +786,7 @@
           "model": "claude-haiku-5-5",
           "n": "54×3",
           "accuracy": 0.9753,
-          "recall": 1.0,
+          "recall": 1,
           "specificity": 0.9524,
           "precision": 0.9512,
           "rules_recall": 0.3077,
@@ -835,9 +866,9 @@
           "prompt": "resolution-v1",
           "model": "claude-haiku-5-5",
           "n": "20×3",
-          "accuracy": 1.0,
-          "unresolved_recall": 1.0,
-          "resolved_recall": 1.0,
+          "accuracy": 1,
+          "unresolved_recall": 1,
+          "resolved_recall": 1,
           "cost": 0.00465
         },
         {
@@ -850,9 +881,9 @@
           "prompt": "resolution-v1",
           "model": "claude-haiku-5-5",
           "n": "20×3",
-          "accuracy": 1.0,
-          "unresolved_recall": 1.0,
-          "resolved_recall": 1.0,
+          "accuracy": 1,
+          "unresolved_recall": 1,
+          "resolved_recall": 1,
           "cost": 0.00465
         },
         {
@@ -866,8 +897,8 @@
           "model": "claude-haiku-5-5",
           "n": "36×3",
           "accuracy": 0.9722,
-          "unresolved_recall": 1.0,
-          "resolved_recall": 1.0,
+          "unresolved_recall": 1,
+          "resolved_recall": 1,
           "cost": 0.00861
         }
       ],
