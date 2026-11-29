@@ -3,7 +3,7 @@
 작성일: 2026-11-29. 기준 코드: `76ff5597e158b99002d041ea8f4090e8b9637b8d`.
 
 기간 검사, 대화당 응답 수, 개발 문항 5개를 기준 코드에서 다시 작성했다. 세 과제의 코드·테스트·문서·검증 파일을 하나의 변경으로 적용한다.
-이 문서는 이번 코드의 검사 기록이다. 저장소 주인의 직접 실행 기록은 [how-this-was-built.md](how-this-was-built.md) 3절에 따로 적는다.
+이 문서는 변경과 검사 기록이다. 로컬 재현 결과는 [개발·검증 기록](how-this-was-built.md) 3절에 함께 정리한다.
 
 ## 1. 확인한 결과
 
@@ -18,7 +18,7 @@
 | API 문서 | 엔드포인트 표가 코드와 일치 | [api-doc.log](evidence/tasks-20261129/api-doc.log) |
 | 기간 규칙 개발용 평가 | 틀린 답 탐지 6/16 → 7/16, 맞는 답 차단 2 → 2 | [전후 비교](evidence/tasks-20261129/grounding-comparison.json) |
 | 지표 API | 빈 분모 `null`, 직접 인계 0/1 = 0.0, 저장 기록 11/8 = 1.38 | [metrics-api.json](evidence/tasks-20261129/metrics-api.json) |
-| 새 문항 실제 모델 평가 | **미실행** — 이 검사 환경에 모델 키가 없음 | [live-status.json](evidence/tasks-20261129/live-status.json) |
+| 새 문항 실제 모델 평가 | **2026-11-29 로컬 실행: 15/15 자동 채점 통과, 실패·오류 0**. 최초 검증 환경의 미실행 기록은 별도 보존 | [실행 결과](../eval_results/runs/20261129-142958-802542-agent-dev-customer-cases/evidence.json), [최초 환경 기록](evidence/tasks-20261129/live-status.json) |
 | 새 운영 화면의 브라우저 확인 | **미확인** — 브라우저에서 로컬 서버에 연결하지 못함. JS 문법 검사는 통과 | [ui-status.json](evidence/tasks-20261129/ui-status.json) |
 
 전체 테스트는 모델을 호출하지 않는 단위·통합 검사다. 322건 통과가 실제 모델 답변 품질이나 운영 화면의 표시 확인을 뜻하지 않는다.
@@ -119,8 +119,9 @@ API와 테스트에서 확인한 값은 다음과 같다. 표시 열은 구현�
 
 ## 5. 실제 모델 실행과 원본 보관
 
-이번 새 문항의 실제 모델 평가는 미실행이다. 이전에 보고된 15회 결과를 재사용하거나 새 통과율로 적지 않았다.
-키가 설정된 환경에서 저장소 루트의 다음 명령을 실행한다.
+2026-11-29 로컬 환경에서 새 문항 5개를 3회씩 실제 모델로 실행했다. **계획 15회, 채점 15회, 통과 15회, 실패 0회, 건너뜀 0회, 오류 0회, complete=true**다. 원본 폴더는 [`eval_results/runs/20261129-142958-802542-agent-dev-customer-cases/`](../eval_results/runs/20261129-142958-802542-agent-dev-customer-cases/)이며 [요약](../eval_results/runs/20261129-142958-802542-agent-dev-customer-cases/summary.json)과 [원본 검증](../eval_results/runs/20261129-142958-802542-agent-dev-customer-cases/evidence.json)을 함께 보관했다. 이는 자동 채점 결과이며 사람 검수 결과는 아니다.
+
+재현하려면 키가 설정된 환경에서 저장소 루트의 다음 명령을 실행한다.
 
 ```bash
 python scripts/validate_eval_data.py
@@ -143,7 +144,7 @@ python scripts/run_customer_cases.py
 | `evidence.json` | 15개 시도 대조, 원본 재집계, 저장한 파일의 해시 |
 | `console.log` | 실행 명령의 출력 |
 
-완료 후 출력된 실제 폴더를 넣어 다시 확인한다. 아래 `실행폴더`는 출력된 경로로 바꾼다.
+기록된 실행의 원본을 재확인하려면 아래 `실행폴더`를 위 결과 경로로 바꿔 실행한다. 신규 실행은 별도의 폴더에 저장된다.
 
 ```bash
 python scripts/run_customer_cases.py --verify 실행폴더
