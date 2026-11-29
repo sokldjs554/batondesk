@@ -1,0 +1,16 @@
+{
+  "status": "not_run",
+  "case_ids": [
+    "A-D-CU-01",
+    "A-D-CU-02",
+    "A-D-CU-03",
+    "A-D-CU-04",
+    "A-D-CU-05"
+  ],
+  "planned_reps": 3,
+  "planned_attempts": 15,
+  "actual_live_calls": 0,
+  "reason": "No model API credential is available in this verification environment.",
+  "credential_present": false,
+  "previous_report_is_current_evidence": false
+}

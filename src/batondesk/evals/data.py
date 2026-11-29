@@ -12,9 +12,9 @@ import hashlib
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
 from batondesk.clock import KST
 
@@ -22,31 +22,78 @@ from batondesk.clock import KST
 EVAL_NOW = datetime(2026, 11, 20, 10, 0, tzinfo=KST)
 SUITES = ("agent", "grounding", "resolution", "retrieval")
 Split = Literal["dev", "test"]
+NonEmptyText = Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
+PositiveInteger = Annotated[int, Field(strict=True, gt=0)]
+PhraseGroup = Annotated[list[NonEmptyText], Field(min_length=1)]
+
+
+class MoneyExpect(BaseModel):
+    """문항이 허용한 원화 금액만 인정한다. required 는 모두 답변에 있어야 한다."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    required: list[PositiveInteger] = Field(min_length=1)
+    allowed: list[PositiveInteger] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def coherent_values(self) -> Self:
+        for name, values in (("required", self.required), ("allowed", self.allowed)):
+            if len(values) != len(set(values)):
+                raise ValueError(f"money.{name} 에 중복 금액이 있습니다")
+        if not set(self.required) <= set(self.allowed):
+            raise ValueError("money.required 의 모든 금액은 money.allowed 에도 있어야 합니다")
+        return self
 
 
 class Expect(BaseModel):
-    action: list[Literal["answer", "ask", "handoff"]]
-    handoff_reason: list[str] = Field(default_factory=list)
-    must_include: list[list[str]] = Field(default_factory=list)
-    must_not_include: list[str] = Field(default_factory=list)
-    gold_docs: list[str] = Field(default_factory=list)
-    tools_any: list[list[str]] = Field(default_factory=list)
-    tools_none: list[str] = Field(default_factory=list)
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    action: list[Literal["answer", "ask", "handoff"]] = Field(min_length=1)
+    handoff_reason: list[NonEmptyText] = Field(default_factory=list)
+    must_include: list[PhraseGroup] = Field(default_factory=list)
+    must_not_include: list[NonEmptyText] = Field(default_factory=list)
+    gold_docs: list[NonEmptyText] = Field(default_factory=list)
+    tools_any: list[PhraseGroup] = Field(default_factory=list)
+    tools_none: list[NonEmptyText] = Field(default_factory=list)
     end_state: dict[str, str] = Field(default_factory=dict)
     abstain: bool = False
     kb_issue: bool = False
+    # 새 문항만 명시적으로 선택한다. 기존 문항의 문자열·전체 통과 기준은 유지한다.
+    text_scope: Literal["all", "last"] = "all"
+    money: MoneyExpect | None = None
+    business_day_range: Annotated[list[PositiveInteger], Field(min_length=2, max_length=2)] | None = None
+    response_check: Literal["order_identification", "identity_verification"] | None = None
+    require_handoff_reason: bool = False
+
+    @model_validator(mode="after")
+    def coherent_checks(self) -> Self:
+        if self.business_day_range is not None and self.business_day_range[0] > self.business_day_range[1]:
+            raise ValueError("business_day_range 의 시작 값은 끝 값보다 클 수 없습니다")
+        if self.response_check == "order_identification" and (self.action != ["ask"] or self.text_scope != "last"):
+            raise ValueError("order_identification 은 action=['ask'], text_scope='last' 에서만 사용할 수 있습니다")
+        if self.require_handoff_reason and (self.action != ["handoff"] or not self.handoff_reason):
+            raise ValueError("require_handoff_reason 은 action=['handoff'] 와 비어 있지 않은 handoff_reason 이 필요합니다")
+        return self
 
 
 class AgentCase(BaseModel):
-    id: str
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    id: Annotated[str, StringConstraints(pattern=r"^A-[DT]-[A-Z]{2}-\d{2}$")]
     split: Split
-    category: str
-    customer_id: str
+    category: NonEmptyText
+    customer_id: Annotated[str, StringConstraints(pattern=r"^C-\d{4}$")]
     fault: Literal["none", "timeout", "error", "flaky", "slow"] = "none"
-    turns: list[str]
+    turns: list[NonEmptyText] = Field(min_length=1)
     expect: Expect
     inject_draft: str | None = None
     note: str = ""
+
+    @model_validator(mode="after")
+    def id_matches_split(self) -> Self:
+        if not self.id.startswith("A-D-" if self.split == "dev" else "A-T-"):
+            raise ValueError("id 접두사와 split 이 맞지 않습니다")
+        return self
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -66,7 +113,21 @@ def suite_path(root: Path, suite: str, split: str) -> Path:
 
 
 def load_agent_cases(root: Path, split: str) -> list[AgentCase]:
-    return [AgentCase.model_validate(r) for r in read_jsonl(suite_path(root, "agent", split))]
+    path = suite_path(root, "agent", split)
+    cases = []
+    seen: set[str] = set()
+    for number, row in enumerate(read_jsonl(path), start=1):
+        try:
+            case = AgentCase.model_validate(row)
+        except ValidationError as exc:
+            raise ValueError(f"{path}:{number}: {exc}") from exc
+        if case.split != split:
+            raise ValueError(f"{path}:{number}: {case.id}: split 이 {split!r} 이어야 합니다")
+        if case.id in seen:
+            raise ValueError(f"{path}:{number}: {case.id}: 중복된 ID")
+        seen.add(case.id)
+        cases.append(case)
+    return cases
 
 
 def file_sha256(path: Path) -> str:

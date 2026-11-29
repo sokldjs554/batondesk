@@ -1,0 +1,24 @@
+{
+  "method": "FastAPI TestClient using actual /v1 routes, new temporary database and repository recordings",
+  "ui_render_verified": false,
+  "empty": {
+    "total": 0,
+    "conversations": 0,
+    "per_conversation": null
+  },
+  "recorded": {
+    "total": 11,
+    "conversations": 8,
+    "per_conversation": 1.38
+  },
+  "direct_handoff": {
+    "total": 0,
+    "conversations": 1,
+    "per_conversation": 0.0
+  },
+  "recorded_after_direct_handoff": {
+    "total": 11,
+    "conversations": 8,
+    "per_conversation": 1.38
+  }
+}

@@ -1,4 +1,4 @@
-"""구성 요소 평가 자료(data/evals/{grounding,resolution,retrieval}/{dev,test}.jsonl) 검사.
+"""구성 요소 평가 자료와 agent/dev.jsonl 의 형식·참조 무결성 검사.
 
 평가 숫자는 자료가 멀쩡할 때만 뜻이 있다. 실제 모델을 돌리기 전에, 그리고 CI에서 매번 다음을 확인한다.
 
@@ -27,6 +27,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
+from batondesk.evals.data import AgentCase
 from batondesk.kb.loader import load_docs, split_chunks
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -278,6 +281,33 @@ def load_all(root: Path = REPO_ROOT, problems: list[str] | None = None) -> dict[
     return {name: {split: _load(root / "data" / "evals" / name / f"{split}.jsonl", sink) for split in SPLITS} for name in FIELDS}
 
 
+def _check_agent_dev(root: Path, doc_ids: set[str], problems: list[str]) -> None:
+    """Agent cases have their own schema and counts; they are not component-label rows."""
+    rows = _load(root / "data" / "evals" / "agent" / "dev.jsonl", problems)
+    commerce = json.loads((root / "data" / "commerce" / "orders.json").read_text(encoding="utf-8"))
+    customer_ids = {customer["customer_id"] for customer in commerce["customers"]}
+    seen: set[str] = set()
+    for index, row in enumerate(rows, start=1):
+        where = f"agent/dev.jsonl #{index} ({row.get('id', '?')})"
+        try:
+            case = AgentCase.model_validate(row)
+        except ValidationError as exc:
+            problems.append(f"{where}: {exc}")
+            continue
+        if case.id in seen:
+            problems.append(f"{where}: 중복된 ID")
+        seen.add(case.id)
+        if case.split != "dev":
+            problems.append(f"{where}: split 이 'dev' 이어야 합니다")
+        if not case.note.strip():
+            problems.append(f"{where}: note 가 비어 있습니다")
+        if case.customer_id not in customer_ids:
+            problems.append(f"{where}: 없는 고객 ID {case.customer_id!r}")
+        for doc in case.expect.gold_docs:
+            if doc not in doc_ids:
+                problems.append(f"{where}: 없는 문서 ID {doc!r}")
+
+
 def validate(root: Path = REPO_ROOT) -> list[str]:
     """문제 목록을 돌려준다. 빈 목록이면 통과."""
     problems: list[str] = []
@@ -301,6 +331,7 @@ def validate(root: Path = REPO_ROOT) -> list[str]:
                 else:
                     _check_retrieval(row, doc_ids, chunk_ids, problems)
         _check_overlap(name, usable, TEXT_OF[name], problems)
+    _check_agent_dev(root, doc_ids, problems)
     return problems
 
 
@@ -315,6 +346,11 @@ def summary(root: Path = REPO_ROOT) -> str:
                 line += " | 라벨 " + ", ".join(f"{label} {count}" for label, count in sorted(by_label.items()))
             line += " | 종류 " + ", ".join(f"{kind} {count}" for kind, count in sorted(by_kind.items()))
             lines.append(line)
+    agent_rows = _load(root / "data" / "evals" / "agent" / "dev.jsonl", [])
+    categories = Counter(str(row.get("category")) for row in agent_rows)
+    lines.append(
+        f"agent/dev.jsonl: {len(agent_rows)}건 | 분류 " + ", ".join(f"{category} {count}" for category, count in sorted(categories.items()))
+    )
     return "\n".join(lines)
 
 

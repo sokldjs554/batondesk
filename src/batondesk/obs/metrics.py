@@ -1,10 +1,13 @@
 """운영 지표 집계.
 
 지표 정의(화면에도 같은 문구로 보여 준다):
-- AI 관여 대화: 고객이 AI에게 메시지를 한 번 이상 보낸 대화.
+- AI 관여 대화: AI 처리 턴이 1회 이상이거나 인계 기록이 있는 대화.
+  AI 응답 없이 바로 상담원에게 인계된 대화도 포함한다.
 - 해결률 = (확인된 해결 + 가정된 해결) ÷ (해결 + 미해결 + 상담원 인계).
   인사뿐인 대화, 고객 답을 기다리는 대화, 판정하지 못한 대화는 분모에서 뺀다.
 - 인계율 = 상담원에게 넘어간 대화 ÷ AI 관여 대화.
+- 대화당 응답 수 = AI 관여 대화에 저장된 AI 메시지 수 ÷ AI 관여 대화 수.
+  같은 source 필터를 분자와 분모에 적용하며, 분모가 0이면 평균은 없다.
 - 근거 보류: AI 초안이 근거 검사에 걸려 고객에게 나가지 않은 횟수.
 - 지연 시간: 고객 메시지를 받은 때부터 AI 응답을 저장할 때까지(서버 안에서 잰 값).
 """
@@ -41,17 +44,32 @@ def _dist(values: list[float]) -> dict[str, Any]:
 
 def compute_metrics(repo: Repo, source: str | None = None) -> dict[str, Any]:
     params: tuple[Any, ...] = (source,) if source else ()
-    where = "WHERE source = ?" if source else ""
-    conversations = repo.db.all(f"SELECT * FROM conversations {where}", params)
-    ids = {c["id"] for c in conversations}
-    turns = [t for t in repo.db.all("SELECT * FROM turns ORDER BY id") if t["conversation_id"] in ids]
-    handoffs = [h for h in repo.db.all("SELECT * FROM handoffs ORDER BY created_at") if h["conversation_id"] in ids]
+    where = "WHERE c.source = ?" if source else ""
+    conversations = repo.db.all(f"SELECT c.* FROM conversations c {where}", params)
+    turns = repo.db.all(f"SELECT t.* FROM turns t JOIN conversations c ON c.id = t.conversation_id {where} ORDER BY t.id", params)
+    handoffs = repo.db.all(
+        f"SELECT h.* FROM handoffs h JOIN conversations c ON c.id = h.conversation_id {where} ORDER BY h.created_at", params
+    )
+    # EXISTS avoids multiplying messages by handoff tickets; DISTINCT counts each
+    # involved conversation once even when it has several stored AI replies.
+    responses = repo.db.one(
+        f"""SELECT COUNT(m.id) AS total, COUNT(DISTINCT c.id) AS conversations
+            FROM conversations c
+            LEFT JOIN messages m ON m.conversation_id = c.id AND m.role = 'ai'
+            {where} {"AND" if source else "WHERE"}
+                (c.turn_count >= 1 OR EXISTS (
+                    SELECT 1 FROM handoffs h WHERE h.conversation_id = c.id
+                ))""",
+        params,
+    )
+    assert responses is not None
+    responses["per_conversation"] = round(responses["total"] / responses["conversations"], 2) if responses["conversations"] else None
 
-    involved = [c for c in conversations if c["turn_count"] >= 1 or any(h["conversation_id"] == c["id"] for h in handoffs)]
+    handed_off_ids = {h["conversation_id"] for h in handoffs}
+    involved = [c for c in conversations if c["turn_count"] >= 1 or c["id"] in handed_off_ids]
     statuses = Counter((c["resolution"] or {}).get("status", "unknown") for c in involved)
     resolved = statuses["resolved_confirmed"] + statuses["resolved_assumed"]
     denominator = resolved + statuses["unresolved"] + statuses["handed_off"]
-    handed_off_ids = {h["conversation_id"] for h in handoffs}
 
     reasons = Counter(h["reason"] for h in handoffs)
     waiting = [h for h in handoffs if h["status"] == "waiting"]
@@ -112,6 +130,7 @@ def compute_metrics(repo: Repo, source: str | None = None) -> dict[str, Any]:
             "handed_off": sum(1 for c in conversations if c["status"] == "handed_off"),
             "closed": sum(1 for c in conversations if c["status"] == "closed"),
         },
+        "responses": responses,
         "resolution": {
             "by_status": dict(statuses),
             "resolved_confirmed": statuses["resolved_confirmed"],

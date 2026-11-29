@@ -1,0 +1,41 @@
+{
+  "sqlite_version": "3.53.1",
+  "responses": {
+    "total": 2,
+    "conversations": 2,
+    "per_conversation": 1.0
+  },
+  "aggregate_sql": "SELECT COUNT(m.id) AS total, COUNT(DISTINCT c.id) AS conversations\n            FROM conversations c\n            LEFT JOIN messages m ON m.conversation_id = c.id AND m.role = 'ai'\n            WHERE c.source = 'live' AND\n                (c.turn_count >= 1 OR EXISTS (\n                    SELECT 1 FROM handoffs h WHERE h.conversation_id = c.id\n                ))",
+  "query_plan": [
+    {
+      "id": 3,
+      "parent": 0,
+      "notused": 0,
+      "detail": "USE TEMP B-TREE FOR count(DISTINCT)"
+    },
+    {
+      "id": 7,
+      "parent": 0,
+      "notused": 62,
+      "detail": "SEARCH c USING INDEX idx_conversations_source (source=?)"
+    },
+    {
+      "id": 15,
+      "parent": 0,
+      "notused": 0,
+      "detail": "CORRELATED SCALAR SUBQUERY 1"
+    },
+    {
+      "id": 19,
+      "parent": 15,
+      "notused": 54,
+      "detail": "SEARCH h USING COVERING INDEX idx_handoffs_conv (conversation_id=?)"
+    },
+    {
+      "id": 29,
+      "parent": 0,
+      "notused": 54,
+      "detail": "SEARCH m USING COVERING INDEX idx_messages_conv_role (conversation_id=? AND role=?) LEFT-JOIN"
+    }
+  ]
+}

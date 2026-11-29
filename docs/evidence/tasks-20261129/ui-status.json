@@ -1,0 +1,15 @@
+{
+  "status": "not_verified",
+  "javascript_syntax": "passed",
+  "api_contract": "passed",
+  "browser_attempt": "Local browser executable unavailable; cloud browser could not reach the local server.",
+  "manual_command": "BATONDESK_LLM_MODE=scripted batondesk serve --port 8010",
+  "page": "http://localhost:8010/ops",
+  "checks": [
+    "empty denominator: —",
+    "direct handoff only: 0.00",
+    "recorded conversations: 11 / 8 = 1.38",
+    "source isolation",
+    "mobile layout"
+  ]
+}

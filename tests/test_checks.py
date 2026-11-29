@@ -52,7 +52,7 @@ def test_wrong_number_is_flagged_and_right_number_is_not() -> None:
     evidence = [(POLICY.text, False), (ORDER.text, True)]
     assert check_facts("7일 이내에 신청하시면 되고 반품비는 3,000원, 환불 예상 금액은 36,000원입니다.", evidence) == []
     flags = {f.fact: f.hard for f in check_facts("14일 이내에 신청하시면 되고 반품비는 5,000원입니다.", evidence)}
-    assert flags == {"dur:14d": False, "amt:5000": True}
+    assert flags == {"dur:14d": True, "amt:5000": True}
 
 
 def test_facts_the_customer_stated_are_not_flagged() -> None:

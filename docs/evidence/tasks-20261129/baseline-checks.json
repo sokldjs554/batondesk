@@ -1,0 +1,33 @@
+[
+  {
+    "name": "baseline-pytest",
+    "command": [
+      "/workspace/scratch/bf7dd45c5e88/batondesk-validation/venv/bin/python",
+      "-m",
+      "pytest",
+      "-o",
+      "addopts=",
+      "-q"
+    ],
+    "exit_code": 0,
+    "output": "baseline-pytest.log"
+  },
+  {
+    "name": "grounding-before",
+    "command": [
+      "/workspace/scratch/bf7dd45c5e88/batondesk-validation/venv/bin/python",
+      "-m",
+      "batondesk.evals",
+      "grounding",
+      "--split",
+      "dev",
+      "--rules-only",
+      "--engine",
+      "rule",
+      "--out",
+      "/workspace/scratch/bf7dd45c5e88/batondesk-rebuild/docs/evidence/tasks-20261129/grounding-before"
+    ],
+    "exit_code": 0,
+    "output": "grounding-before.log"
+  }
+]

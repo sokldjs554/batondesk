@@ -1,11 +1,11 @@
-"""답변 속 "굳은 사실"(금액·기간·날짜·비율·주문번호)을 근거와 글자 단위로 대조한다.
+"""답변 속 금액·기간·날짜·비율·주문번호를 근거와 대조한다.
 
 LLM 판정과 별개로 도는 규칙 검사다. 상담에서 가장 비싼 오류는 숫자가 틀리는 것이고
 (반품 7일을 14일로, 6,000원을 3,000원으로), 숫자는 규칙으로 싸고 확실하게 잡을 수 있다.
 
-한계(일부러 남긴 것): 근거의 값으로 계산해 나온 숫자("이틀 남았습니다")는 근거에 그 글자가
-없으므로 "찾지 못함"으로 나온다. 그래서 이 검사 결과만으로 답변을 막지 않고, LLM 판정에
-단서로 넘긴다. LLM 판정을 쓸 수 없을 때만 굳은 사실 불일치로 답변을 막는다.
+기간은 시간·일·주의 정확한 환산을 비교하되 영업일과 달력상의 월·년을 별도로 둔다.
+근거에 없는 명시적 기한·처리 기간은 hard, 경과·남은 시간과 불확실한 달력 환산은 weak다.
+weak 값도 LLM 판정의 단서가 된다. 규칙은 정책의 주체나 조건을 연결하는 의미 판정기가 아니다.
 """
 
 from __future__ import annotations
@@ -28,12 +28,11 @@ _WORD_DURATIONS = {
 _MONEY_MAN = re.compile(r"(\d+)\s*만\s*(?:(\d)\s*천)?\s*원")
 _MONEY_CHEON = re.compile(r"(?<![\d만])(\d)\s*천\s*원")
 _MONEY = re.compile(r"(\d[\d,]*)\s*원")
-_BDAY_RANGE = re.compile(r"(\d+)\s*[~∼\-–]\s*(\d+)\s*영업일")
-_BDAY = re.compile(r"(\d+)\s*영업일")
-_DAY_RANGE = re.compile(r"(\d+)\s*[~∼\-–]\s*(\d+)\s*일(?!\s*[전후]?\s*영업)")
-_DAY = re.compile(r"(?<![\d월\-])(\d+)\s*일(?![자요])")
-_HOUR = re.compile(r"(\d+)\s*시간")
-_MONTH = re.compile(r"(\d+)\s*개월")
+_DURATION = re.compile(
+    r"(?<![\d.\-])(?P<low>\d+)(?:\s*[~∼\-–]\s*(?P<high>\d+))?\s*"
+    r"(?P<unit>영업일|시간|개월|주(?:일)?|일(?![자요]))"
+)
+_DURATION_UNITS = {"영업일": "bd", "시간": "h", "개월": "mo", "주": "w", "주일": "w", "일": "d"}
 _YEAR_SPAN = re.compile(r"(?<!\d)(\d{1,2})\s*년(?!\s*\d{1,2}\s*월)")
 _ISO_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 _KR_DATE = re.compile(r"(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일")
@@ -45,6 +44,91 @@ _JSON_INT = re.compile(r":\s*(\d{1,9})(?=\s*[,}\]])")
 _CLOCK_24H = re.compile(r"(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)")
 
 HARD_KINDS = ("amt", "pct", "date", "md", "order", "tracking", "clock")
+
+# These patterns are anchored to one occurrence, bounded by neighboring durations
+# and punctuation. A word elsewhere in the sentence cannot change every value.
+_CLAUSE_BREAK = re.compile(r"[.!?;\n,]")
+_POLICY_LIMIT = re.compile(
+    r"^\s*(?:이내|안에|내에|까지|이하|미만|이상|초과|"
+    r"(?:이|가)?\s*(?:지나기|경과하기)\s*전(?:까지|에)?)"
+)
+_DERIVED_DURATION = re.compile(
+    r"^\s*(?:이|가|은|는|을|를)?\s*(?:(?:밖에|정도|쯤|이나|넘게|더|이상|이하|미만|초과)\s*(?:이|가)?\s*)?(?:안\s*)?"
+    r"(?:남(?:았|아|은|습|지)|지났|지난|지나(?:서|고)|경과(?:했|한)|흘렀|흐른)"
+)
+_POLICY_TIMING = re.compile(r"^\s*(?:이|가)?\s*(?:걸립니다|걸려요|걸릴|걸리고|걸리며|소요)")
+_POLICY_LABEL = re.compile(r"(?:기간|기한|보증|반품|교환|환불|배송|출고|처리)(?:\s*(?:기간|기한|신청|접수|소요))?\s*(?:은|는|이|가|:)?\s*$")
+
+
+@dataclass(frozen=True)
+class _DurationOccurrence:
+    fact: str
+    surface: str
+    start: int
+    end: int
+
+
+def _duration_occurrences(text: str) -> list[_DurationOccurrence]:
+    # Preserve offsets so classification always sees this occurrence's context.
+    masked = _ISO_DATE.sub(lambda match: " " * len(match[0]), text)
+    masked = _KR_DATE.sub(lambda match: " " * len(match[0]), masked)
+    found = []
+    for match in _DURATION.finditer(masked):
+        unit = _DURATION_UNITS[match["unit"]]
+        for value in (match["low"], match["high"]):
+            if value is not None:
+                found.append(_DurationOccurrence(f"dur:{int(value)}{unit}", match[0], match.start(), match.end()))
+    for match in _YEAR_SPAN.finditer(masked):
+        found.append(_DurationOccurrence(f"dur:{int(match[1])}y", match[0], match.start(), match.end()))
+    for word, fact in _WORD_DURATIONS.items():
+        for match in re.finditer(re.escape(word), masked):
+            found.append(_DurationOccurrence(fact, match[0], match.start(), match.end()))
+    return sorted(found, key=lambda occurrence: (occurrence.start, occurrence.end))
+
+
+def _duration_value(fact: str) -> tuple[str, int]:
+    """Comparison only: public fact keys retain the extracted unit."""
+    value = fact.removeprefix("dur:")
+    for suffix, family, factor in (
+        ("bd", "business", 1),
+        ("mo", "calendar", 1),
+        ("y", "calendar", 12),
+        ("w", "fixed", 168),
+        ("d", "fixed", 24),
+        ("h", "fixed", 1),
+    ):
+        if value.endswith(suffix):
+            return family, int(value.removesuffix(suffix)) * factor
+    raise ValueError(f"Unknown duration: {fact}")
+
+
+def _is_policy_duration(text: str, occurrence: _DurationOccurrence, occurrences: list[_DurationOccurrence]) -> bool:
+    before_start = max((item.end for item in occurrences if item.end <= occurrence.start), default=0)
+    after_end = min((item.start for item in occurrences if item.start >= occurrence.end), default=len(text))
+    before = _CLAUSE_BREAK.split(text[before_start : occurrence.start])[-1]
+    after = _CLAUSE_BREAK.split(text[occurrence.end : after_end])[0]
+    if _DERIVED_DURATION.match(after):
+        return False
+    if _POLICY_LIMIT.match(after):
+        return True
+    return bool(_POLICY_TIMING.match(after) or _POLICY_LABEL.search(before))
+
+
+def _calendar_comparison_is_uncertain(value: tuple[str, int], known: set[tuple[str, int]]) -> bool:
+    family, amount = value
+    for known_family, known_amount in known:
+        if family == "fixed" and known_family == "calendar":
+            hours, months = amount, known_amount
+        elif family == "calendar" and known_family == "fixed":
+            hours, months = known_amount, amount
+        else:
+            continue
+        # Conservative uncertainty envelope, not equality or date arithmetic.
+        # Unrelated periods cannot erase a plausible 1mo/30d comparison, and
+        # 14d remains outside 1mo's envelope even if both appear in evidence.
+        if 28 * months * 24 <= hours <= 31 * months * 24:
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -89,28 +173,8 @@ def extract_facts(text: str, *, structured: bool = False) -> dict[str, str]:
         add(f"amt:{int(m.group(1).replace(',', ''))}", m.group(0))
     masked = _MONEY.sub(" ", masked)
 
-    for m in _BDAY_RANGE.finditer(masked):
-        add(f"dur:{int(m.group(1))}bd", m.group(0))
-        add(f"dur:{int(m.group(2))}bd", m.group(0))
-    masked = _BDAY_RANGE.sub(" ", masked)
-    for m in _BDAY.finditer(masked):
-        add(f"dur:{int(m.group(1))}bd", m.group(0))
-    masked = _BDAY.sub(" ", masked)
-    for m in _DAY_RANGE.finditer(masked):
-        add(f"dur:{int(m.group(1))}d", m.group(0))
-        add(f"dur:{int(m.group(2))}d", m.group(0))
-    masked = _DAY_RANGE.sub(" ", masked)
-    for m in _DAY.finditer(masked):
-        add(f"dur:{int(m.group(1))}d", m.group(0))
-    for m in _HOUR.finditer(masked):
-        add(f"dur:{int(m.group(1))}h", m.group(0))
-    for m in _MONTH.finditer(masked):
-        add(f"dur:{int(m.group(1))}mo", m.group(0))
-    for m in _YEAR_SPAN.finditer(masked):
-        add(f"dur:{int(m.group(1))}y", m.group(0))
-    for word, key in _WORD_DURATIONS.items():
-        if word in text:
-            add(key, word)
+    for occurrence in _duration_occurrences(text):
+        add(occurrence.fact, occurrence.surface)
 
     for m in _PCT.finditer(text):
         add(f"pct:{float(m.group(1)):g}", m.group(0))
@@ -135,15 +199,29 @@ def extract_facts(text: str, *, structured: bool = False) -> dict[str, str]:
 def check_facts(answer: str, evidence_texts: list[tuple[str, bool]], extra_context: str = "") -> list[FactFlag]:
     """답변의 사실 중 근거(와 고객이 직접 말한 내용)에서 찾지 못한 것의 목록.
 
-    evidence_texts: (본문, 도구 결과 JSON 여부)
+    evidence_texts: (본문, 도구 결과 JSON 여부). 고객의 기간 언급은 정책 근거로 쓰지 않는다.
+    동일한 기간 값도 경과 설명과 정책 주장이면 별도로 분류하므로 여러 flag가 나올 수 있다.
     """
-    known: set[str] = set(extract_facts(extra_context))
+    evidence_known: set[str] = set()
     for text, structured in evidence_texts:
-        known.update(extract_facts(text, structured=structured))
+        evidence_known.update(extract_facts(text, structured=structured))
+    known = evidence_known | set(extract_facts(extra_context))
     flags = []
     for fact, surface in extract_facts(answer).items():
-        if fact in known:
+        if fact.startswith("dur:") or fact in known:
             continue
         kind = fact.split(":", 1)[0]
         flags.append(FactFlag(fact=fact, kind=kind, surface=surface, hard=kind in HARD_KINDS))
+
+    evidence_durations = {_duration_value(fact) for fact in evidence_known if fact.startswith("dur:")}
+    all_durations = {_duration_value(fact) for fact in known if fact.startswith("dur:")}
+    occurrences = _duration_occurrences(answer)
+    for occurrence in occurrences:
+        policy = _is_policy_duration(answer, occurrence, occurrences)
+        value = _duration_value(occurrence.fact)
+        supported = evidence_durations if policy else all_durations
+        if value in supported:
+            continue
+        hard = policy and not _calendar_comparison_is_uncertain(value, evidence_durations)
+        flags.append(FactFlag(fact=occurrence.fact, kind="dur", surface=occurrence.surface, hard=hard))
     return flags
