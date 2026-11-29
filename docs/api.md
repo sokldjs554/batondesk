@@ -89,6 +89,39 @@
 
 <!-- endpoints:end -->
 
+## 운영 지표: 대화당 응답 수
+
+`GET /v1/metrics/summary`의 `responses`는 **선택한 집계 대상에 저장된 AI 응답 수 ÷ AI 관여 대화 수**를 보여 준다.
+`source`를 생략하거나 빈 값으로 보내면 전체를 집계한다. `?source=live`, `?source=recorded`, `?source=rule-engine`처럼
+지정하면 그 출처의 대화만 분자와 분모에 똑같이 적용한다. 응답의 `source`는 선택한 값이며 전체 집계는 `"all"`이다.
+
+| 필드 | 의미 |
+|---|---|
+| `responses.total` | 집계 대상인 AI 관여 대화에 저장된 `role="ai"` 메시지 수. 답변·되묻기·AI의 인계 안내를 포함한다. 고객·상담원·시스템 메시지와 고객에게 보내지 않은 초안은 제외한다. |
+| `responses.conversations` | `turn_count >= 1`이거나 인계 기록이 하나 이상 있는 대화 수. 한 대화에 여러 응답·인계 기록이 있어도 한 번만 센다. `conversations.ai_involved`와 같은 정의다. |
+| `responses.per_conversation` | `total / conversations`를 소수 둘째 자리까지 반올림한 값. 분모가 0이면 `null`이다. 화면에서는 항상 소수 둘째 자리까지, `null`은 `—`로 표시한다. |
+
+AI 처리 턴도 인계 기록도 없는 대화는 집계 대상에서 뺀다. **AI 응답 없이 바로 상담원에게 인계된 대화는 분모에 포함한다.**
+인계가 끝났거나 대화가 종료되어도 이 정의에 해당하면 포함한다. 인계율의 분모도 같은 AI 관여 대화 수다.
+모델 호출 수나 처리 턴 수를 응답 수로 대신 세지 않는다.
+
+AI 응답 11개, AI 관여 대화 8개인 경우 응답의 관련 필드는 다음과 같다.
+
+```json
+{
+  "source": "live",
+  "responses": {
+    "total": 11,
+    "conversations": 8,
+    "per_conversation": 1.38
+  }
+}
+```
+
+AI 관여 대화가 없으면 `{"total": 0, "conversations": 0, "per_conversation": null}`이다.
+AI 응답 없는 직접 인계 한 건만 있으면 `{"total": 0, "conversations": 1, "per_conversation": 0.0}`이며 화면에는 `0.00회`로 표시한다.
+위 예시는 전체 응답에서 `source`와 `responses`만 발췌한 것으로, 기존 해결률·인계율·턴·도구 등의 지표도 함께 반환한다.
+
 ## 오류 형식
 
 서비스 API의 오류는 모두 같은 모양이다.

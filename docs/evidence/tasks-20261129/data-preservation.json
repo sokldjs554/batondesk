@@ -1,0 +1,35 @@
+{
+  "base_commit": "76ff5597e158b99002d041ea8f4090e8b9637b8d",
+  "original_dev_rows": 40,
+  "current_dev_rows": 45,
+  "original_dev_prefix_unchanged": true,
+  "original_dev_sha256": "3691e83bb5955bfe13c2bdae2fcd638fa79e3bdc2a6098a615354161e2428d11",
+  "current_dev_sha256": "1501807f93c27d3d494e665a3c714ec531a93224d4a5f46a95af4b734538c463",
+  "frozen": [
+    {
+      "path": "data/evals/FROZEN.json",
+      "unchanged": true,
+      "sha256": "aec9203b89cf0958ae7adb3dedce0e53bafa3045f905a8b0302166cd20f9f332"
+    },
+    {
+      "path": "data/evals/agent/test.jsonl",
+      "unchanged": true,
+      "sha256": "3f4286ddcf87141b2390620d6a72e065ddd07fa608671676106e39ce45829b22"
+    },
+    {
+      "path": "data/evals/grounding/test.jsonl",
+      "unchanged": true,
+      "sha256": "c1c88a089eb459a6f0e8ca2b96ac18e599d9a2727ba914d814807dbe325aad8d"
+    },
+    {
+      "path": "data/evals/resolution/test.jsonl",
+      "unchanged": true,
+      "sha256": "f187f8955000309af858672a682005f7f85204d6eb631486be7df84dd436bb09"
+    },
+    {
+      "path": "data/evals/retrieval/test.jsonl",
+      "unchanged": true,
+      "sha256": "b72053fce311617d0d1a44ebe41a7a1aedc7026db5dcf1e856a7f01d666dbe28"
+    }
+  ]
+}

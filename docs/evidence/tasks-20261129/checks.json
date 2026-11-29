@@ -1,0 +1,101 @@
+[
+  {
+    "name": "pytest",
+    "command": [
+      "/workspace/scratch/bf7dd45c5e88/batondesk-validation/venv/bin/python",
+      "-m",
+      "pytest",
+      "-o",
+      "addopts=",
+      "-q"
+    ],
+    "exit_code": 0,
+    "log": "pytest.log"
+  },
+  {
+    "name": "ruff-check",
+    "command": [
+      "/workspace/scratch/bf7dd45c5e88/batondesk-validation/venv/bin/python",
+      "-m",
+      "ruff",
+      "check",
+      "."
+    ],
+    "exit_code": 0,
+    "log": "ruff-check.log"
+  },
+  {
+    "name": "ruff-format",
+    "command": [
+      "/workspace/scratch/bf7dd45c5e88/batondesk-validation/venv/bin/python",
+      "-m",
+      "ruff",
+      "format",
+      "--check",
+      "."
+    ],
+    "exit_code": 0,
+    "log": "ruff-format.log"
+  },
+  {
+    "name": "mypy",
+    "command": [
+      "/workspace/scratch/bf7dd45c5e88/batondesk-validation/venv/bin/python",
+      "-m",
+      "mypy",
+      "src/batondesk"
+    ],
+    "exit_code": 0,
+    "log": "mypy.log"
+  },
+  {
+    "name": "data-validation",
+    "command": [
+      "/workspace/scratch/bf7dd45c5e88/batondesk-validation/venv/bin/python",
+      "scripts/validate_eval_data.py"
+    ],
+    "exit_code": 0,
+    "log": "data-validation.log"
+  },
+  {
+    "name": "frozen-data",
+    "command": [
+      "/workspace/scratch/bf7dd45c5e88/batondesk-validation/venv/bin/python",
+      "-m",
+      "batondesk.evals",
+      "check-frozen"
+    ],
+    "exit_code": 0,
+    "log": "frozen-data.log"
+  },
+  {
+    "name": "api-doc",
+    "command": [
+      "/workspace/scratch/bf7dd45c5e88/batondesk-validation/venv/bin/python",
+      "scripts/gen_api_doc.py",
+      "--check"
+    ],
+    "exit_code": 0,
+    "log": "api-doc.log"
+  },
+  {
+    "name": "ops-js-syntax",
+    "command": [
+      "node",
+      "--check",
+      "web/ops.js"
+    ],
+    "exit_code": 0,
+    "log": "ops-js-syntax.log"
+  },
+  {
+    "name": "ui-check-syntax",
+    "command": [
+      "node",
+      "--check",
+      "tests/e2e/ui_response_metric.js"
+    ],
+    "exit_code": 0,
+    "log": "ui-check-syntax.log"
+  }
+]

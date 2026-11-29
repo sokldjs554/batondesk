@@ -1,0 +1,48 @@
+{
+  "split": "dev",
+  "items": 33,
+  "reps": 1,
+  "rules_only": true,
+  "changed_hard_decisions": [
+    {
+      "id": "G-D-015",
+      "before": {
+        "id": "G-D-015",
+        "kind": "period_swap",
+        "rep": 1,
+        "truth_ungrounded": true,
+        "rules_hard": false,
+        "rules_any": true,
+        "fact_flags": [
+          "5영업일"
+        ]
+      },
+      "after": {
+        "id": "G-D-015",
+        "kind": "period_swap",
+        "rep": 1,
+        "truth_ungrounded": true,
+        "rules_hard": true,
+        "rules_any": true,
+        "fact_flags": [
+          "5영업일"
+        ]
+      }
+    }
+  ],
+  "still_blocked_correct": [
+    "G-D-006",
+    "G-D-026"
+  ],
+  "still_missed_wrong": [
+    "G-D-014",
+    "G-D-016",
+    "G-D-017",
+    "G-D-020",
+    "G-D-022",
+    "G-D-023",
+    "G-D-024",
+    "G-D-031",
+    "G-D-032"
+  ]
+}

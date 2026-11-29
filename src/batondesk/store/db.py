@@ -105,9 +105,12 @@ CREATE TABLE IF NOT EXISTS rate (
     PRIMARY KEY (key, hour)
 );
 CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages (conversation_id, seq);
+CREATE INDEX IF NOT EXISTS idx_messages_conv_role ON messages (conversation_id, role);
+CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations (source, id);
 CREATE INDEX IF NOT EXISTS idx_turns_conv ON turns (conversation_id, turn_seq);
 CREATE INDEX IF NOT EXISTS idx_events_type ON events (type, ts);
 CREATE INDEX IF NOT EXISTS idx_handoffs_status ON handoffs (status, created_at);
+CREATE INDEX IF NOT EXISTS idx_handoffs_conv ON handoffs (conversation_id, created_at);
 """
 
 JSON_COLUMNS = (

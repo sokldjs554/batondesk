@@ -1,0 +1,20 @@
+{
+  "report": {
+    "planned": 15,
+    "scored": 15,
+    "passed": 15,
+    "failed": 0,
+    "skipped": 0,
+    "errors": 0,
+    "pass_rate": 1.0,
+    "complete": true
+  },
+  "files": {
+    "request.json": "f01756bf9a484cf2eb70e7d39439d2c50862dc267c27429dc0af5c78a3ff22d0",
+    "manifest.json": "9152740cd8b9978b13be847c87e4470e87cb3d6ac04e531207f214409a6c765d",
+    "summary.json": "7ecc72e38fcaf02bca7bade2a7e88e2cbf7b3d89680521432efb3309b6c2928f",
+    "results.jsonl": "243e9d4475b68a61365fd8624ec6249bad333e7095c52df080154cde61107164",
+    "errors.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "trajectories.jsonl.gz": "4e3237c25ada182d4cbf89cd8159babd3a51aced1d62472fcc93cd18cf1cf2cf"
+  }
+}

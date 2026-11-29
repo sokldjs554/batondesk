@@ -181,7 +181,7 @@ function renderOverview() {
       m.handoff.rate === null ? "—" : pct(m.handoff.rate).replace("%", ""),
       m.handoff.rate === null ? null : "%",
       m.handoff.rate === null ? "집계할 대화 없음" : `인계 ${int(m.handoff.conversations)}건 ÷ AI 관여 ${int(m.conversations.ai_involved)}건 · 지금 대기 ${int(m.handoff.waiting)}건`,
-      "상담원에게 넘어간 대화 ÷ 고객이 AI에게 한 번 이상 말한 대화.",
+      "상담원에게 넘어간 대화 ÷ AI 관여 대화. AI 처리 턴이 1회 이상이거나 인계 기록이 있는 대화가 분모이며, AI 응답 없이 바로 인계된 대화도 포함합니다.",
     ),
     kpi(
       "kpi-c",
@@ -265,6 +265,8 @@ function renderOverview() {
   );
 
   const c = m.conversations;
+  const responses = m.responses || {};
+  const responseMean = responses.per_conversation;
   const convBox = el(
     "section",
     { class: "panel box" },
@@ -273,10 +275,12 @@ function renderOverview() {
       ["대화 수 (AI 관여)", `${int(c.total)} (${int(c.ai_involved)})`],
       ["진행 중 / 상담원 응대 중 / 종료", `${int(c.open)} / ${int(c.handed_off)} / ${int(c.closed)}`],
       ["AI 응답", Object.entries(t.by_outcome).map(([k, v]) => `${OUTCOME_LABEL[k] || k} ${v}`).join(" · ") || "—"],
+      ["대화당 응답 수", responseMean === null || responseMean === undefined ? "—" : `${Number(responseMean).toFixed(2)}회 (${int(responses.total)}건 ÷ ${int(responses.conversations)}건)`],
       ["처리 오류가 난 턴", int(t.errors)],
       ["검색 결과가 0건이었던 턴", int(m.retrieval.zero_hit_turns)],
       ["답변에 인용된 근거 (문서 / 주문 조회)", `${int(m.retrieval.cited_kb)} / ${int(m.retrieval.cited_tool)}`],
     ]),
+    el("p", { class: "small muted", style: { marginTop: "10px" }, text: "대화당 응답 수 = 저장된 AI 응답 수 ÷ AI 관여 대화 수. AI 처리 턴이 1회 이상이거나 인계 기록이 있는 대화를 한 번씩 세며, AI 응답 없이 바로 인계된 대화도 포함합니다. 위 집계 대상 필터를 분자와 분모에 똑같이 적용합니다. 분모가 0이면 —로 표시합니다." }),
   );
 
   const budget = m.engine.budget;
