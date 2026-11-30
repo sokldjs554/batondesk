@@ -21,6 +21,8 @@ const SCALE = Number(process.env.SCALE || 1);
     check(`[off/${name}] 엔진 배지: 모델 호출 꺼짐 · 저장된 기록만`, (await page.textContent("#engine-slot")).includes("모델 호출 꺼짐 · 저장된 기록만"));
     check(`[off/${name}] 채팅: 입력 막힘 + 안내 배너`, (await page.isDisabled("#input")) && (await page.isDisabled("#btn-handoff")) && (await page.textContent("#chat-banner")).includes("모델 호출이 꺼져"));
     await page.click('#demo-tabs [data-pane="recordings"]');
+    // 목록은 비동기로 불러온다. 채워지기 전에 읽으면 빈 글자를 읽어 실패한다(CI에서 실제로 났다, 2026-11-30).
+    await page.waitForSelector("#rec-list li");
     check(`[off/${name}] 저장된 기록이 없으면 없다고 표시`, (await page.textContent("#rec-list")).includes("저장된 상담 기록이 아직 없습니다"));
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: path.join(OUT, `${name}-30-off-chat.png`), fullPage: true });
