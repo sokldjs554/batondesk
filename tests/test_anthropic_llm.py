@@ -1,4 +1,4 @@
-"""Claude 호출부를 실제 SDK에 물려 확인한다(네트워크만 가짜).
+"""Claude 호출부를 LangChain과 실제 SDK에 물려 확인한다(네트워크만 가짜).
 
 실제 API에는 닿지 않는다. HTTP 전송 계층을 가짜로 바꿔, SDK가 우리 인자를 받아 어떤 요청 본문을
 만드는지와 응답을 어떻게 풀어 주는지를 본다. 인자 이름이 틀리면 여기서 걸린다.
@@ -13,6 +13,7 @@ from typing import Any
 import anthropic
 import httpx2
 import pytest
+from langchain.chat_models import init_chat_model
 
 from batondesk.agent.protocol import AGENT_OUTPUT_SCHEMA
 from batondesk.llm.anthropic_llm import AnthropicLLM
@@ -34,10 +35,8 @@ def _message(content: list[dict[str, Any]], *, stop_reason: str = "end_turn", mo
 
 
 def _llm(handler: Any, *, max_attempts: int = 3) -> AnthropicLLM:
-    client = anthropic.AsyncAnthropic(
-        api_key="test-key", max_retries=0, http_client=anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler))
-    )
-    return AnthropicLLM(client=client, max_attempts=max_attempts)
+    transport = anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler))
+    return AnthropicLLM(api_key="test-key", http_client=transport, max_attempts=max_attempts)
 
 
 def _request(**overrides: Any) -> LLMRequest:
@@ -62,7 +61,15 @@ def no_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("batondesk.llm.anthropic_llm.asyncio.sleep", instant)
 
 
-async def test_request_body_and_tool_use_response() -> None:
+async def test_request_body_and_tool_use_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    models: list[str] = []
+
+    def init_model(model: str, **kwargs: Any) -> Any:
+        models.append(model)
+        return init_chat_model(model, **kwargs)
+
+    monkeypatch.setattr("batondesk.llm.anthropic_llm.init_chat_model", init_model)
+
     seen: dict[str, Any] = {}
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -78,6 +85,7 @@ async def test_request_body_and_tool_use_response() -> None:
 
     response = await _llm(handler).complete(_request())
 
+    assert models == ["anthropic:claude-haiku-5-5"]
     body = seen["body"]
     assert seen["url"].endswith("/v1/messages") and seen["auth"] == "Bearer test-key"
     assert seen["version"] == "2026-10-21", "SDK 2.x 가 보내는 API 버전. 이 버전은 온도 등 표본 추출 인자를 받지 않는다"
@@ -100,7 +108,7 @@ async def test_request_body_and_tool_use_response() -> None:
     }
     assert response.request_id == "req_abc" and response.attempts == 1 and response.engine == "anthropic"
     assert response.cost_usd == pytest.approx((1200 * 0.10 + 80 * 0.50 + 900 * 0.01) / 1_000_000)
-    assert [block.type for block in response.raw_content] == ["thinking", "tool_use"], "같은 턴의 다음 요청에 그대로 되돌려 보낼 원본"
+    assert [block["type"] for block in response.raw_content] == ["thinking", "tool_use"], "같은 턴의 다음 요청에 그대로 되돌려 보낼 원본"
 
 
 async def test_raw_content_round_trips_into_the_next_request() -> None:
@@ -139,7 +147,7 @@ async def test_raw_content_round_trips_into_the_next_request() -> None:
     replayed = bodies[1]["messages"][1]["content"]
     assert [b["type"] for b in replayed] == ["thinking", "tool_use"]
     assert replayed[0]["signature"] == "sig-1", "생각 블록은 고치지 않고 그대로 돌려보낸다"
-    assert bodies[1]["messages"][2]["content"][0]["type"] == "tool_result"
+    assert bodies[1]["messages"][2]["content"] == request.messages[-1]["content"]
     assert json.loads(second.text)["action"] == "answer" and not second.tool_calls
 
 

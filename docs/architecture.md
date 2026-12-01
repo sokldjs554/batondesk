@@ -53,7 +53,7 @@ FastAPI 앱 (src/batondesk/api)
  ├ 지식 검색 API          ▼
  ├ 판정 API ──▶ SupportService (service.py)
  └ 운영·데모 API           │
-                          ├─▶ 에이전트 그래프 (agent/graph.py, LangGraph)
+                          ├─▶ 에이전트 상태 루프 (agent/graph.py)
                           │     ├─▶ Claude API (llm/anthropic_llm.py)
                           │     ├─▶ 지식 검색 (kb/: 형태소 BM25 + 문자 n-gram, RRF)
                           │     ├─▶ 도구 실행기 (tools/) ──HTTP──▶ 예시 주문 시스템 (commerce/, 별도 ASGI 앱)

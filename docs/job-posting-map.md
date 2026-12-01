@@ -43,7 +43,7 @@
 
 | 공고 문장 | 상태 | 내용 |
 |---|---|---|
-| 프롬프트 엔지니어링 프레임워크(예: LangChain) 사용 경험 | ✅ LangGraph 사용 / 🔎 LangChain 모델 래퍼 | LangGraph로 에이전트 그래프를 구성했다(노드, 조건 분기, 스트리밍). LangChain의 모델 래퍼·프롬프트 템플릿은 쓰지 않았다 — 이유는 `docs/design-decisions.md` D1 |
+| 프롬프트 엔지니어링 프레임워크(예: LangChain) 사용 경험 | ✅ LangChain 모델 호출 | `init_chat_model`과 `bind_tools`로 Claude를 호출하고 모델 메시지를 변환한다. 턴의 분기와 화면 진행 표시는 직접 구현한 상태 루프가 담당한다 |
 | 클라우드 플랫폼(AWS Lambda, Vercel, GCP Cloud Functions)에 대한 이해도 | 🔎 | 세 플랫폼을 이 서비스에 대어 보고 맞지 않는 이유를 정리했다(형태소 분석기의 메모리·콜드 스타트, SSE, 상태 저장). 실제로 올린 곳은 없다. 실제로 올린 곳은 Render(컨테이너 호스팅) 한 곳이다 |
 | AI 제품 관련 UX 디자인 또는 제품 관리 경험 | 일부 | 제품 조사를 바탕으로 출처 표시·고객에게 보내지 않은 초안 표시·인계 요약·데이터 구분 표시·검토 대기열을 설계했다(`docs/research.md` 6절). 사용자 테스트는 하지 않았다 |
 | Django 또는 유사한 Python 웹 프레임워크 사용 경험 | ✅ FastAPI / 🔎 Django | FastAPI를 썼다. Django는 검토만 했다 |
@@ -54,9 +54,9 @@
 |---|---|
 | Python | 사용 (3.12) |
 | FastAPI / Django / Express | FastAPI 사용. Django·Express 미사용 |
-| LLM API | Claude API (Anthropic 파이썬 SDK 2.14). 실제 호출 6,500회 이상(평가 25건) |
+| LLM API | Claude API (현재 LangChain으로 호출). SDK 직접 호출을 쓰던 버전의 평가 25건에서 실제 호출 6,500회 이상 |
 | RAG, 지식 기반 | 사용 (형태소 BM25 + 문자 n-gram, 지식 문서 23건) |
-| 툴체인(Tool Calling) | 사용 (조회·확인·실행 도구 7개와 응답 제출 도구, strict 스키마). 실제 모델로 실행함 |
-| LangChain | LangGraph 사용 |
+| 툴체인(Tool Calling) | 사용 (조회·확인·실행 도구 7개와 응답 제출 도구, strict 스키마). 전환 전 버전에서 실제 모델로 실행함 |
+| LangChain | Claude 모델 호출, 도구 연결, 메시지 변환에 사용 |
 | AWS Lambda / Vercel / GCP Cloud Functions | 검토만 |
 | CI/CD | GitHub Actions: 테스트·화면 점검·이미지 빌드, 프롬프트 변경 시 실제 모델 평가와 게이트, push 마다 Render 재배포와 배포본 검사 |

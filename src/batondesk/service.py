@@ -15,7 +15,7 @@ from typing import Any
 import httpx
 
 from batondesk.agent.evidence import EvidencePool
-from batondesk.agent.graph import HistoryItem, ProgressFn, TurnConfig, TurnInput, TurnResult, build_agent_graph, run_turn
+from batondesk.agent.graph import AgentGraph, HistoryItem, ProgressFn, TurnConfig, TurnInput, TurnResult, build_agent_graph, run_turn
 from batondesk.agent.protocol import HANDOFF_REASON_LABEL
 from batondesk.checks.grounding import GroundingChecker
 from batondesk.checks.resolution import ResolutionChecker, ResolutionResult
@@ -86,7 +86,7 @@ class SupportService:
 
                 raw_llm = RuleLLM()
         self.llm: LLMClient | None = MeteredLLM(raw_llm, self.repo) if raw_llm is not None else None
-        self._graphs: dict[tuple[str, str, str], Any] = {}
+        self._graphs: dict[tuple[str, str, str], AgentGraph] = {}
         self._background: set[asyncio.Task[Any]] = set()
         self.resolution_inline = False  # 테스트·평가에서는 True 로 두어 판정이 끝난 뒤 응답한다
 
@@ -128,7 +128,7 @@ class SupportService:
             },
         }
 
-    def _graph(self) -> tuple[Any, TurnConfig]:
+    def _graph(self) -> tuple[AgentGraph, TurnConfig]:
         assert self.llm is not None
         prompt = self.prompts.get("agent", self.settings.agent_prompt)
         grounding_prompt = self.prompts.get("grounding", self.settings.grounding_prompt)
