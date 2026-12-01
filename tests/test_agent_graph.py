@@ -30,6 +30,7 @@ def run(executor: ToolExecutor, prompts: PromptRegistry, llm: QueueLLM):  # type
         pool: EvidencePool | None = None,
         customer: str = "C-1001",
         inject_draft: str | None = None,
+        on_progress=None,
         **config: Any,
     ):
         cfg = TurnConfig(model="agent-model", prompt=prompts.get("agent"), **config)
@@ -38,7 +39,7 @@ def run(executor: ToolExecutor, prompts: PromptRegistry, llm: QueueLLM):  # type
             "conv", len(history or []) // 2 + 1, customer, "김하늘", "test", FIXED_NOW, history or [], text,
             pool if pool is not None else EvidencePool(), inject_draft=inject_draft,
         )  # fmt: skip
-        return await run_turn(graph, turn)
+        return await run_turn(graph, turn, on_progress)
 
     return _run
 
@@ -294,3 +295,18 @@ async def test_topic_switch_still_retrieves_for_the_new_question(run, llm: Queue
     assert hits[0]["chunk_id"].startswith("shipping-remote"), "새 질문만으로 한 검색의 1위가 맨 앞에 온다"
     assert any(h["chunk_id"].startswith("return-policy") for h in hits), "앞 화제를 붙인 검색 결과도 함께 준다"
     assert len(hits) <= 7
+
+
+async def test_global_step_limit_hands_off_without_exposing_unverified_draft(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    llm.push(*(fake_response(tool_calls=[("get_order", {"order_id": "BM-24011"})]) for _ in range(31)))
+    stages: list[str] = []
+
+    async def progress(event: dict[str, Any]) -> None:
+        stages.append(event["stage"])
+
+    result = await run("BM-24011 어디쯤이에요?", max_tool_rounds=100, on_progress=progress)
+
+    assert result.outcome == "handoff" and result.handoff_source == "system"
+    assert result.error == "step_limit"
+    assert stages == ["prepare", *(["tool_call", "tools"] * 29), "fallback"]
+    assert len(llm.requests) == 29

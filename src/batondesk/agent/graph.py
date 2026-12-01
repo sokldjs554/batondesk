@@ -1,4 +1,4 @@
-"""에이전트 한 턴의 흐름 (LangGraph 상태 그래프).
+"""에이전트 한 턴의 흐름 (비동기 상태 루프).
 
     prepare ─▶ model ─┬─▶ tools ─▶ model …        (도구 호출이 있으면 반복)
                       ├─▶ nudge ─▶ model           (응답 제출 도구 없이 끝내면 다시 요청)
@@ -7,8 +7,7 @@
                       │           └─▶ fallback ─▶ END   (다시 써도 어긋남: 상담원에게)
                       └─▶ fallback ─▶ END          (모델 오류·거절·반복 한도)
 
-그래프로 쓴 이유: 분기(도구 반복, 재작성, 인계)가 코드 흐름에 묻히지 않고 선언으로 남고,
-노드가 끝날 때마다 진행 상황을 화면에 흘려보낼 수 있다(astream).
+각 단계의 반환값을 턴 상태에 합친 뒤 다음 단계를 고른다. 화면에는 단계별 진행 상황만 전달한다.
 
 고객에게 나가는 글은 반드시 verify 를 지난다. 모델이 쓴 초안이 근거와 어긋나면 고객에게
 보이지 않고, 보류 기록(blocked)으로만 남는다.
@@ -22,9 +21,8 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, TypedDict, cast
 
-from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
 from batondesk.agent.evidence import Evidence, EvidencePool
@@ -48,6 +46,7 @@ _FOLLOWUP_HINT = re.compile(r"^(그럼|그러면|그건|그거|그게|이건|이
 MAX_CARRIED_KB = 6
 MAX_CARRIED_TOOL = 6
 MAX_NUDGES = 2
+MAX_TURN_STEPS = 60
 
 FALLBACK_MESSAGES = {
     "ungrounded_answer": "죄송합니다. 정확한 안내를 위해 확인이 더 필요한 내용이라 상담원에게 연결해 드리겠습니다. 지금까지의 대화 내용은 함께 전달합니다.",
@@ -121,7 +120,7 @@ class AgentState(TypedDict, total=False):
     route: str
     blocked: list[dict[str, Any]]
     final: AgentOutput | None
-    handoff_source: str | None
+    handoff_source: Literal["model", "system"] | None
     error: str | None
     fail_reason: str | None
     fresh_ids: list[str]
@@ -161,7 +160,14 @@ def conversation_for_check(history: list[HistoryItem], customer_text: str) -> li
     return out
 
 
-def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: GroundingChecker, config: TurnConfig) -> Any:
+@dataclass(frozen=True)
+class AgentGraph:
+    nodes: dict[str, Callable[[AgentState], Awaitable[dict[str, Any]]]]
+    next_node: dict[str, str]
+    branches: dict[str, Callable[[AgentState], str]]
+
+
+def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: GroundingChecker, config: TurnConfig) -> AgentGraph:
     descriptions = config.prompt.tool_descriptions
     tools = [*tool_definitions(descriptions), respond_tool_definition(descriptions.get(RESPOND_TOOL))]
 
@@ -445,29 +451,29 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
         steps = [*state["steps"], {"type": "fallback", "reason": reason, "error": state.get("error")}]
         return {"final": final, "handoff_source": "system", "steps": steps}
 
-    builder = StateGraph(AgentState)
-    builder.add_node("prepare", prepare)
-    builder.add_node("model", model)
-    builder.add_node("tools", run_tools)
-    builder.add_node("nudge", nudge)
-    builder.add_node("limit", limit)
-    builder.add_node("verify", verify)
-    builder.add_node("revise", revise)
-    builder.add_node("give_up", give_up)
-    builder.add_node("fallback", fallback)
-    builder.add_edge(START, "prepare")
-    builder.add_edge("prepare", "model")
-    builder.add_conditional_edges(
-        "model", after_model, {"tools": "tools", "nudge": "nudge", "limit": "limit", "verify": "verify", "fallback": "fallback"}
+    return AgentGraph(
+        nodes={
+            "prepare": prepare,
+            "model": model,
+            "tools": run_tools,
+            "nudge": nudge,
+            "limit": limit,
+            "verify": verify,
+            "revise": revise,
+            "give_up": give_up,
+            "fallback": fallback,
+        },
+        next_node={
+            "prepare": "model",
+            "tools": "model",
+            "nudge": "model",
+            "limit": "fallback",
+            "revise": "model",
+            "give_up": "fallback",
+            "fallback": "done",
+        },
+        branches={"model": after_model, "verify": after_verify},
     )
-    builder.add_edge("nudge", "model")
-    builder.add_edge("tools", "model")
-    builder.add_edge("limit", "fallback")
-    builder.add_conditional_edges("verify", after_verify, {"done": END, "revise": "revise", "give_up": "give_up"})
-    builder.add_edge("revise", "model")
-    builder.add_edge("give_up", "fallback")
-    builder.add_edge("fallback", END)
-    return builder.compile()
 
 
 PROGRESS_LABEL = {
@@ -480,15 +486,19 @@ PROGRESS_LABEL = {
 }
 
 
-async def run_turn(graph: Any, turn: TurnInput, on_progress: ProgressFn | None = None) -> TurnResult:
-    state: dict[str, Any] = {"turn": turn}
-    recursion_limit = 60
-    async for update in graph.astream({"turn": turn}, {"recursion_limit": recursion_limit}, stream_mode="updates"):
-        for node, delta in update.items():
-            if isinstance(delta, dict):
-                state.update(delta)
-            if on_progress is None:
-                continue
+async def run_turn(graph: AgentGraph, turn: TurnInput, on_progress: ProgressFn | None = None) -> TurnResult:
+    state: AgentState = {"turn": turn}
+    node = "prepare"
+    for step in range(MAX_TURN_STEPS):
+        # 마지막 단계는 안전한 상담원 인계를 위해 남겨 둔다.
+        if step == MAX_TURN_STEPS - 1 and node != "fallback":
+            state["error"] = "step_limit"
+            state["fail_reason"] = "agent_error"
+            node = "fallback"
+        delta = await graph.nodes[node](state)
+        state.update(cast(AgentState, delta))
+
+        if on_progress is not None:
             if node == "model":
                 response = state.get("response")
                 names = ", ".join(c.name for c in response.tool_calls if c.name != RESPOND_TOOL) if response is not None else ""
@@ -496,6 +506,11 @@ async def run_turn(graph: Any, turn: TurnInput, on_progress: ProgressFn | None =
                     await on_progress({"stage": "tool_call", "label": f"확인 중: {names}"})
             elif node in PROGRESS_LABEL:
                 await on_progress({"stage": node, "label": PROGRESS_LABEL[node]})
+
+        branch = graph.branches.get(node)
+        node = branch(state) if branch is not None else graph.next_node[node]
+        if node == "done":
+            break
 
     final: AgentOutput | None = state.get("final")
     assert final is not None, "그래프가 최종 출력 없이 끝났습니다"

@@ -92,7 +92,8 @@ def _manifest(
         "runtime": {
             "python": platform.python_version(),
             "anthropic": importlib.metadata.version("anthropic"),
-            "langgraph": importlib.metadata.version("langgraph"),
+            "langchain": importlib.metadata.version("langchain"),
+            "langchain_anthropic": importlib.metadata.version("langchain-anthropic"),
         },
     }
 

@@ -12,7 +12,7 @@ dependencies = [
   "anthropic>=2.0,<3",
   "fastapi>=0.115",
   "uvicorn[standard]>=0.30",
-  "langgraph>=1.0,<2",
+  "langchain[anthropic]>=1.5,<2",
   "kiwipiepy>=0.20",
   "pydantic>=2.7",
   "pydantic-settings>=2.3",
@@ -54,5 +54,5 @@ files = ["src/batondesk"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["kiwipiepy.*", "langgraph.*"]
+module = ["kiwipiepy.*"]
 ignore_missing_imports = true

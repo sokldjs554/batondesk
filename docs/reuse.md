@@ -21,7 +21,7 @@
 
 | 참고한 곳 | 참고한 내용 | 이 저장소에서 |
 |---|---|---|
-| `five-whys-agent` `agent/five_whys.py`, `agent/llm.py` | 직접 짠 도구 호출 루프, LLM을 Protocol 뒤에 두어 대역으로 바꿔 끼우는 구조 | `llm/base.py` 의 `LLMClient` Protocol과 `llm/scripted.py` 의 대역. 루프 자체는 LangGraph 그래프로 다시 구성 |
+| `five-whys-agent` `agent/five_whys.py`, `agent/llm.py` | 직접 짠 도구 호출 루프, LLM을 Protocol 뒤에 두어 대역으로 바꿔 끼우는 구조 | `llm/base.py` 의 `LLMClient` Protocol과 `llm/scripted.py` 의 대역. 한 턴은 별도의 비동기 상태 루프로 구성 |
 | `five-whys-agent` `agent/tools.py` | 도구 실행기가 `(본문, 오류 여부)`를 돌려주는 방식 | `tools/executor.py` 의 `ToolResult`. 고객 범위 고정과 쓰기 전 확인 코드를 새로 넣음 |
 | `quarterguard` `provider_controls.py`, `public_providers.py` | 공개 데모의 모델 호출 비용 장부와 한도 | `store/repo.py` 의 `spend_today`/`add_spend`, 하루 추정 비용 상한과 시간당 요청 한도 |
 | `quarterguard` `orchestrator.py` | 단계별 실행 기록(도구, 인자, 성공 여부, 지연 시간) | 턴 실행 기록(`turns.detail_json.steps`) |

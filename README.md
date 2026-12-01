@@ -151,7 +151,7 @@ docker build -t batondesk . && docker run -p 8000:8000 batondesk
 
 ```
 src/batondesk/
-  agent/      한 턴의 그래프(LangGraph), 출력 형식, 근거 등록부
+  agent/      한 턴의 상태 루프, 출력 형식, 근거 등록부
   tools/      도구 정의(허용 목록), 실행기, 주문 시스템 클라이언트
   checks/     근거 일치 판정(규칙 + LLM), 해결 여부 판정
   kb/         지식 검색(형태소 BM25 + 문자 n-gram, RRF)
@@ -165,7 +165,7 @@ data/evals/   평가 자료 307문항     web/       화면
 data/recordings/  실제 모델로 만든 상담 기록 8건     eval_results/  평가 실행 원자료 25건
 ```
 
-`FastAPI` · `LangGraph` · `Anthropic SDK` · `Kiwi` · `SQLite` · `pytest` · `Playwright` · `GitHub Actions` · `Docker`
+`FastAPI` · `LangChain` (Claude API) · `Kiwi` · `SQLite` · `pytest` · `Playwright` · `GitHub Actions` · `Docker`
 
 ## 문서
 
