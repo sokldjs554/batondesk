@@ -128,3 +128,45 @@ jobs:
           git add -A
           git commit -m "live-check: $PUBLIC_DEMO_URL @ ${GITHUB_SHA:0:8} (run $GITHUB_RUN_ID)" || { echo "변경 없음"; exit 0; }
           git push origin live-checks
+
+  judge-api:
+    # 판정 API만 따로 올린 Vercel 배포본(docs/deploy-vercel.md). 저장소 변수 JUDGE_API_URL 이 있을 때만 돈다.
+    # 모델은 부르지 않는다(규칙 검사와 인계된 대화 판정만 보낸다).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      JUDGE_API_URL: ${{ vars.JUDGE_API_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 주소 확인
+        id: url
+        run: |
+          if [ -z "$JUDGE_API_URL" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "### 건너뜀: 판정 API 주소(JUDGE_API_URL)가 설정되지 않았습니다 — Vercel 배포 전" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+      - name: 이 커밋이 배포될 때까지 기다리기
+        if: steps.url.outputs.configured == 'true'
+        run: |
+          base="${JUDGE_API_URL%/}"
+          for attempt in $(seq 1 30); do
+            commit=$(curl -sS -m 30 "$base/v1/release" | python3 -c "import json,sys; print(json.load(sys.stdin).get('commit',''))" 2>/dev/null || true)
+            echo "시도 $attempt: 배포된 커밋 ${commit:-없음}"
+            [ "${commit:0:7}" = "${GITHUB_SHA:0:7}" ] && exit 0
+            sleep 20
+          done
+          echo "### 실패: $base 가 10분 안에 ${GITHUB_SHA:0:8} 을 서빙하지 않았습니다 (마지막: ${commit:-없음})" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - name: 판정 API 검사
+        if: steps.url.outputs.configured == 'true'
+        run: |
+          pip install -q httpx
+          python3 scripts/judge_smoke.py --url "$JUDGE_API_URL" --commit "$GITHUB_SHA" | tee judge-smoke.log
+          {
+            echo "### 판정 API 검사: $JUDGE_API_URL @ ${GITHUB_SHA:0:8}"
+            echo '```'
+            grep -E "^(PASS|FAIL)" judge-smoke.log | cut -c1-300
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

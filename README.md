@@ -23,7 +23,7 @@
 | **"근거 없이는 답하지 않는다"** — 틀린 초안이 고객에게 나가지 않는가 | 주입한 틀린 초안 차단 18/18(채점 오류를 고친 뒤. 고치기 전 채점으로는 15/18). 근거 판정 API가 어긋난 답 78/78 탐지 | 틀린 답은 AI가 만든 것이다. 검색이 낡은 문서를 가져와 **틀린 정책 답이 나간 문항이 64개 중 2개** 있고 근거 검사는 이것을 못 잡는다. 판정기는 멀쩡한 답도 84건 중 7건 막았다 |
 | **"모르면 멈춘다"** — 문서에 없는 것을 지어내지 않는가 | 문서에 답이 없는 문의 21/21 | 7문항 × 3회. 문항을 AI가 썼다 |
 | **"맥락째 넘긴다"** — 넘겨야 할 때 넘기는가 | 인계 재현율 97.0% (32/33), 넘기면 안 될 때 넘긴 비율 3.4% (4/117) | 인계 요약이 상담원에게 쓸모 있는지는 실제 상담원으로 재지 않았다 |
-| 에이전트 전체 통과율 | 89.6% [82.8, 95.3] · 채점 오류 4문항을 고친 뒤 92.7% | 평가용 64문항 × 3회. 문항·정답을 AI가 썼고 사람 검수가 없다. 3~5%p 차이는 구분하지 못한다 |
+| 에이전트 전체 통과율 | 89.6% [82.8, 95.3] · 채점 오류 4문항을 고친 뒤 92.7% | 평가용 64문항 × 3회. 문항·정답을 AI가 썼다. 사람 검수 결과는 아직 반영하지 않았다. 3~5%p 차이는 구분하지 못한다 |
 | 같은 문의를 세 번 받아 세 번 다 맞힌 문항 | 53/64 (82.8%) · 재채점 56/64 | 평균 통과율보다 낮다. 64문항 중 8문항은 실행마다 결과가 갈렸다 |
 | 프롬프트 v1 → v4 의 효과 | 통과율 차이 **+0.5%p [−3.6, +5.2] — 차이 없음** | 프롬프트를 네 번 고쳤지만 평가용에서 오르지 않았다. 개발용에서는 94.2% → 97.5% 로 보였다. 얻은 것은 지연(p95 15.0초 → 10.0초)과 비용(−15%)이다 |
 | 해결 판정 API | 5분류 정확도 97.2% [91.7, 100], 미해결을 해결이라고 한 경우 0건 | 36문항 × 3회, AI가 쓴 대화 |
@@ -32,20 +32,23 @@
 | 검색: 정답 청크가 5위 안 | 77.5% | 40문항, AI가 쓴 질의. 남은 실패의 가장 큰 원인이 검색이다 |
 
 - 통과율을 실제로 움직인 것은 프롬프트 밖이었다. 판정기에 상담 정보를 주고, 실패한 도구 호출을 근거로 남기고, 검색이 공지의 일부만 가져오던 것을 고친 뒤 **같은 v1 프롬프트**의 개발용 통과율이 89~91% → 94.2% 가 되었다.
-- 구간, 분류별 결과, 실패 문항 읽기, 채점 오류와 수정 전후 수치, 프롬프트 버전별 변경 이유: [docs/evaluation.md](docs/evaluation.md). 원자료 25건: `eval_results/runs/`.
+- 위 수치는 모델을 Anthropic SDK 로 직접 부르던 버전(2026-11-26)에서 쟀다. 2026-12-01 에 모델 호출을 LangChain 으로 바꾼 뒤에는 개발용 45문항 × 2회만 다시 돌렸다: 98.9% [96.7, 100], 게이트 통과(PR [sokldjs554/batondesk#2](https://github.com/sokldjs554/batondesk/pull/2)의 `eval-live`). 평가용은 다시 돌리지 않았다.
+- 구간, 분류별 결과, 실패 문항 읽기, 채점 오류와 수정 전후 수치, 프롬프트 버전별 변경 이유: [docs/evaluation.md](docs/evaluation.md). 원자료 27건: `eval_results/runs/`.
 
 ## 현재 상태
 
 | 항목 | 상태 |
 |---|---|
-| 백엔드, 에이전트 그래프, 판정 API, 예시 주문 시스템 | 구현. 테스트 152건 통과(모델 대역 사용) |
+| 백엔드, 에이전트(LangChain), 판정 API, 예시 주문 시스템 | 구현. 테스트 329건 통과(모델 대역 사용) |
 | 화면(고객·상담원·운영·위젯) | 구현. 브라우저 점검 176항목 통과(PC 1440×900, 모바일 390×844) |
 | 실제 모델 평가 | **실행함.** `claude-haiku-5-5`, GitHub Actions. 평가 실행 25건(개발용 20, 평가용 5), 모델 호출 6,547회, 추정 비용 합계 약 2.4달러. 원자료가 `eval_results/runs/` 에 있음 |
 | 프롬프트 버전 비교 | **실행함.** 에이전트 v1~v4, 근거 판정 v1~v4 를 같은 문항으로 비교. **평가용에서 v4 는 v1 보다 통과율이 높지 않았다**(위 표) |
 | CI | GitHub Actions 에서 실행 중: 단위 테스트·화면 점검·이미지 빌드, 프롬프트·에이전트가 바뀌면 실제 모델 평가와 회귀 게이트 |
 | 실제 모델이 만든 저장 상담 기록 | 8건 (`data/recordings/`). 키 없이 뜬 서버에서도 읽기 전용으로 볼 수 있음 |
 | 공개 데모 | **배포됨, 실제 모델 응답 확인**: <https://batondesk.onrender.com> (Render 무료. 2026-11-26 저장소 주인이 배포, 11-27 모델 키 입력). push 마다 `live-gate` 가 배포된 커밋·API·PC/모바일 화면을 검사하고 캡처를 `live-checks` 브랜치에 남긴다. 2026-11-27 검사에서 실제 모델에 보낸 문의 2건이 근거와 함께 답했다(6.0~6.6초) |
-| 사람 검수, 실제 사용자 평가 | **없음.** 문항·정답·채점 규칙·실패 분류를 모두 AI가 했다. 정답을 가리고 사람이 직접 매기는 화면([/review](https://batondesk.onrender.com/review), 64건)과 일치도 계산은 준비되어 있고, 매긴 결과는 아직 없다 — [docs/human-review.md](docs/human-review.md) |
+| 판정 API 서버리스 배포 | **준비됨, 배포 전.** 판정 API 두 개만 Vercel Functions 로 올리는 묶음(`api/`, `vercel.json`, `src/batondesk/judge_app.py`)과 검사가 있다. `vercel build` 로 묶음 구성을 확인했고, CI 가 판정 API 의존성만 설치한 환경에서 뜨는지 본다. Vercel 계정 연결 뒤 배포 — [docs/deploy-vercel.md](docs/deploy-vercel.md) |
+| 사람 검수 | 저장소 주인이 정답을 가리는 화면([/review](https://batondesk.onrender.com/review), 64건)에서 판정했다. 결과가 판정한 브라우저에 저장되는 구조라 저장소에는 아직 없고, 일치도는 결과 파일을 올린 뒤 계산한다 — [docs/human-review.md](docs/human-review.md). 평가 문항·정답·채점 규칙은 AI가 썼다 |
+| 실제 사용자 평가 | 없음 |
 
 못 한 것의 전체 목록은 [docs/limitations.md](docs/limitations.md), 누가 무엇을 했는지는 [docs/how-this-was-built.md](docs/how-this-was-built.md) 에 있습니다.
 
@@ -133,7 +136,7 @@ ANTHROPIC_API_KEY=… batondesk serve             # 실제 모델
 <http://localhost:8000> → 고객 화면(`/chat`) → 상담원 화면(`/desk`) → 운영 화면(`/ops`). API 문서는 `/docs`.
 
 ```bash
-pytest                                             # 테스트 153건
+pytest                                             # 테스트 329건
 tests/e2e/run.sh                                   # 브라우저 화면 점검 176항목(서버 3종)
 python -m batondesk.evals retrieval --split test   # 검색 평가
 docker build -t batondesk . && docker run -p 8000:8000 batondesk
@@ -145,6 +148,7 @@ docker build -t batondesk . && docker run -p 8000:8000 batondesk
 
 - **지금 상태**: 실제 모델 호출이 켜져 있다(2026-11-27 확인). 하루 추정 비용 상한(기본 1.5달러)과 시간당 요청 수 상한이 걸려 있고, 넘으면 새 문의를 받지 않는다. 서버에 `ANTHROPIC_API_KEY` 가 없으면 "모델 호출 꺼짐"으로 뜨고 첫 화면이 저장된 상담 기록으로 안내한다.
 - **배포 검사**: push 마다 `live-gate` 워크플로가 (1) 공개 주소의 `/v1/release` 가 그 커밋을 서빙할 때까지 기다린 뒤 API 를 검사하고, (2) 실제 브라우저로 PC·모바일 화면을 열어 보고, (3) 결과와 캡처를 `live-checks` 브랜치의 `<커밋>-<실행 번호>/` 에 남긴다. 수동 실행에서 `with_model` 을 켜면 실제 모델에 문의 한 건을 보낸다.
+- **판정 API(Vercel Functions)**: 근거 일치·해결 여부 판정 API 두 개만 서버리스로 따로 올리는 설정이 있다(`api/`, `vercel.json`). 대화 DB가 없는 판정 API만 서버리스에 맞기 때문이다. 배포 순서와 비용 보호: [docs/deploy-vercel.md](docs/deploy-vercel.md).
 - 다른 곳에 직접 올리려면: <https://render.com/deploy?repo=https://github.com/sokldjs554/batondesk> 에서 Blueprint 로 연결한다.
 
 ## 구성
@@ -160,26 +164,29 @@ src/batondesk/
   prompts/    프롬프트 버전 저장소
   evals/      평가 실행기, 채점, 통계
   api/ obs/ store/ service.py
+  judge_app.py  판정 API만 있는 앱(Vercel 함수용)
+api/          Vercel 진입점과 판정 API 의존성     vercel.json  Vercel 설정
 kb/           지식 문서 23건        prompts/   프롬프트 버전 + 잠금
-data/evals/   평가 자료 307문항     web/       화면
-data/recordings/  실제 모델로 만든 상담 기록 8건     eval_results/  평가 실행 원자료 25건
+data/evals/   평가 자료 312문항     web/       화면
+data/recordings/  실제 모델로 만든 상담 기록 8건     eval_results/  평가 실행 원자료 27건
 ```
 
-`FastAPI` · `LangChain` (Claude API) · `Kiwi` · `SQLite` · `pytest` · `Playwright` · `GitHub Actions` · `Docker`
+`FastAPI` · `LangChain` (Claude API) · `Kiwi` · `SQLite` · `pytest` · `Playwright` · `GitHub Actions` · `Docker` · `Render` · `Vercel Functions`(판정 API)
 
 ## 문서
 
 | 문서 | 내용 |
 |---|---|
 | [공고 대조표](docs/job-posting-map.md) | 공고의 업무·자격·우대 항목별 구현 여부와 근거 |
-| [구조와 상담 흐름](docs/architecture.md) | 7단계 흐름, 그래프, 핵심 코드 위치, 데이터 구분 |
+| [구조와 상담 흐름](docs/architecture.md) | 7단계 흐름, 턴 상태 루프, 핵심 코드 위치, 데이터 구분 |
 | [설계 결정](docs/design-decisions.md) | 고른 것과 버린 것, 쓴 기술과 검토만 한 기술 |
 | [평가](docs/evaluation.md) | 자료, 채점 기준, 프롬프트 버전 비교, 평가용 결과와 실패 읽기, 한계 |
 | [API 설명](docs/api.md) | 엔드포인트 표(코드에서 생성), 사용 예 |
+| [판정 API Vercel 배포](docs/deploy-vercel.md) | 판정 API만 서버리스로 올리는 이유, 배포 순서, 비용 보호 |
 | [테스트 방법](docs/testing.md) | 무엇을 어떻게 확인하는가 |
 | [조사 기록](docs/research.md) | 국내외 상담 제품, 지표 정의, 참고한 화면과 이유 |
 | [재사용 범위](docs/reuse.md) | 기존 저장소 조사, 가져온 코드와 바꾼 점 |
-| [사람 검수](docs/human-review.md) | 정답을 가리고 직접 매기는 방법, 무엇과 견주는가, 결과(아직 없음) |
+| [사람 검수](docs/human-review.md) | 정답을 가리고 직접 매기는 방법, 무엇과 견주는가, 결과(결과 파일을 올린 뒤 계산) |
 | [한계](docs/limitations.md) | 하지 못한 것 |
 | [만들어진 방식](docs/how-this-was-built.md) | 누가 무엇을 했나, 재현 체크리스트 |
 | [변경 기록](CHANGELOG.md) | |

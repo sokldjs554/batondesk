@@ -1,0 +1,96 @@
+# 판정 API를 Vercel 함수로 배포하기
+
+> 모든 주문·고객·정책 데이터는 가상의 예시 쇼핑몰 "바통마켓"의 **예시 데이터**입니다.
+
+판정 마이크로 API 두 개만 Vercel Functions(서버리스)로 따로 올린다. 화면이 있는 전체 상담 앱은 지금처럼 Render 에 둔다.
+
+| 엔드포인트 | 하는 일 |
+|---|---|
+| `POST /v1/checks/grounding` | 근거 일치 판정(환각 탐지). 답변을 주장 단위로 나눠 근거가 뒷받침하는지 본다. `use_llm=false` 면 규칙 검사(금액·기간·날짜 대조)만 한다 |
+| `POST /v1/checks/resolution` | 대화 해결 여부 판정 |
+| `GET /healthz`, `GET /v1/release`, `GET /docs` | 상태, 배포된 커밋과 프롬프트 버전, OpenAPI 문서 |
+
+요청·응답 형식과 판정 결과는 본 앱의 같은 엔드포인트와 같다(같은 판정기·같은 프롬프트 파일을 쓴다). `tests/test_judge_app.py` 가 본 앱 테스트와 같은 입력으로 같은 결과를 확인한다.
+
+## 왜 판정 API만 올리나
+
+Vercel·AWS Lambda·GCP Cloud Functions 는 요청이 많아지면 인스턴스를 여러 개 띄우고, 인스턴스끼리 디스크와 메모리를 나누지 않는다.
+
+- **전체 앱은 그대로 못 올린다.** 대화 기록을 컨테이너 안의 SQLite 에 둔다. 인스턴스마다 DB가 따로 생기면 고객 화면에서 만든 인계 건이 상담원 화면에 안 보일 수 있다. 하루 비용 상한도 인스턴스마다 따로 세게 된다. 옮기려면 외부 DB로 바꿔야 한다(하지 않았다).
+- **판정 API는 상태가 없다.** 입력(답변·근거·대화)을 받아 판정만 돌려준다. DB도 지식 검색(형태소 분석기)도 쓰지 않는다.
+- **배포 묶음 한도.** Vercel 파이썬 함수는 압축을 푼 크기가 225MB 를 넘으면 안 된다. 저장소 전체 의존성은 299MB 다(형태소 분석기 모델만 105MB). 판정 API 의존성(`api/requirements.txt`)은 75MB 다.
+
+## 저장소에 있는 것
+
+| 파일 | 역할 |
+|---|---|
+| `src/batondesk/judge_app.py` | 판정 API만 있는 FastAPI 앱. 본 앱의 판정기·프롬프트·요청 형식을 그대로 쓴다 |
+| `api/index.py` | Vercel 진입점. `src/` 를 경로에 넣고 `app` 을 만든다 |
+| `api/requirements.txt` | 이 함수에만 설치할 의존성(LangChain, FastAPI 등). Vercel 은 진입점과 같은 폴더의 의존성 파일을 먼저 쓴다 |
+| `api/.python-version` | 파이썬 3.12 |
+| `vercel.json` | 프레임워크 자동 인식을 끄고(`"framework": null`), 모든 경로를 `api/index` 로 보내고, 판정에 필요 없는 폴더(`web`, `kb`, `data`, `eval_results` 등)를 함수 묶음에서 뺀다. 함수 최대 실행 시간 60초 |
+| `scripts/judge_smoke.py` | 판정 API가 뜨고 규칙 검사로 답하는지 확인(모델 호출 없음). CI 는 `api/requirements.txt` 만 설치한 환경에서, 배포 검사는 공개 주소에 돌린다 |
+
+`"framework": null` 이 필요한 이유: 이 저장소는 루트의 `pyproject.toml` 에 FastAPI 가 있어 Vercel 이 FastAPI 프로젝트로 자동 인식한다. 그 방식은 루트의 의존성 전체(315MB)를 설치해 한도를 넘기고, 넘는 부분을 실행할 때 내려받게 바뀐다. 2026-12-01 에 Vercel CLI 68.0.0 의 `vercel build` 로 두 방식을 모두 빌드해 확인했다.
+
+## 배포 순서 (저장소 주인이 한다)
+
+### 1. 이 배포에만 쓸 Anthropic API 키 만들기
+
+서버리스 인스턴스끼리는 비용 장부를 나누지 않으므로, 앱 안의 하루 비용 상한(`BATONDESK_DAILY_USD_CAP`)과 시간당 요청 수 제한은 인스턴스마다 따로 센다. **배포 전체의 상한은 Anthropic 콘솔에서 건다.**
+
+1. Anthropic 콘솔에서 이 배포용 작업 공간(Workspace)을 하나 만든다.
+2. 그 작업 공간에 월 지출 한도를 낮게 건다(예: 5달러).
+3. 그 작업 공간에서 API 키를 새로 만든다. Render·GitHub 에 넣은 키와 따로 쓴다.
+
+키는 채팅이나 파일에 적지 않는다. 아래 3단계에서 Vercel 화면에 바로 붙여 넣는다.
+
+### 2. Vercel 프로젝트 만들기
+
+1. <https://vercel.com> 에 GitHub 계정으로 가입한다(Hobby 요금제는 무료이며 개인·비상업 용도다).
+2. **Add New → Project** 에서 `sokldjs554/batondesk` 를 가져온다(Import).
+3. 설정은 그대로 둔다. Framework Preset 이 무엇으로 보이든 `vercel.json` 이 우선한다. Root Directory 는 저장소 루트(`./`).
+
+### 3. 환경 변수
+
+**Environment Variables** 에 넣는다.
+
+| 이름 | 값 | 필수 |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | 1단계에서 만든 키 | 모델 판정을 쓰려면 필수. 없으면 규칙 검사만 한다 |
+| `BATONDESK_JUDGE_API_TOKEN` | 아무 긴 문자열 | 선택. 넣으면 모델을 부르는 요청은 `Authorization: Bearer <토큰>` 이 있어야 한다 |
+| `BATONDESK_DAILY_USD_CAP` | 예: `0.5` | 선택. 인스턴스 하나의 하루 추정 비용 상한(기본 1.5) |
+| `BATONDESK_RATE_LIMIT_PER_HOUR` | 예: `20` | 선택. 인스턴스 하나에서 IP 하나가 한 시간에 보낼 수 있는 모델 판정 요청 수(기본 40) |
+
+그다음 **Deploy** 를 누른다. 이후에는 `main` 에 push 할 때마다 Vercel 이 다시 배포한다.
+
+### 4. 확인과 배포 검사 연결
+
+1. 배포가 끝나면 프로젝트의 Production 주소(`https://<프로젝트 이름>.vercel.app`)에서 `/healthz` 와 `/docs` 를 열어 본다. 미리보기 배포(브랜치·PR)의 주소는 Vercel 로그인이 필요할 수 있으니 Production 주소를 쓴다.
+2. GitHub 저장소 **Settings → Secrets and variables → Actions → Variables** 에 `JUDGE_API_URL` 을 그 주소로 넣는다.
+3. 그 뒤로 `main` 에 push 할 때마다 `live-gate` 워크플로의 `judge-api` 작업이 그 주소가 새 커밋을 서빙할 때까지 기다린 뒤 `scripts/judge_smoke.py --url` 을 돌린다(모델 호출 없음).
+
+## 부르는 법
+
+규칙 검사만(모델 호출 없음):
+
+```bash
+curl -s https://<프로젝트 이름>.vercel.app/v1/checks/grounding \
+  -H 'content-type: application/json' \
+  -d '{"answer": "반품은 14일 이내에 가능합니다.", "evidence": [{"id": "K1", "text": "받은 날부터 7일 이내에 반품을 신청할 수 있습니다."}], "use_llm": false}'
+```
+
+모델 판정(토큰을 걸었다면 헤더 추가):
+
+```bash
+curl -s https://<프로젝트 이름>.vercel.app/v1/checks/resolution \
+  -H 'content-type: application/json' \
+  -H "Authorization: Bearer $BATONDESK_JUDGE_API_TOKEN" \
+  -d '{"messages": [{"role": "고객", "text": "반품 접수됐나요?"}, {"role": "AI", "text": "네, 접수됐습니다."}, {"role": "고객", "text": "감사합니다!"}]}'
+```
+
+## 한계
+
+- 하루 비용 상한과 요청 수 제한은 인스턴스마다 따로 센다. 배포 전체의 상한은 Anthropic 콘솔의 지출 한도다.
+- 판정 API만 서버리스다. 화면·대화·인계·운영 지표가 있는 전체 앱은 Render(컨테이너 1개)에 있다.
+- `vercel build` 로 묶음 구성(의존성, 포함 파일, 경로)은 확인했지만, 실제 Vercel 배포본은 아직 없다. 첫 배포 뒤 `live-gate` 의 `judge-api` 결과로 확인한다.

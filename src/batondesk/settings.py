@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     max_customer_turns: int = 16
     max_message_chars: int = 600
     rate_limit_per_hour: int = 40
+    # 판정 API만 따로 띄운 배포(batondesk.judge_app)에서 모델을 부르는 요청에 요구하는 토큰. 비우면 묻지 않는다.
+    judge_api_token: str | None = None
 
     git_sha: str | None = None
 
@@ -78,7 +80,13 @@ class Settings(BaseSettings):
         # 이미지에 커밋을 넣지 않고 빌드하면(Render 의 Docker 빌드) BATONDESK_GIT_SHA 가 비거나 "unknown" 이다.
         # 그때는 호스팅이 넣어 주는 값(RENDER_GIT_COMMIT)을 쓴다. "unknown" 을 참으로 보면 배포본이 자기 커밋을 모른다.
         baked = self.git_sha if self.git_sha and self.git_sha != "unknown" else None
-        return baked or os.environ.get("RENDER_GIT_COMMIT") or os.environ.get("GITHUB_SHA") or "unknown"
+        return (
+            baked
+            or os.environ.get("RENDER_GIT_COMMIT")
+            or os.environ.get("VERCEL_GIT_COMMIT_SHA")
+            or os.environ.get("GITHUB_SHA")
+            or "unknown"
+        )
 
 
 @lru_cache

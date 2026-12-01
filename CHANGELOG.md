@@ -3,6 +3,21 @@
 형식: 날짜 — 무엇이 바뀌었나. 숫자가 있는 항목은 측정 조건을 `docs/evaluation.md` 에 적었다.
 
 
+## 2026-12-01 (2) — 판정 API를 Vercel 함수로 올릴 준비
+
+- 요청: 저장소 주인("클라우드도 Lambda·Vercel·GCP 셋 중에 하나로 해줘"). 선택지 가운데 "판정 API만 Vercel"을 골랐다(D17).
+- 판정 API 두 개만 있는 앱 `src/batondesk/judge_app.py`, Vercel 진입점 `api/index.py`, 판정 API 의존성 `api/requirements.txt`(75MB), `vercel.json`(자동 인식 끔, 모든 경로를 함수로, 필요 없는 폴더 제외).
+- 비용 보호: 모델을 부르는 요청에만 토큰(선택)·인스턴스별 하루 비용 상한·시간당 요청 수. 전체 상한은 Anthropic 콘솔 지출 한도로(`docs/deploy-vercel.md`).
+- 검사: 테스트 6건 추가(329건 통과), CI 에 "판정 API 의존성만 설치해도 뜨는지" 단계, `live-gate` 에 Vercel 배포본 검사(`JUDGE_API_URL` 이 있을 때만). Vercel CLI `vercel build` 로 묶음 구성을 확인했다. 실제 Vercel 배포는 주인이 계정을 연결한 뒤에 한다.
+- 배포본이 자기 커밋을 알 수 있게 `VERCEL_GIT_COMMIT_SHA` 도 읽는다.
+- 문서: 공고 대조표를 2026-12-01 공고 원문과 현재 수치로 다시 썼다(테스트 329건, 평가 자료 312문항, LangChain, Vercel, 협업은 주인의 경험, 사람 검수는 주인이 했고 결과 파일은 아직 없음). README·한계·누가 무엇을 했나도 맞췄다.
+
+## 2026-12-01 — 모델 호출을 LangChain 으로, 턴 흐름에서 LangGraph 를 뺌 (PR #2)
+
+- 저장소 주인이 PR [sokldjs554/batondesk#2](https://github.com/sokldjs554/batondesk/pull/2)로 올렸다. 모델 호출은 LangChain(`init_chat_model`, `bind_tools`), 턴 흐름은 같은 노드·분기 함수를 부르는 상태 루프(60단계 한도에 걸리면 상담원 인계).
+- 의존성: `langgraph` → `langchain[anthropic]`. 코드에서 LangGraph 를 가져오지 않는다.
+- 검증: 테스트 323건, 브라우저 점검 176항목, 실제 모델 평가(개발용 45문항 × 2회) 98.9% [96.7, 100], 게이트 통과. 평가용은 다시 돌리지 않았다.
+
 ## 2026-11-30 — 첫 화면 제목 알약을 바로 세움
 
 - 요청: 저장소 주인("삐뚤어져 있어 수정해줘"). 2026-11-27에 장식으로 넣은 회전(−1.4°·1°·−0.8°)을 뺐다. 색과 모양은 그대로.

@@ -28,8 +28,8 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -e ".[dev]"
-      - run: ruff check src tests scripts
-      - run: ruff format --check src tests scripts
+      - run: ruff check src tests scripts api
+      - run: ruff format --check src tests scripts api
       - run: mypy
       - name: 단위·통합 테스트 (모델 대역 사용)
         run: pytest
@@ -49,6 +49,11 @@ jobs:
         run: |
           python -m batondesk.evals retrieval --split dev --gate eval_results/gate.json
           python -m batondesk.evals retrieval --split test --gate eval_results/gate.json
+      - name: 판정 API(Vercel) — api/requirements.txt 만 설치해도 뜨는지
+        run: |
+          python -m venv /tmp/judge-venv
+          /tmp/judge-venv/bin/pip install -q -r api/requirements.txt
+          BATONDESK_LLM_MODE=off /tmp/judge-venv/bin/python scripts/judge_smoke.py
 
   ui:
     # 실제 브라우저로 PC·모바일 화면의 주요 흐름을 눌러 본다(규칙 엔진 서버, 모델 호출 없음).
