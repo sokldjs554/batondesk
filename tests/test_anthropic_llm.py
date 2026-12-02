@@ -214,3 +214,18 @@ async def test_refusal_is_returned_as_a_model_outcome() -> None:
 
     response = await _llm(handler).complete(_request(tools=[], output_schema=None))
     assert response.stop_reason == "refusal" and response.refusal_category == "general_harms" and response.text == ""
+
+
+async def test_thinking_can_be_turned_off_per_purpose() -> None:
+    """BATONDESK_THINKING_OFF 에 적은 호출 종류만 사고를 끈다(지연 실험용)."""
+    bodies: list[dict[str, Any]] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        bodies.append(json.loads(request.content))
+        return httpx2.Response(200, json=_message([{"type": "text", "text": '{"verdict": "grounded"}'}]))
+
+    transport = anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler))
+    llm = AnthropicLLM(api_key="test-key", http_client=transport, thinking_off=frozenset({"grounding"}))
+    await llm.complete(_request(purpose="grounding", tools=[], output_schema={"type": "object"}))
+    await llm.complete(_request(purpose="agent", tools=[], output_schema={"type": "object"}))
+    assert [b["thinking"]["type"] for b in bodies] == ["disabled", "adaptive"]

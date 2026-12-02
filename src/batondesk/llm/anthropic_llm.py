@@ -52,12 +52,21 @@ def _messages(request: LLMRequest) -> list[AnyMessage]:
 class AnthropicLLM:
     engine = "anthropic"
 
-    def __init__(self, *, timeout_s: float = 60.0, max_attempts: int = 3, api_key: str | None = None, http_client: Any = None) -> None:
+    def __init__(
+        self,
+        *,
+        timeout_s: float = 60.0,
+        max_attempts: int = 3,
+        api_key: str | None = None,
+        http_client: Any = None,
+        thinking_off: frozenset[str] = frozenset(),
+    ) -> None:
         self._http_client = http_client if http_client is not None else anthropic.DefaultAsyncHttpxClient()
         self._http_client.event_hooks["response"].append(_capture_request_id)
         self._timeout_s = timeout_s
         self._api_key = api_key
         self.max_attempts = max_attempts
+        self.thinking_off = thinking_off  # 사고를 끌 호출 종류(LLMRequest.purpose)
 
     async def complete(self, request: LLMRequest) -> LLMResponse:
         output_config: dict[str, Any] = {"effort": request.effort}
@@ -70,7 +79,7 @@ class AnthropicLLM:
             timeout=self._timeout_s,
             max_retries=0,
             default_headers={"anthropic-version": "2026-10-21"},
-            thinking={"type": "adaptive"},
+            thinking={"type": "disabled" if request.purpose in self.thinking_off else "adaptive"},
             output_config=output_config,
             output_version="v0",
             http_async_client=self._http_client,

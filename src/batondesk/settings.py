@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     judge_model: str = "claude-haiku-5-5"
     agent_effort: Literal["low", "medium", "high"] = "low"
     judge_effort: Literal["low", "medium", "high"] = "low"
+    # 사고(thinking)를 끌 호출 종류. 쉼표로 나눈 agent / grounding / resolution. 비우면 모두 adaptive.
+    # 지연을 줄이려는 설정이다. 바꾸면 실제 모델 평가로 정확도를 다시 본다(docs/evaluation.md 6.6).
+    thinking_off: str = ""
     agent_max_tokens: int = 4000
     judge_max_tokens: int = 3000
     llm_timeout_s: float = 60.0
@@ -68,6 +71,10 @@ class Settings(BaseSettings):
     @property
     def anthropic_api_key_present(self) -> bool:
         return bool(os.environ.get("ANTHROPIC_API_KEY"))
+
+    @property
+    def thinking_off_purposes(self) -> frozenset[str]:
+        return frozenset(p.strip() for p in self.thinking_off.split(",") if p.strip())
 
     @property
     def effective_llm_mode(self) -> Literal["live", "scripted", "off"]:

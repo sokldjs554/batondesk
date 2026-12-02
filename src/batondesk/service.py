@@ -80,7 +80,11 @@ class SupportService:
             if mode == "live":
                 from batondesk.llm.anthropic_llm import AnthropicLLM
 
-                raw_llm = AnthropicLLM(timeout_s=settings.llm_timeout_s, max_attempts=settings.llm_max_attempts)
+                raw_llm = AnthropicLLM(
+                    timeout_s=settings.llm_timeout_s,
+                    max_attempts=settings.llm_max_attempts,
+                    thinking_off=settings.thinking_off_purposes,
+                )
             elif mode == "scripted":
                 from batondesk.llm.scripted import RuleLLM
 

@@ -65,6 +65,9 @@ on:
         type: choice
         options: [low, medium, high]
         default: low
+      thinking_off:
+        description: "사고(thinking)를 끌 호출 종류, 쉼표로 (agent, grounding, resolution). 비우면 모두 켬"
+        default: ""
       reps:
         description: "반복 횟수"
         default: "3"
@@ -95,6 +98,7 @@ env:
   BATONDESK_JUDGE_MODEL: ${{ inputs.judge_model || 'claude-haiku-5-5' }}
   BATONDESK_AGENT_EFFORT: ${{ inputs.agent_effort || 'low' }}
   BATONDESK_GROUNDING_MODE: ${{ inputs.grounding_mode || 'block' }}
+  BATONDESK_THINKING_OFF: ${{ inputs.thinking_off }}
   SUITE: ${{ inputs.suite || 'agent' }}
   SPLIT: ${{ inputs.split || 'dev' }}
   REPS: ${{ inputs.reps || '2' }}

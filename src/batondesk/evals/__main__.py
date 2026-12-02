@@ -43,7 +43,11 @@ def _llm(engine: str, settings: Settings) -> LLMClient:
             sys.exit("ANTHROPIC_API_KEY 가 없습니다. 실제 모델 평가는 키가 있는 환경(GitHub Actions)에서 실행합니다.")
         from batondesk.llm.anthropic_llm import AnthropicLLM
 
-        return AnthropicLLM(timeout_s=settings.llm_timeout_s, max_attempts=settings.llm_max_attempts)
+        return AnthropicLLM(
+            timeout_s=settings.llm_timeout_s,
+            max_attempts=settings.llm_max_attempts,
+            thinking_off=settings.thinking_off_purposes,
+        )
     from batondesk.llm.scripted import RuleLLM
 
     return RuleLLM()
@@ -77,6 +81,7 @@ def _manifest(
             "judge_model": settings.judge_model,
             "agent_effort": settings.agent_effort,
             "judge_effort": settings.judge_effort,
+            "thinking_off": sorted(settings.thinking_off_purposes),
             "agent_prompt": prompt("agent", settings.agent_prompt),
             "grounding_prompt": prompt("grounding", settings.grounding_prompt),
             "resolution_prompt": prompt("resolution", settings.resolution_prompt),

@@ -97,7 +97,11 @@ def _make_llm(settings: Settings) -> LLMClient | None:
     if mode == "live":
         from batondesk.llm.anthropic_llm import AnthropicLLM
 
-        return AnthropicLLM(timeout_s=settings.llm_timeout_s, max_attempts=settings.llm_max_attempts)
+        return AnthropicLLM(
+            timeout_s=settings.llm_timeout_s,
+            max_attempts=settings.llm_max_attempts,
+            thinking_off=settings.thinking_off_purposes,
+        )
     if mode == "scripted":
         from batondesk.llm.scripted import RuleLLM
 
