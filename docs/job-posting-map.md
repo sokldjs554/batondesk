@@ -3,7 +3,7 @@
 > 모든 주문·고객·정책 데이터는 가상의 예시 쇼핑몰 "바통마켓"의 **예시 데이터**입니다.
 
 - 공고: https://job-boards.greenhouse.io/get-delight/jobs/8639423002 (회사 표기 delight.ai, 서울, 인턴 8~12주, 주 3일 이상 사무실 출근)
-- 공고 원문을 2026-12-01에 다시 내려받아 아래 문장을 옮겼다. 저장소 수치는 2026-12-01 `main` 기준이다.
+- 공고 원문을 2026-12-01에 다시 내려받아 아래 문장을 옮겼다. 저장소 수치는 2026-12-01 `main` 기준이다(Vercel 배포는 2026-12-02).
 
 **상태 표시**
 
@@ -43,7 +43,7 @@
 | 공고 문장 | 상태 | 내용 |
 |---|---|---|
 | 프롬프트 엔지니어링 프레임워크(예: LangChain) 사용 경험 | ✅ LangChain | `init_chat_model`과 `bind_tools`로 Claude를 호출하고 메시지를 LangChain 형식으로 바꾼다(`llm/anthropic_llm.py`). 전환 뒤 실제 모델 평가 게이트 통과(PR #2). 코드에서 LangGraph 는 가져오지 않는다(LangChain 이 설치할 때 함께 깔 뿐이다) |
-| 클라우드 플랫폼(AWS Lambda, Vercel, GCP Cloud Functions)에 대한 이해도 | 🟡 Vercel | 판정 API 두 개를 Vercel Functions 로 올리는 묶음과 검사(`api/`, `vercel.json`, `judge_app.py`, `scripts/judge_smoke.py`). Vercel CLI `vercel build` 로 묶음 구성(의존성 75MB, 포함 파일, 경로)을 확인했다. 실제 배포는 계정 연결 뒤 — `docs/deploy-vercel.md`. 전체 앱은 Render(Docker) 에 배포되어 있다 |
+| 클라우드 플랫폼(AWS Lambda, Vercel, GCP Cloud Functions)에 대한 이해도 | ✅ Vercel | 판정 API 두 개를 Vercel Functions 로 배포했다: <https://batondesk-judge.vercel.app> (2026-12-02, 커밋 `4a27a45`). 묶음과 검사는 `api/`, `vercel.json`, `judge_app.py`, `scripts/judge_smoke.py`. 배포본에서 규칙 검사 4항목 통과, 모델 판정 1회 응답. 계정 연결·환경 변수·프로젝트 설정은 저장소 주인이 했다 — `docs/deploy-vercel.md`. 전체 앱은 Render(Docker) 에 있다 |
 | AI 제품 관련 UX 디자인 또는 제품 관리 경험 | ✅ | 출처 표시, 고객에게 보내지 않은 초안 표시, 인계 요약, 데이터 구분 표시, 검토 대기열, 상담원·운영 화면. 화면 방향과 제목은 저장소 주인이 정했다. 사용자 테스트는 하지 않았다 |
 | Django 또는 유사한 Python 웹 프레임워크 사용 경험 | ✅ FastAPI | FastAPI 를 썼다 |
 
@@ -57,5 +57,5 @@
 | RAG, 지식 기반 | 사용 (형태소 BM25 + 문자 n-gram, 지식 문서 23건) |
 | 툴체인(Tool Calling) | 사용 (조회·확인·실행 도구 7개와 응답 제출 도구, strict 스키마) |
 | LangChain | 사용 (모델 호출, 도구 연결, 메시지 변환) |
-| AWS Lambda / Vercel / GCP Cloud Functions | Vercel Functions: 판정 API 배포 준비됨(배포 전) |
+| AWS Lambda / Vercel / GCP Cloud Functions | Vercel Functions: 판정 API 배포 (<https://batondesk-judge.vercel.app>) |
 | CI/CD | GitHub Actions: 테스트·화면 점검·이미지 빌드, 판정 API 단독 기동 확인, 프롬프트 변경 시 실제 모델 평가와 게이트, push 마다 Render 재배포와 배포본 검사 |

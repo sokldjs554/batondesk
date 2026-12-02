@@ -3,6 +3,12 @@
 형식: 날짜 — 무엇이 바뀌었나. 숫자가 있는 항목은 측정 조건을 `docs/evaluation.md` 에 적었다.
 
 
+## 2026-12-02 — 판정 API Vercel 배포
+
+- 저장소 주인이 Vercel 계정을 연결하고 API 키를 환경 변수에 넣어 배포했다. 첫 배포는 Root Directory 가 `api` 로 되어 있어 함수 대신 `api/index.py` 파일이 내려받아졌다. Root Directory 를 비우고 Framework Preset 을 Other 로 바꿔 다시 배포했다.
+- 주소: <https://batondesk-judge.vercel.app>. 커밋 `4a27a45`. 공개 주소에서 `scripts/judge_smoke.py --url` 통과, 모델 판정 1회 응답(`claude-haiku-5-5`, 1.5초).
+- 문서: README·공고 대조표(클라우드 🟡 → ✅)·배포 안내·한계·설계 결정 D17·누가 무엇을 했나를 배포 상태로 고쳤다.
+
 ## 2026-12-01 (2) — 판정 API를 Vercel 함수로 올릴 준비
 
 - 요청: 저장소 주인("클라우드도 Lambda·Vercel·GCP 셋 중에 하나로 해줘"). 선택지 가운데 "판정 API만 Vercel"을 골랐다(D17).

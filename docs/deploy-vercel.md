@@ -49,7 +49,7 @@ Vercel·AWS Lambda·GCP Cloud Functions 는 요청이 많아지면 인스턴스�
 
 1. <https://vercel.com> 에 GitHub 계정으로 가입한다(Hobby 요금제는 무료이며 개인·비상업 용도다).
 2. **Add New → Project** 에서 `sokldjs554/batondesk` 를 가져온다(Import).
-3. 설정은 그대로 둔다. Framework Preset 이 무엇으로 보이든 `vercel.json` 이 우선한다. Root Directory 는 저장소 루트(`./`).
+3. Framework Preset 은 Other 로 둔다(`vercel.json` 이 자동 인식을 끄지만 화면과 맞춰 둔다). **Root Directory 는 비워 둔다**(저장소 루트). `api` 로 두면 함수가 아니라 파일이 그대로 올라간다(아래 "처음 배포에서 겪은 것").
 
 ### 3. 환경 변수
 
@@ -70,12 +70,23 @@ Vercel·AWS Lambda·GCP Cloud Functions 는 요청이 많아지면 인스턴스�
 2. GitHub 저장소 **Settings → Secrets and variables → Actions → Variables** 에 `JUDGE_API_URL` 을 그 주소로 넣는다.
 3. 그 뒤로 `main` 에 push 할 때마다 `live-gate` 워크플로의 `judge-api` 작업이 그 주소가 새 커밋을 서빙할 때까지 기다린 뒤 `scripts/judge_smoke.py --url` 을 돌린다(모델 호출 없음).
 
+## 배포본 (2026-12-02)
+
+- 주소: <https://batondesk-judge.vercel.app> (OpenAPI 문서 `/docs`)
+- 커밋 `4a27a45` 를 서빙하는 것을 `/v1/release` 로 확인했다. `scripts/judge_smoke.py --url` 4항목(상태, 프롬프트 버전, 규칙 검사 근거 판정, 인계 대화 해결 판정)과 배포된 커밋 확인 통과.
+- 모델 판정 1회: 해결 여부 판정이 `resolved_confirmed` 로 응답(모델 `claude-haiku-5-5`, 1.5초, 추정 0.0002달러). 환경 변수의 API 키가 들어간 것을 이것으로 확인했다.
+- 모델 판정 토큰(`BATONDESK_JUDGE_API_TOKEN`)은 걸지 않았다(`/` 의 `token_required_for_model: false`).
+
+### 처음 배포에서 겪은 것
+
+처음 배포한 주소가 판정 API 대신 `api/index.py` 파일을 그대로 내려받게 했다. 프로젝트의 **Root Directory** 가 `api` 로 되어 있어서 Vercel 이 그 폴더만 정적 파일로 올렸기 때문이다(`vercel.json` 과 `src/` 가 묶음에 없었다). Settings 에서 Root Directory 를 비우고, Framework Preset 을 Other 로 두고, 빌드 캐시 없이 다시 배포해 고쳤다.
+
 ## 부르는 법
 
 규칙 검사만(모델 호출 없음):
 
 ```bash
-curl -s https://<프로젝트 이름>.vercel.app/v1/checks/grounding \
+curl -s https://batondesk-judge.vercel.app/v1/checks/grounding \
   -H 'content-type: application/json' \
   -d '{"answer": "반품은 14일 이내에 가능합니다.", "evidence": [{"id": "K1", "text": "받은 날부터 7일 이내에 반품을 신청할 수 있습니다."}], "use_llm": false}'
 ```
@@ -83,7 +94,7 @@ curl -s https://<프로젝트 이름>.vercel.app/v1/checks/grounding \
 모델 판정(토큰을 걸었다면 헤더 추가):
 
 ```bash
-curl -s https://<프로젝트 이름>.vercel.app/v1/checks/resolution \
+curl -s https://batondesk-judge.vercel.app/v1/checks/resolution \
   -H 'content-type: application/json' \
   -H "Authorization: Bearer $BATONDESK_JUDGE_API_TOKEN" \
   -d '{"messages": [{"role": "고객", "text": "반품 접수됐나요?"}, {"role": "AI", "text": "네, 접수됐습니다."}, {"role": "고객", "text": "감사합니다!"}]}'
@@ -93,4 +104,4 @@ curl -s https://<프로젝트 이름>.vercel.app/v1/checks/resolution \
 
 - 하루 비용 상한과 요청 수 제한은 인스턴스마다 따로 센다. 배포 전체의 상한은 Anthropic 콘솔의 지출 한도다.
 - 판정 API만 서버리스다. 화면·대화·인계·운영 지표가 있는 전체 앱은 Render(컨테이너 1개)에 있다.
-- `vercel build` 로 묶음 구성(의존성, 포함 파일, 경로)은 확인했지만, 실제 Vercel 배포본은 아직 없다. 첫 배포 뒤 `live-gate` 의 `judge-api` 결과로 확인한다.
+- 콜드 스타트 시간은 재지 않았다.

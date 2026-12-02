@@ -46,7 +46,7 @@
 | CI | GitHub Actions 에서 실행 중: 단위 테스트·화면 점검·이미지 빌드, 프롬프트·에이전트가 바뀌면 실제 모델 평가와 회귀 게이트 |
 | 실제 모델이 만든 저장 상담 기록 | 8건 (`data/recordings/`). 키 없이 뜬 서버에서도 읽기 전용으로 볼 수 있음 |
 | 공개 데모 | **배포됨, 실제 모델 응답 확인**: <https://batondesk.onrender.com> (Render 무료. 2026-11-26 저장소 주인이 배포, 11-27 모델 키 입력). push 마다 `live-gate` 가 배포된 커밋·API·PC/모바일 화면을 검사하고 캡처를 `live-checks` 브랜치에 남긴다. 2026-11-27 검사에서 실제 모델에 보낸 문의 2건이 근거와 함께 답했다(6.0~6.6초) |
-| 판정 API 서버리스 배포 | **준비됨, 배포 전.** 판정 API 두 개만 Vercel Functions 로 올리는 묶음(`api/`, `vercel.json`, `src/batondesk/judge_app.py`)과 검사가 있다. `vercel build` 로 묶음 구성을 확인했고, CI 가 판정 API 의존성만 설치한 환경에서 뜨는지 본다. Vercel 계정 연결 뒤 배포 — [docs/deploy-vercel.md](docs/deploy-vercel.md) |
+| 판정 API 서버리스 배포 | **배포됨 — <https://batondesk-judge.vercel.app>** (2026-12-02, 커밋 `4a27a45`). 판정 API 두 개만 Vercel Functions 로 올렸다(`api/`, `vercel.json`, `src/batondesk/judge_app.py`). 배포본에서 규칙 검사 4항목 통과, 모델 판정 1회 응답(1.5초). CI 는 판정 API 의존성만 설치한 환경에서 뜨는지 본다 — [docs/deploy-vercel.md](docs/deploy-vercel.md) |
 | 사람 검수 | 저장소 주인이 정답을 가리는 화면([/review](https://batondesk.onrender.com/review), 64건)에서 판정했다. 결과가 판정한 브라우저에 저장되는 구조라 저장소에는 아직 없고, 일치도는 결과 파일을 올린 뒤 계산한다 — [docs/human-review.md](docs/human-review.md). 평가 문항·정답·채점 규칙은 AI가 썼다 |
 | 실제 사용자 평가 | 없음 |
 
@@ -148,7 +148,7 @@ docker build -t batondesk . && docker run -p 8000:8000 batondesk
 
 - **지금 상태**: 실제 모델 호출이 켜져 있다(2026-11-27 확인). 하루 추정 비용 상한(기본 1.5달러)과 시간당 요청 수 상한이 걸려 있고, 넘으면 새 문의를 받지 않는다. 서버에 `ANTHROPIC_API_KEY` 가 없으면 "모델 호출 꺼짐"으로 뜨고 첫 화면이 저장된 상담 기록으로 안내한다.
 - **배포 검사**: push 마다 `live-gate` 워크플로가 (1) 공개 주소의 `/v1/release` 가 그 커밋을 서빙할 때까지 기다린 뒤 API 를 검사하고, (2) 실제 브라우저로 PC·모바일 화면을 열어 보고, (3) 결과와 캡처를 `live-checks` 브랜치의 `<커밋>-<실행 번호>/` 에 남긴다. 수동 실행에서 `with_model` 을 켜면 실제 모델에 문의 한 건을 보낸다.
-- **판정 API(Vercel Functions)**: 근거 일치·해결 여부 판정 API 두 개만 서버리스로 따로 올리는 설정이 있다(`api/`, `vercel.json`). 대화 DB가 없는 판정 API만 서버리스에 맞기 때문이다. 배포 순서와 비용 보호: [docs/deploy-vercel.md](docs/deploy-vercel.md).
+- **판정 API(Vercel Functions)**: <https://batondesk-judge.vercel.app> (문서 `/docs`). 근거 일치·해결 여부 판정 API 두 개만 서버리스로 따로 올렸다(`api/`, `vercel.json`). 대화 DB가 없는 판정 API만 서버리스에 맞기 때문이다. 배포 순서와 비용 보호: [docs/deploy-vercel.md](docs/deploy-vercel.md).
 - 다른 곳에 직접 올리려면: <https://render.com/deploy?repo=https://github.com/sokldjs554/batondesk> 에서 Blueprint 로 연결한다.
 
 ## 구성

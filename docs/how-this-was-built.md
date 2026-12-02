@@ -27,7 +27,7 @@
 | 운영 화면의 대화당 응답 수 확인 (2026-11-29) | 제공한 화면에서 저장된 응답 11개 / 관여 대화 8개 = 1.38이 확인된다. 이 화면은 이전 구현의 기록이다. |
 | 사람 검수: `/review` 에서 정답을 가린 채 직접 판정 (2026-12-01 이전) | 세션 중 "검수 다 내가 한번씩 했고". 결과는 판정한 브라우저에 저장되는 구조라 저장소에는 아직 없다. 결과 파일(`human-labels-날짜.json`)을 올리면 일치도를 계산해 `docs/human-review.md` 에 적는다 |
 | LangChain 전환: 모델 호출을 LangChain(`init_chat_model`, `bind_tools`)으로, 턴 흐름을 LangGraph 없는 상태 루프로 바꾼 변경을 PR #2로 올림 (2026-12-01) | [sokldjs554/batondesk#2](https://github.com/sokldjs554/batondesk/pull/2). CI(테스트·화면 점검·이미지)와 실제 모델 평가(개발용 45문항 × 2회, 98.9% [96.7, 100], 게이트 통과)가 통과한 뒤 주인의 요청으로 합쳤다. LangChain 으로 바꾸라는 방향은 주인이 정했다 |
-| 클라우드: 판정 API 두 개만 Vercel 함수로 올리기로 결정 (2026-12-01) | 세션 중 선택지(판정 API만 Vercel / 판정 API만 Lambda / 앱 전체 이전) 가운데 골랐다. 배포 묶음과 검사는 Claude Code가 만들었다(2절). Vercel 계정 연결과 배포는 주인이 한다 — `docs/deploy-vercel.md` |
+| 클라우드: 판정 API 두 개만 Vercel 함수로 올리기로 결정 (2026-12-01) | 세션 중 선택지(판정 API만 Vercel / 판정 API만 Lambda / 앱 전체 이전) 가운데 골랐다. 배포 묶음과 검사는 Claude Code가 만들었다(2절). Vercel 계정 연결, 환경 변수(API 키) 입력, 프로젝트 설정 수정(Root Directory·Framework Preset)과 다시 배포는 주인이 했다(2026-12-02) — `docs/deploy-vercel.md` |
 
 요청서에 담긴 판단(무엇을 평가할지, 무엇을 만들어 내지 말지)은 `sokldjs554`의 것이다.
 "개발용과 평가용을 나눠라", "프롬프트를 바꾸면 같은 문항으로 전후를 비교하라", "받지 않은 평가를 받은 것처럼 쓰지 마라"는 요청서의 원칙이고, 이 저장소의 평가 절차는 그 원칙을 따른 것이다.
@@ -51,7 +51,7 @@
 | 테스트 | 단위·통합 테스트 153건과 브라우저 화면 점검 176항목(PC·모바일, 서버 3종)을 **작성하고 실행**했다. 당시 작성·실행 기록이다. 이후 `sokldjs554`의 실행 보고는 3절에 따로 적었다 |
 | 운영 준비 | CI 워크플로(단위 테스트·화면 점검·이미지 빌드), 실제 모델 평가 워크플로와 회귀 게이트 — 작성했고 GitHub Actions 에서 실행되고 있다. Dockerfile 과 Render 설정 — 작성했고, 배포는 `sokldjs554`가 했다. 배포 검사 워크플로(`live-gate`: 배포된 커밋·API·PC/모바일 화면)는 에이전트가 작성하고 실행했다. 배포본이 자기 커밋을 "unknown" 으로 보고하던 버그를 이 검사로 찾아 고쳤다 |
 | 문서 | 이 저장소의 모든 문서 |
-| 판정 API 서버리스 배포 준비 (2026-12-01) | 판정 전용 앱(`src/batondesk/judge_app.py`), Vercel 진입점·의존성·설정(`api/`, `vercel.json`), 테스트 6건, CI 단계와 배포본 검사(`scripts/judge_smoke.py`, `live-gate.yml`), 배포 안내 문서. Vercel CLI 로 로컬 빌드(`vercel build`)를 돌려 묶음 구성을 확인했다. 실제 Vercel 배포는 아직이다 |
+| 판정 API 서버리스 배포 준비 (2026-12-01) | 판정 전용 앱(`src/batondesk/judge_app.py`), Vercel 진입점·의존성·설정(`api/`, `vercel.json`), 테스트 6건, CI 단계와 배포본 검사(`scripts/judge_smoke.py`, `live-gate.yml`), 배포 안내 문서. Vercel CLI 로 로컬 빌드(`vercel build`)를 돌려 묶음 구성을 확인했다. 첫 배포가 파일을 그대로 내려주는 원인(Root Directory 가 `api`)을 찾아 고칠 곳을 안내했고, 다시 배포한 뒤 공개 주소에서 검사와 모델 판정 1회를 돌렸다(2026-12-02) |
 
 작업 방식: 주 에이전트가 설계와 핵심 코드를 쓰고, 독립된 일(기존 저장소 조사, 제품 조사, 화면 구현, 판정기용 평가 자료 초안)은 하위 에이전트에게 맡긴 뒤 결과를 검토해 반영했다. 모든 커밋에 `Co-Authored-By: Claude` 가 붙어 있다.
 
