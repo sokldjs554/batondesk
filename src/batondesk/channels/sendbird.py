@@ -5,10 +5,11 @@ Sendbird 에 봇을 만들고(scripts/sendbird_setup.py) 콜백 주소를 이 �
 Sendbird 가 그 메시지를 보낸다. 서버는 곧바로 200 을 돌려주고(Sendbird 는 200 을 받을 때까지 다시
 보낸다), 답변은 뒤에서 만들어 Platform API `POST /v3/bots/{bot_userid}/send` 로 채널에 올린다.
 
-요청이 Sendbird 에서 왔는지는 두 가지로 확인한다.
+요청이 Sendbird 에서 왔는지는 다음 순서로 확인한다.
 - `x-sendbird-signature` 헤더가 있으면: 원문 본문의 HMAC-SHA256(키는 마스터 API 토큰)과 같아야 한다.
-- 헤더가 없으면: 본문의 `bot.bot_token` 이 봇을 만들 때 받은 토큰과 같아야 한다.
-둘 다 설정되어 있지 않으면 받지 않는다.
+- 헤더가 없고 봇 토큰을 설정했으면: 본문의 `bot.bot_token` 이 그 토큰과 같아야 한다.
+- 둘 다 아니면: 답을 만들기 전에 그 메시지를 Sendbird 에서 다시 읽어, 같은 채널에 같은 사람이 같은 글을
+  보낸 것이 맞는지 확인한다(`confirm_message`). 봇 토큰을 따로 옮겨 적지 않아도 된다.
 
 문서: https://sendbird.com/docs/chat/platform-api/v3/bot/bot-overview
       https://sendbird.com/docs/chat/platform-api/v3/webhook/webhook-overview (서명)
@@ -21,6 +22,7 @@ import hmac
 from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -35,6 +37,7 @@ class BotMessage:
     text: str
     bot_userid: str
     app_id: str
+    channel_type: str = "group"
 
 
 def verify(raw_body: bytes, payload: dict[str, Any], *, signature: str | None, api_token: str | None, bot_token: str | None) -> bool:
@@ -66,6 +69,7 @@ def parse(payload: dict[str, Any]) -> BotMessage | None:
         text=text,
         bot_userid=str(bot.get("bot_userid") or ""),
         app_id=str(payload.get("app_id") or ""),
+        channel_type=str((payload.get("channel") or {}).get("channel_type") or "group"),
     )
 
 
@@ -99,3 +103,14 @@ class SendbirdClient:
         response.raise_for_status()
         result: dict[str, Any] = response.json()
         return result
+
+    async def confirm_message(self, message: BotMessage) -> bool:
+        """콜백이 말한 메시지가 Sendbird 에 실제로 있는지(같은 채널, 같은 보낸 사람, 같은 글) 확인한다."""
+        kind = "open_channels" if message.channel_type == "open" else "group_channels"
+        url = f"{self.base}/{kind}/{quote(message.channel_url, safe='')}/messages/{quote(message.message_id, safe='')}"
+        response = await self.http.get(url, headers=self.headers)
+        if response.status_code != 200:
+            return False
+        found = response.json()
+        sender = str((found.get("user") or {}).get("user_id") or "")
+        return sender == message.sender_id and str(found.get("message") or "").strip() == message.text

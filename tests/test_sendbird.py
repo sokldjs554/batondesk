@@ -133,3 +133,58 @@ def test_unverified_callback_is_rejected(sb: tuple[TestClient, list[dict[str, An
 def test_not_configured_server_says_so(client: TestClient) -> None:
     response = client.post("/v1/channels/sendbird/bot", json=callback("x"))
     assert response.status_code == 503 and response.json()["error"]["code"] == "sendbird_not_configured"
+
+
+def test_without_signature_or_bot_token_the_message_is_read_back_before_answering(
+    tmp_path: Path, llm: QueueLLM, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[str] = []
+    asked: list[str] = []
+
+    async def fake_send(
+        self: sendbird.SendbirdClient, bot_userid: str, channel_url: str, text: str, *, data: str | None = None
+    ) -> dict[str, Any]:
+        sent.append(text)
+        return {}
+
+    async def fake_confirm(self: sendbird.SendbirdClient, message: sendbird.BotMessage) -> bool:
+        asked.append(message.message_id)
+        return message.message_id == "21"  # 21 은 Sendbird 에 있고, 20 은 없는(꾸민) 메시지
+
+    monkeypatch.setattr(sendbird.SendbirdClient, "send_bot_message", fake_send)
+    monkeypatch.setattr(sendbird.SendbirdClient, "confirm_message", fake_confirm)
+    monkeypatch.setattr("batondesk.api.routers.ops._seen", sendbird.SeenMessages())
+    settings = Settings(
+        db_path=tmp_path / "sb2.sqlite3",
+        llm_mode="scripted",
+        load_recordings=False,
+        sendbird_app_id="APP-TEST",
+        sendbird_api_token=API_TOKEN,
+        _env_file=None,  # type: ignore[call-arg]
+    )
+    app = create_app(settings, llm=llm)
+    with TestClient(app) as client:
+        app.state.service.resolution_inline = True
+        app.state.service.commerce_store.reset("demo", fixed_now=FIXED_NOW)
+        forged = client.post("/v1/channels/sendbird/bot", json=callback("x", message_id=20, token=""))
+        assert forged.status_code == 200, "Sendbird 가 다시 보내지 않게 200 은 돌려준다"
+        llm.push(fake_respond(agent_payload("7일 이내입니다.", citations=["K1"])), fake_final(SUPPORTED), fake_final(RESOLVED))
+        client.post("/v1/channels/sendbird/bot", json=callback("반품 기한이 어떻게 돼요?", message_id=21, token=""))
+        _wait(sent, 1)
+    assert asked == ["20", "21"] and sent == ["7일 이내입니다."], "확인되지 않은 메시지에는 모델을 부르지도, 답하지도 않는다"
+
+
+async def test_confirm_message_compares_channel_sender_and_text() -> None:
+    import httpx
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["Api-Token"] == API_TOKEN
+        assert request.url.path == "/v3/group_channels/sendbird_group_channel_1/messages/7"
+        return httpx.Response(200, json={"message": "반품 기한?", "user": {"user_id": "customer-1"}})
+
+    client = sendbird.SendbirdClient("APP-TEST", API_TOKEN, http=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    real = sendbird.parse(callback("반품 기한?", message_id=7))
+    other = sendbird.parse(callback("다른 글", message_id=7))
+    assert real is not None and other is not None
+    assert await client.confirm_message(real)
+    assert not await client.confirm_message(other)

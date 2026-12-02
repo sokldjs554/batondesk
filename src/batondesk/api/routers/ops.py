@@ -187,12 +187,15 @@ _seen = sendbird.SeenMessages()
 _tasks: set[asyncio.Task[None]] = set()
 
 
-async def _reply_to_sendbird(service: SupportService, message: sendbird.BotMessage) -> None:
+async def _reply_to_sendbird(service: SupportService, message: sendbird.BotMessage, *, confirm: bool = False) -> None:
     settings = service.settings
     assert settings.sendbird_api_token
     client = sendbird.SendbirdClient(settings.sendbird_app_id or message.app_id, settings.sendbird_api_token)
     key = f"sendbird:{message.channel_url}:{message.sender_id}"
     try:
+        if confirm and not await client.confirm_message(message):
+            log.warning("sendbird callback not confirmed", extra={"message_id": message.message_id})
+            return
         conv = service.repo.find_conversation_by_meta("sendbird", key)
         if conv is None:
             view = service.create_conversation(settings.sendbird_customer_id, channel="sendbird", meta={"external_key": key})
@@ -241,12 +244,10 @@ async def sendbird_bot(request: Request, service: SupportService = Depends(get_s
         payload = json.loads(raw)
     except ValueError:
         return JSONResponse(status_code=400, content={"error": {"code": "bad_json", "message": "JSON 본문이 아닙니다."}})
-    if not sendbird.verify(
-        raw,
-        payload,
-        signature=request.headers.get("x-sendbird-signature"),
-        api_token=settings.sendbird_api_token,
-        bot_token=settings.sendbird_bot_token,
+    signature = request.headers.get("x-sendbird-signature")
+    verified = bool(signature or settings.sendbird_bot_token)
+    if verified and not sendbird.verify(
+        raw, payload, signature=signature, api_token=settings.sendbird_api_token, bot_token=settings.sendbird_bot_token
     ):
         return JSONResponse(
             status_code=401, content={"error": {"code": "bad_signature", "message": "Sendbird 요청으로 확인되지 않았습니다."}}
@@ -254,7 +255,8 @@ async def sendbird_bot(request: Request, service: SupportService = Depends(get_s
     message = sendbird.parse(payload)
     if message is None or not _seen.first_time(message.message_id):
         return JSONResponse({"ok": True, "queued": False})
-    task = asyncio.create_task(_reply_to_sendbird(service, message))
+    # 서명도 봇 토큰도 없으면, 답을 만들기 전에 그 메시지가 Sendbird 에 실제로 있는지 다시 읽어 확인한다.
+    task = asyncio.create_task(_reply_to_sendbird(service, message, confirm=not verified))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
     return JSONResponse({"ok": True, "queued": True})

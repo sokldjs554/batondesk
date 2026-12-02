@@ -69,6 +69,7 @@
 | 메서드 | 경로 | 설명 |
 |---|---|---|
 | `POST` | `/v1/channels/webhook` | 외부 채팅 채널용 웹훅 |
+| `POST` | `/v1/channels/sendbird/bot` | Sendbird Chat 봇 콜백 |
 
 ### 예시 주문 시스템 API (`/example-commerce`)
 
