@@ -146,6 +146,7 @@ class SupportService:
             max_tool_rounds=self.settings.max_tool_rounds,
             grounding_mode=self.settings.grounding_mode,
             max_revisions=self.settings.max_revisions,
+            prefetch_orders=self.settings.prefetch_orders,
         )
         if key not in self._graphs:
             checker = GroundingChecker(

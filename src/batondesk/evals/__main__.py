@@ -82,6 +82,7 @@ def _manifest(
             "agent_effort": settings.agent_effort,
             "judge_effort": settings.judge_effort,
             "thinking_off": sorted(settings.thinking_off_purposes),
+            "prefetch_orders": settings.prefetch_orders,
             "agent_prompt": prompt("agent", settings.agent_prompt),
             "grounding_prompt": prompt("grounding", settings.grounding_prompt),
             "resolution_prompt": prompt("resolution", settings.resolution_prompt),

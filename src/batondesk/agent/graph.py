@@ -47,6 +47,8 @@ MAX_CARRIED_KB = 6
 MAX_CARRIED_TOOL = 6
 MAX_NUDGES = 2
 MAX_TURN_STEPS = 60
+MAX_PREFETCH_ORDERS = 2
+_ORDER_IN_TEXT = re.compile(r"BM-\d{5}", re.I)
 
 FALLBACK_MESSAGES = {
     "ungrounded_answer": "죄송합니다. 정확한 안내를 위해 확인이 더 필요한 내용이라 상담원에게 연결해 드리겠습니다. 지금까지의 대화 내용은 함께 전달합니다.",
@@ -86,6 +88,7 @@ class TurnConfig:
     max_tool_rounds: int = 6
     grounding_mode: Literal["block", "flag", "off"] = "block"
     max_revisions: int = 1
+    prefetch_orders: bool = False
 
 
 @dataclass
@@ -199,6 +202,16 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
         query = " / ".join(queries)
         carried_ids = {e.id for e in carried}
         fresh_new = [e for e in fresh if e.id not in carried_ids]
+        # 고객이 주문번호를 적었으면 모델이 get_order 를 부르기 전에 미리 조회해 둔다. 도구 턴의 대부분이
+        # 이 조회 한 번이라, 모델 호출을 한 번 줄인다(개발용 평가로 효과를 잰 뒤 켠다: TurnConfig.prefetch_orders).
+        prefetched: list[Evidence] = []
+        prefetch_steps: list[dict[str, Any]] = []
+        if config.prefetch_orders:
+            order_ids = list(dict.fromkeys(m.upper() for m in _ORDER_IN_TEXT.findall(turn.customer_text)))[:MAX_PREFETCH_ORDERS]
+            results = await asyncio.gather(*(executor.run("get_order", {"order_id": o}, ctx) for o in order_ids))
+            for result in results:
+                prefetch_steps.append({**result.trace(), "prefetched": True})
+                prefetched.extend(ev for ev in (turn.pool.get(i) for i in result.evidence_ids) if ev is not None)
         messages = _history_messages(turn.history)
         messages.append(
             {
@@ -214,6 +227,7 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
                             query=query,
                             fresh=fresh_new,
                             carried=carried,
+                            prefetched=prefetched,
                         ),
                     },
                 ],
@@ -228,7 +242,7 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
         return {
             "ctx": ctx,
             "messages": messages,
-            "steps": [step],
+            "steps": [step, *prefetch_steps],
             "rounds": 0,
             "revisions": 0,
             "nudges": 0,

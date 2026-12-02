@@ -119,6 +119,7 @@ def context_block(
     query: str,
     fresh: list[Evidence],
     carried: list[Evidence],
+    prefetched: list[Evidence] | None = None,
 ) -> str:
     """이번 턴에 모델이 참고할 맥락. 고객 메시지와 같은 user 턴에 별도 블록으로 붙인다."""
     lines = [
@@ -136,5 +137,9 @@ def context_block(
         lines.extend(e.for_model() for e in fresh)
     else:
         lines.append("이번 메시지로 미리 검색한 지식 문서: 일치하는 문서 없음")
+    if prefetched:
+        lines.append("")
+        lines.append("고객이 적은 주문번호로 미리 조회한 주문 (get_order 를 다시 부르지 않아도 됩니다):")
+        lines.extend(e.for_model() for e in prefetched)
     lines.append("</상담_맥락>")
     return "\n".join(lines)
