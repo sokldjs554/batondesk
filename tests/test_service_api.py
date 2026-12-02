@@ -160,8 +160,8 @@ def test_metrics_follow_the_definitions(client: TestClient, llm: QueueLLM) -> No
 def test_kb_issue_and_tool_failure_are_surfaced_to_ops(client: TestClient, llm: QueueLLM) -> None:
     cid = _start(client)
     client.put("/v1/demo/fault", json={"mode": "error"})
+    # 주문번호는 모델 호출 전에 미리 조회되고, 그 조회가 실패한 채로 모델이 인계를 고른다
     llm.push(
-        fake_response(tool_calls=[("get_order", {"order_id": "BM-24011"})]),
         fake_respond(
             agent_payload(
                 "주문 확인이 어려워 상담원에게 연결합니다.",

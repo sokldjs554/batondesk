@@ -66,7 +66,7 @@ async def test_tool_loop_then_answer(run, llm: QueueLLM) -> None:  # type: ignor
         fake_respond(agent_payload("BM-24011 주문은 2026-11-17에 배송 완료되었습니다.", citations=["T1", "T2"])),
         fake_final(SUPPORTED),
     )
-    result = await run("BM-24011 어디쯤이에요?")
+    result = await run("BM-24011 어디쯤이에요?", prefetch_orders=False)
     assert result.outcome == "answered"
     tools = [s for s in result.steps if s["type"] == "tool"]
     assert [(t["name"], t["status"]) for t in tools] == [("get_order", "ok"), ("track_shipment", "ok")]
@@ -82,7 +82,7 @@ async def test_order_number_in_the_message_is_looked_up_before_the_model(run, ll
         fake_respond(agent_payload("BM-24011 주문은 배송 완료 상태입니다.", citations=["T1"])),
         fake_final({"claims": [{"claim": "c", "label": "supported", "evidence_ids": ["T1"], "reason": "일치"}]}),
     )
-    result = await run("bm-24011 이랑 BM-24011 주문 상태 알려주세요", prefetch_orders=True)
+    result = await run("bm-24011 이랑 BM-24011 주문 상태 알려주세요")
     assert result.outcome == "answered"
     assert [s["type"] for s in result.steps][:3] == ["retrieval", "tool", "llm"], "조회가 첫 모델 호출보다 먼저"
     prefetched = [s for s in result.steps if s.get("prefetched")]
@@ -92,9 +92,9 @@ async def test_order_number_in_the_message_is_looked_up_before_the_model(run, ll
     assert len([r for r in llm.requests if r.purpose == "agent"]) == 1
 
 
-async def test_order_lookup_is_not_prefetched_by_default(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+async def test_order_lookup_can_be_turned_off(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
     llm.push(fake_respond(agent_payload("주문 정보를 확인해 보겠습니다.", action="ask")), fake_final(SUPPORTED))
-    result = await run("BM-24011 주문 상태 알려주세요")
+    result = await run("BM-24011 주문 상태 알려주세요", prefetch_orders=False)
     assert not [s for s in result.steps if s["type"] == "tool"]
     assert "미리 조회한 주문" not in llm.requests[0].messages[-1]["content"][1]["text"]
 

@@ -88,7 +88,7 @@ class TurnConfig:
     max_tool_rounds: int = 6
     grounding_mode: Literal["block", "flag", "off"] = "block"
     max_revisions: int = 1
-    prefetch_orders: bool = False
+    prefetch_orders: bool = True
 
 
 @dataclass

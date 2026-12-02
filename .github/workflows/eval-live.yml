@@ -71,8 +71,8 @@ on:
       prefetch_orders:
         description: "고객 메시지의 주문번호를 모델 호출 전에 미리 조회"
         type: choice
-        options: ["false", "true"]
-        default: "false"
+        options: ["true", "false"]
+        default: "true"
       reps:
         description: "반복 횟수"
         default: "3"
@@ -104,7 +104,7 @@ env:
   BATONDESK_AGENT_EFFORT: ${{ inputs.agent_effort || 'low' }}
   BATONDESK_GROUNDING_MODE: ${{ inputs.grounding_mode || 'block' }}
   BATONDESK_THINKING_OFF: ${{ inputs.thinking_off }}
-  BATONDESK_PREFETCH_ORDERS: ${{ inputs.prefetch_orders || 'false' }}
+  BATONDESK_PREFETCH_ORDERS: ${{ inputs.prefetch_orders || 'true' }}
   SUITE: ${{ inputs.suite || 'agent' }}
   SPLIT: ${{ inputs.split || 'dev' }}
   REPS: ${{ inputs.reps || '2' }}
