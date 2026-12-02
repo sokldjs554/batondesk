@@ -1,0 +1,37 @@
+# 지식 문서의 절마다 예상 고객 질문을 모델로 만든다(scripts/gen_kb_questions.py, doc2query).
+# 저장소 시크릿 ANTHROPIC_API_KEY 를 쓴다. 수동 실행만 한다(청크 72개 × 1회, 몇 센트).
+#
+# 결과는 main 에 바로 넣지 않는다. `kb-questions` 브랜치에 커밋해 두고, 사람이(또는 세션이) 읽어 본 뒤
+# main 으로 가져온다. 문서를 고치면 `--check` 가 CI 에서 실패하므로 이 워크플로를 다시 돌린다.
+name: kb-questions
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q .
+      - name: 질문 만들기
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python scripts/gen_kb_questions.py | tee gen.log
+      - run: python scripts/gen_kb_questions.py --check
+      - name: kb-questions 브랜치에 커밋
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B kb-questions
+          git add kb/questions.yaml
+          git commit -m "kb: 예상 고객 질문 생성 (${GITHUB_SHA::7})" -m "$(tail -1 gen.log)"
+          git push -f origin kb-questions
+          { echo "### kb/questions.yaml → kb-questions 브랜치"; tail -1 gen.log; } >> "$GITHUB_STEP_SUMMARY"
