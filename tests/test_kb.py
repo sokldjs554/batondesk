@@ -74,3 +74,25 @@ def test_rrf_prefers_documents_ranked_by_both() -> None:
     fused = rrf_fuse([[1, 2, 3], [3, 1, 4]])
     assert max(fused, key=fused.__getitem__) == 1
     assert fused[3] > fused[2] > fused[4]
+
+
+def test_expected_questions_are_indexed_but_not_shown(kb: KnowledgeBase, tmp_path: Path) -> None:
+    """kb/questions.yaml 의 예상 질문은 검색 색인에만 붙고, 근거로 보여 줄 청크 본문은 그대로다."""
+    assert len(kb.questions) == len(kb.chunks)
+    doc = parse_doc(Path(kb.docs["warranty"].path))
+    chunk = split_chunks(doc)[0]
+    plain = KnowledgeBase([doc])
+    marked = KnowledgeBase([doc], questions={chunk.chunk_id: ["얼룩말무늬 청소기 고쳐 주세요"]})
+    assert marked.get_chunk(chunk.chunk_id) == plain.get_chunk(chunk.chunk_id)
+    assert marked.search("얼룩말무늬", k=1)[0].chunk.chunk_id == chunk.chunk_id
+    assert all(h.bm25_rank is None for h in plain.search("얼룩말무늬", k=3))
+
+
+def test_expected_questions_match_current_documents() -> None:
+    """문서를 고치고 질문을 다시 만들지 않으면 실패한다(scripts/gen_kb_questions.py --check)."""
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run([sys.executable, str(root / "scripts" / "gen_kb_questions.py"), "--check"], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout

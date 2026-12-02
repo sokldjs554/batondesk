@@ -3,11 +3,11 @@
   "retrieval": {
     "dev": {
       "chunk_hit@5": 0.85,
-      "chunk_mrr@10": 0.7
+      "chunk_mrr@10": 0.75
     },
     "test": {
-      "chunk_hit@5": 0.75,
-      "chunk_mrr@10": 0.55
+      "chunk_hit@5": 0.85,
+      "chunk_mrr@10": 0.65
     }
   },
   "agent": {

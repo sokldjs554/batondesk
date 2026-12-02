@@ -27,7 +27,9 @@ from batondesk.obs.metrics import percentile
 # ---- 검색 ---------------------------------------------------------------------
 
 
-def eval_retrieval(kb: KnowledgeBase, root: Path, split: str, *, k_max: int = 10) -> dict[str, Any]:
+def eval_retrieval(
+    kb: KnowledgeBase, root: Path, split: str, *, k_max: int = 10, kb_no_questions: KnowledgeBase | None = None
+) -> dict[str, Any]:
     """구성별 검색 품질. 'hybrid' 가 서비스가 쓰는 구성(두 랭커 융합 + 유의어 확장)이다.
 
     적중 기준: 보통 질의는 정답 청크 중 하나가 k위 안에 있으면 적중, multi_doc 질의는 정답 청크가
@@ -35,19 +37,24 @@ def eval_retrieval(kb: KnowledgeBase, root: Path, split: str, *, k_max: int = 10
     """
     items = read_jsonl(suite_path(root, "retrieval", split))
     out: dict[str, Any] = {"split": split, "items": len(items), "modes": {}, "misses": []}
-    configs: tuple[tuple[str, SearchMode, bool], ...] = (
-        ("hybrid", "hybrid", True),
-        ("hybrid_no_synonyms", "hybrid", False),
-        ("bm25", "bm25", False),
-        ("ngram", "ngram", False),
-    )
-    for name, mode, expand in configs:
+    configs: list[tuple[str, KnowledgeBase, SearchMode, bool]] = [
+        ("hybrid", kb, "hybrid", True),
+        ("hybrid_no_synonyms", kb, "hybrid", False),
+        ("bm25", kb, "bm25", False),
+        ("ngram", kb, "ngram", False),
+    ]
+    if kb_no_questions is not None:
+        configs += [
+            ("hybrid_no_questions", kb_no_questions, "hybrid", True),
+            ("hybrid_no_questions_no_synonyms", kb_no_questions, "hybrid", False),
+        ]
+    for name, base, mode, expand in configs:
         ranks_chunk: list[int | None] = []
         ranks_doc: list[int | None] = []
         full_recall5: list[float] = []
         by_kind: dict[str, list[float]] = defaultdict(list)
         for item in items:
-            hits = kb.search(item["query"], k=k_max, mode=mode, expand=expand)
+            hits = base.search(item["query"], k=k_max, mode=mode, expand=expand)
             chunk_ids = [h.chunk.chunk_id for h in hits]
             doc_ids = [h.chunk.doc_id for h in hits]
             positions = [chunk_ids.index(g) + 1 if g in chunk_ids else None for g in item["gold_chunks"]]

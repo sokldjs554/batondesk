@@ -172,7 +172,8 @@ def cmd_resolution(args: argparse.Namespace) -> int:
 def cmd_retrieval(args: argparse.Namespace) -> int:
     settings = Settings()
     kb = KnowledgeBase.from_dir(settings.kb_dir)
-    summary = component.eval_retrieval(kb, DATA, args.split)
+    plain = KnowledgeBase.from_dir(settings.kb_dir, with_questions=False) if kb.questions else None
+    summary = component.eval_retrieval(kb, DATA, args.split, kb_no_questions=plain)
     print(json.dumps({k: v for k, v in summary.items() if k != "misses"}, ensure_ascii=False, indent=2))
     print(f"\nhybrid 상위 5위 밖 문항 {len(summary['misses'])}건:")
     for miss in summary["misses"]:

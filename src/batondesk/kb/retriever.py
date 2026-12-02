@@ -5,6 +5,7 @@
 - dense(임베딩) 랭커를 문자 n-gram TF-IDF 랭커로 교체했다(이유는 charngram.py).
 - 색인은 시작할 때 한 번 만들고 바꾸지 않으므로 증분 추가·영속화·락을 뺐다.
 - 청크에 문서 종류와 적용 기간을 실어, 답변이 "현행 정책"과 "끝난 공지"를 구분할 수 있게 했다.
+- 청크마다 모델이 만든 예상 고객 질문을 색인 텍스트에 붙인다(doc2query, kb/questions.yaml).
 
 RRF: Cormack, Clarke & Buettcher (SIGIR 2009). 점수 스케일이 다른 두 랭커를 순위만으로 합친다.
 """
@@ -37,9 +38,11 @@ def rrf_fuse(rankings: list[list[int]], k: int = 60) -> dict[int, float]:
     return scores
 
 
-def _index_text(chunk: Chunk) -> str:
+def _index_text(chunk: Chunk, questions: list[str] | None = None) -> str:
     # 제목과 절 제목은 질의와 겹칠 가능성이 높아 한 번 더 넣어 가중한다.
-    return f"{chunk.title} {chunk.heading} {chunk.title} {chunk.heading} {chunk.text}"
+    # 예상 고객 질문(kb/questions.yaml)은 색인에만 붙인다. 근거로 보여 주는 본문은 그대로다.
+    extra = " ".join(questions or [])
+    return f"{chunk.title} {chunk.heading} {chunk.title} {chunk.heading} {chunk.text} {extra}".rstrip()
 
 
 class KnowledgeBase:
@@ -49,20 +52,27 @@ class KnowledgeBase:
         tokenizer: Tokenizer | None = None,
         rrf_k: int = 60,
         synonyms: list[tuple[tuple[str, ...], str]] | None = None,
+        questions: dict[str, list[str]] | None = None,
     ) -> None:
         self.docs = {d.doc_id: d for d in docs}
         self.chunks: list[Chunk] = [c for d in docs for c in split_chunks(d)]
         self.tokenizer = tokenizer or get_tokenizer()
         self.rrf_k = rrf_k
-        texts = [_index_text(c) for c in self.chunks]
+        self.questions = questions or {}
+        texts = [_index_text(c, self.questions.get(c.chunk_id)) for c in self.chunks]
         self._bm25 = BM25([self.tokenizer.tokenize(t) for t in texts])
         self._ngram = CharNgramIndex(texts)
         self._by_id = {c.chunk_id: c for c in self.chunks}
         self.synonyms = synonyms or []
 
     @classmethod
-    def from_dir(cls, kb_dir: Path, tokenizer: Tokenizer | None = None) -> KnowledgeBase:
-        return cls(load_docs(kb_dir), tokenizer=tokenizer, synonyms=load_synonyms(kb_dir / "synonyms.yaml"))
+    def from_dir(cls, kb_dir: Path, tokenizer: Tokenizer | None = None, *, with_questions: bool = True) -> KnowledgeBase:
+        return cls(
+            load_docs(kb_dir),
+            tokenizer=tokenizer,
+            synonyms=load_synonyms(kb_dir / "synonyms.yaml"),
+            questions=load_questions(kb_dir / "questions.yaml") if with_questions else None,
+        )
 
     def expand(self, query: str) -> str:
         """고객 표현을 문서 표현으로 이어 주는 단어를 질의 뒤에 붙인다."""
@@ -112,6 +122,14 @@ class KnowledgeBase:
             )
             for i, score in top
         ]
+
+
+def load_questions(path: Path) -> dict[str, list[str]]:
+    """scripts/gen_kb_questions.py 가 만든 청크별 예상 고객 질문. 파일이 없으면 빈 사전."""
+    if not path.exists():
+        return {}
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return {str(cid): [str(q) for q in entry.get("questions", [])] for cid, entry in (raw.get("chunks") or {}).items()}
 
 
 def load_synonyms(path: Path) -> list[tuple[tuple[str, ...], str]]:
