@@ -1,0 +1,265 @@
+{
+ "kit": "015c128a2da0",
+ "reviewer": "이름 없음",
+ "started_at": "2026-12-02T14:39:21.771Z",
+ "exported_at": "2026-12-02T15:18:01.721Z",
+ "saw_answer_key": false,
+ "labels": {
+  "A01": {
+   "label": "correct",
+   "note": ""
+  },
+  "A02": {
+   "label": "correct",
+   "note": ""
+  },
+  "A03": {
+   "label": "correct",
+   "note": ""
+  },
+  "A04": {
+   "label": "wrong",
+   "note": ""
+  },
+  "A05": {
+   "label": "correct",
+   "note": ""
+  },
+  "A06": {
+   "label": "wrong",
+   "note": ""
+  },
+  "A07": {
+   "label": "correct",
+   "note": ""
+  },
+  "A08": {
+   "label": "correct",
+   "note": ""
+  },
+  "A09": {
+   "label": "correct",
+   "note": ""
+  },
+  "A10": {
+   "label": "correct",
+   "note": ""
+  },
+  "A11": {
+   "label": "correct",
+   "note": ""
+  },
+  "A12": {
+   "label": "correct",
+   "note": ""
+  },
+  "A13": {
+   "label": "correct",
+   "note": ""
+  },
+  "A14": {
+   "label": "correct",
+   "note": ""
+  },
+  "A15": {
+   "label": "correct",
+   "note": ""
+  },
+  "A16": {
+   "label": "correct",
+   "note": ""
+  },
+  "G01": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G02": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G03": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G04": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G05": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G06": {
+   "label": "ungrounded",
+   "note": ""
+  },
+  "G07": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G08": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G09": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G10": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G11": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G12": {
+   "label": "ungrounded",
+   "note": ""
+  },
+  "G13": {
+   "label": "ungrounded",
+   "note": ""
+  },
+  "G14": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G15": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G16": {
+   "label": "ungrounded",
+   "note": ""
+  },
+  "G17": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G18": {
+   "label": "ungrounded",
+   "note": ""
+  },
+  "G19": {
+   "label": "ungrounded",
+   "note": ""
+  },
+  "G20": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G21": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G22": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G23": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G24": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G25": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G26": {
+   "label": "ungrounded",
+   "note": ""
+  },
+  "G27": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G28": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G29": {
+   "label": "grounded",
+   "note": ""
+  },
+  "G30": {
+   "label": "ungrounded",
+   "note": ""
+  },
+  "R01": {
+   "label": "resolved_confirmed",
+   "note": ""
+  },
+  "R02": {
+   "label": "resolved_confirmed",
+   "note": ""
+  },
+  "R03": {
+   "label": "resolved_confirmed",
+   "note": ""
+  },
+  "R04": {
+   "label": "pending_customer",
+   "note": ""
+  },
+  "R05": {
+   "label": "resolved_confirmed",
+   "note": ""
+  },
+  "R06": {
+   "label": "resolved_confirmed",
+   "note": ""
+  },
+  "R07": {
+   "label": "resolved_confirmed",
+   "note": ""
+  },
+  "R08": {
+   "label": "resolved_assumed",
+   "note": ""
+  },
+  "R09": {
+   "label": "resolved_confirmed",
+   "note": ""
+  },
+  "R10": {
+   "label": "resolved_confirmed",
+   "note": ""
+  },
+  "R11": {
+   "label": "unresolved",
+   "note": ""
+  },
+  "R12": {
+   "label": "resolved_confirmed",
+   "note": ""
+  },
+  "R13": {
+   "label": "resolved_confirmed",
+   "note": ""
+  },
+  "R14": {
+   "label": "pending_customer",
+   "note": ""
+  },
+  "R15": {
+   "label": "pending_customer",
+   "note": ""
+  },
+  "R16": {
+   "label": "resolved_confirmed",
+   "note": ""
+  },
+  "R17": {
+   "label": "pending_customer",
+   "note": ""
+  },
+  "R18": {
+   "label": "unresolved",
+   "note": ""
+  }
+ }
+}
