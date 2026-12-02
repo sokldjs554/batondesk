@@ -2,20 +2,25 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse
 
 from batondesk import __version__
 from batondesk.api.deps import get_service
 from batondesk.api.schemas import FaultSet, WebhookMessage
+from batondesk.channels import sendbird
 from batondesk.clock import parse_now
 from batondesk.obs.metrics import compute_metrics
 from batondesk.service import ServiceError, SupportService
 
 router = APIRouter(tags=["운영"])
+log = logging.getLogger("batondesk.channels")
 _STARTED = time.time()
 
 
@@ -174,3 +179,82 @@ async def webhook(body: WebhookMessage, service: SupportService = Depends(get_se
         "sources": [{"id": c["id"], "title": c["title"]} for c in message["payload"]["citations"]],
         "handoff": bool(result["handoff"]),
     }
+
+
+# ---- Sendbird Chat 봇 ----------------------------------------------------------
+
+_seen = sendbird.SeenMessages()
+_tasks: set[asyncio.Task[None]] = set()
+
+
+async def _reply_to_sendbird(service: SupportService, message: sendbird.BotMessage) -> None:
+    settings = service.settings
+    assert settings.sendbird_api_token
+    client = sendbird.SendbirdClient(settings.sendbird_app_id or message.app_id, settings.sendbird_api_token)
+    key = f"sendbird:{message.channel_url}:{message.sender_id}"
+    try:
+        conv = service.repo.find_conversation_by_meta("sendbird", key)
+        if conv is None:
+            view = service.create_conversation(settings.sendbird_customer_id, channel="sendbird", meta={"external_key": key})
+            conversation_id = view["id"]
+        else:
+            conversation_id = conv["id"]
+        result = await service.handle_customer_message(conversation_id, message.text, client_key=key)
+        if result["standby"]:
+            return  # 상담원이 이어받은 대화: 봇은 답하지 않는다
+        reply = result["message"]
+        payload = reply["payload"]
+        data = json.dumps(
+            {
+                "conversation_id": conversation_id,
+                "action": payload["action"],
+                "sources": [c["title"] for c in payload["citations"]],
+                "handoff": bool(result["handoff"]),
+            },
+            ensure_ascii=False,
+        )
+        await client.send_bot_message(message.bot_userid, message.channel_url, reply["text"], data=data)
+        service.repo.add_event("channel.sendbird.replied", conversation_id, {"message_id": message.message_id})
+    except ServiceError as exc:
+        await client.send_bot_message(message.bot_userid, message.channel_url, exc.message)
+    except Exception:  # 콜백은 이미 200 으로 끝났다. 실패는 로그로만 남긴다.
+        log.exception("sendbird reply failed", extra={"message_id": message.message_id})
+    finally:
+        await client.http.aclose()
+
+
+@channels.post(
+    "/sendbird/bot",
+    summary="Sendbird Chat 봇 콜백",
+    description="Sendbird 봇의 콜백 주소. 서명(x-sendbird-signature, 마스터 API 토큰의 HMAC-SHA256) 또는 "
+    "봇 토큰을 확인한 뒤 바로 200을 돌려주고, 답변은 Sendbird Platform API로 채널에 올린다. "
+    "같은 메시지가 다시 와도 한 번만 답한다. 설정 방법: docs/sendbird.md",
+)
+async def sendbird_bot(request: Request, service: SupportService = Depends(get_service)) -> JSONResponse:
+    settings = service.settings
+    if not settings.sendbird_api_token:
+        return JSONResponse(
+            status_code=503, content={"error": {"code": "sendbird_not_configured", "message": "Sendbird 연동이 설정되지 않았습니다."}}
+        )
+    raw = await request.body()
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        return JSONResponse(status_code=400, content={"error": {"code": "bad_json", "message": "JSON 본문이 아닙니다."}})
+    if not sendbird.verify(
+        raw,
+        payload,
+        signature=request.headers.get("x-sendbird-signature"),
+        api_token=settings.sendbird_api_token,
+        bot_token=settings.sendbird_bot_token,
+    ):
+        return JSONResponse(
+            status_code=401, content={"error": {"code": "bad_signature", "message": "Sendbird 요청으로 확인되지 않았습니다."}}
+        )
+    message = sendbird.parse(payload)
+    if message is None or not _seen.first_time(message.message_id):
+        return JSONResponse({"ok": True, "queued": False})
+    task = asyncio.create_task(_reply_to_sendbird(service, message))
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+    return JSONResponse({"ok": True, "queued": True})

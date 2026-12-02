@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     rate_limit_per_hour: int = 40
     # 판정 API만 따로 띄운 배포(batondesk.judge_app)에서 모델을 부르는 요청에 요구하는 토큰. 비우면 묻지 않는다.
     judge_api_token: str | None = None
+    # Sendbird Chat 봇 연동(src/batondesk/channels/sendbird.py). 앱 ID는 비밀이 아니고, 두 토큰은 비밀이다.
+    sendbird_app_id: str | None = None
+    sendbird_api_token: str | None = None  # 마스터 API 토큰: 답장 전송과 x-sendbird-signature 검증
+    sendbird_bot_token: str | None = None  # 봇을 만들 때 받은 토큰: 서명 헤더가 없는 콜백 검증
+    sendbird_customer_id: str = "C-1001"  # Sendbird 사용자가 쓰는 예시 고객(로그인 연동은 하지 않았다)
 
     git_sha: str | None = None
 
