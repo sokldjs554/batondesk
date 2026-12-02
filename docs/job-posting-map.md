@@ -25,7 +25,7 @@
 | 내부 데이터셋과 도구를 활용해 AI Agent의 정확도를 테스트하고 검증 | ✅ | 평가 자료 312문항(개발용·평가용 분리, 평가용 동결), 채점기, 반복 실행기, 문항 단위 신뢰구간, 같은 문항끼리의 비교, 재채점, 정답을 가리는 사람 검수 화면 | `data/evals/`, `src/batondesk/evals/`, `eval_results/runs/`(실행 27건), `web/review.html`. 문항과 정답은 AI가 썼다. 2026-11-29 저장소 주인이 문항 5개를 더해 실제 모델로 5 × 3회 실행(15/15) |
 | RAG, 지식 기반 및 맞춤형 툴체인을 지원하는 백엔드 API를 통합 | ✅ | 지식 문서 23건과 검색 API, 도구 7개와 예시 주문 시스템 API, 도구 실행기의 안전장치 | `src/batondesk/kb/`, `tools/`, `commerce/`. 검색: 평가용 5위 내 92.5%(청크마다 예상 고객 질문을 색인에 붙이기 전 77.5%, 같은 문항 비교 +15.0%p [+2.5, +27.5]) — `docs/evaluation.md` 3.1 |
 | 다양한 사용 사례에 맞는 프롬프트를 제작, 테스트 및 세부 조정 | ✅ | 에이전트 프롬프트 v1~v4, 근거 판정 v1~v4, 해결 판정 v1. 버전마다 무엇을 왜 바꿨는지와 결과를 파일의 `changes` 에 기록 | `prompts/`. 같은 문항으로 버전을 비교했고, 평가용에서 v4 는 v1 보다 통과율이 높지 않았다(+0.5%p [−3.6, +5.2]). 지연 p95 는 15.0초 → 10.0초 |
-| 프롬프트 버전 및 에이전트 배포를 위한 CI/CD 파이프라인을 설정 | ✅ | 프롬프트 파일 버전 + 해시 잠금, 프롬프트·에이전트 변경 시 실제 모델 평가와 회귀 게이트, 이미지 빌드, push 마다 재배포와 배포본 검사 | `prompts/LOCK.json`, `.github/workflows/ci.yml`·`eval-live.yml`·`live-gate.yml`, `eval_results/gate.json`. 평가 게이트는 배포를 막지 않는다(Render 가 `main` 을 바로 배포한다) |
+| 프롬프트 버전 및 에이전트 배포를 위한 CI/CD 파이프라인을 설정 | ✅ | 프롬프트 파일 버전 + 해시 잠금, 프롬프트·에이전트 변경 시 실제 모델 평가와 회귀 게이트, 이미지 빌드, 검사와 평가 게이트가 통과한 커밋만 Render 에 배포(`deploy` 워크플로가 Deploy Hook 호출), 배포 뒤 배포본 검사 | `prompts/LOCK.json`, `.github/workflows/ci.yml`·`eval-live.yml`·`deploy.yml`·`live-gate.yml`, `eval_results/gate.json`. 게이트 실패 시 배포하지 않는 경로는 코드로 있고 테스트하지 않았다(실패한 커밋을 일부러 올려 보지 않았다). 통과한 커밋이 Deploy Hook 으로 배포되는 것은 `78d5f94` 에서 확인했다 |
 | 웹, 채팅 및 API 중심 환경에 에이전트를 임베드 | ✅ | 웹 채팅 화면, 한 줄 스크립트로 넣는 위젯, REST·SSE API, 외부 채팅 채널용 웹훅 | `web/chat.html`, `web/widget.js`, `/embed-demo`, `docs/api.md`, 브라우저 점검 176항목(`tests/e2e/`). 특정 메신저 플랫폼(Sendbird Chat 등) 연동은 하지 않았다 |
 | 실시간 성능 지표를 모니터링하고 로그, 대시보드 등의 관측 기능을 구현 | ✅ | 구조화 로그(한 줄 JSON), 이벤트 저장, 운영 화면(해결률·인계율·근거 보류·단계별 지연·모델 호출·도구 실패·대화당 응답 수·검토 대기·프롬프트 버전별 평가 결과) | `src/batondesk/obs/`, `web/ops.html`, `GET /v1/metrics/summary`, `GET /v1/events`. 실제 트래픽은 없다 |
 | 시니어 엔지니어, 제품 관리자 및 UX 디자이너와 긴밀히 협력 | 👤 | 이 저장소는 혼자 만들었다. 협업은 저장소 주인의 다른 경험으로 대응한다. 이 저장소가 보여 주는 것은 문서화(설계 결정, API 설명, 평가 방법, 한계, 변경 기록)와 PR → CI → 합치기 흐름이다 | `docs/`, `CHANGELOG.md`, PR #1·#2 |
@@ -58,4 +58,4 @@
 | 툴체인(Tool Calling) | 사용 (조회·확인·실행 도구 7개와 응답 제출 도구, strict 스키마) |
 | LangChain | 사용 (모델 호출, 도구 연결, 메시지 변환) |
 | AWS Lambda / Vercel / GCP Cloud Functions | Vercel Functions: 판정 API 배포 (<https://batondesk-judge.vercel.app>) |
-| CI/CD | GitHub Actions: 테스트·화면 점검·이미지 빌드, 판정 API 단독 기동 확인, 프롬프트 변경 시 실제 모델 평가와 게이트, push 마다 Render 재배포와 배포본 검사 |
+| CI/CD | GitHub Actions: 테스트·화면 점검·이미지 빌드, 판정 API 단독 기동 확인, 프롬프트 변경 시 실제 모델 평가와 게이트, 검사·평가 게이트 통과 뒤 Render 배포(Deploy Hook)와 배포본 검사 |
