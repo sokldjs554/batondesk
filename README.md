@@ -189,6 +189,7 @@ data/recordings/  실제 모델로 만든 상담 기록 8건     eval_results/  
 | [조사 기록](docs/research.md) | 국내외 상담 제품, 지표 정의, 참고한 화면과 이유 |
 | [재사용 범위](docs/reuse.md) | 기존 저장소 조사, 가져온 코드와 바꾼 점 |
 | [사람 검수](docs/human-review.md) | 정답을 가리고 직접 매기는 방법, 무엇과 견주는가, 결과와 한계 |
+| [사용자 평가](docs/user-testing.md) | 다른 사람에게 보낼 안내문, 질문지, 결과 기록 양식(받은 평가는 아직 없음) |
 | [한계](docs/limitations.md) | 하지 못한 것 |
 | [만들어진 방식](docs/how-this-was-built.md) | 누가 무엇을 했나, 재현 체크리스트 |
 | [변경 기록](CHANGELOG.md) | |
