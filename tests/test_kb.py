@@ -118,3 +118,10 @@ def test_only_changed_sections_are_regenerated(kb: KnowledgeBase) -> None:
 
     without = {cid: e for cid, e in entries.items() if cid != "fresh-food#2"}
     assert gen.stale_chunk_ids(without, chunks) == ["fresh-food#2"]
+
+
+def test_item_category_documents(kb: KnowledgeBase) -> None:
+    """front matter 의 item_category 로 주문 품목 분류에만 적용되는 문서를 찾는다."""
+    assert kb.docs["fresh-food"].item_category == "fresh" and kb.docs["return-policy"].item_category is None
+    assert [c.chunk_id for c in kb.chunks_for_item_category("fresh")] == ["fresh-food#1", "fresh-food#2", "fresh-food#3"]
+    assert kb.chunks_for_item_category("general") == []

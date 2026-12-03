@@ -206,12 +206,23 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
         # 이 조회 한 번이라, 모델 호출을 한 번 줄인다(개발용 평가로 효과를 잰 뒤 켠다: TurnConfig.prefetch_orders).
         prefetched: list[Evidence] = []
         prefetch_steps: list[dict[str, Any]] = []
+        # 미리 조회한 주문의 품목 분류에만 적용되는 문서(신선식품 등). 검색 결과에 이미 있는 절은 다시 넣지 않는다.
+        order_docs: list[Evidence] = []
         if config.prefetch_orders:
             order_ids = list(dict.fromkeys(m.upper() for m in _ORDER_IN_TEXT.findall(turn.customer_text)))[:MAX_PREFETCH_ORDERS]
             results = await asyncio.gather(*(executor.run("get_order", {"order_id": o}, ctx) for o in order_ids))
+            shown = {e.id for e in fresh} | carried_ids
             for result in results:
-                prefetch_steps.append({**result.trace(), "prefetched": True})
-                prefetched.extend(ev for ev in (turn.pool.get(i) for i in result.evidence_ids) if ev is not None)
+                found = [ev for ev in (turn.pool.get(i) for i in result.evidence_ids) if ev is not None]
+                prefetched.extend(found)
+                docs = [d for ev in found if not result.is_error for d in executor.item_category_docs(ev, ctx)]
+                new_docs = [d for d in docs if d.id not in shown]
+                shown |= {d.id for d in new_docs}
+                order_docs.extend(new_docs)
+                step = {**result.trace(), "prefetched": True}
+                if docs:
+                    step["item_category_docs"] = [d.meta["chunk_id"] for d in docs]
+                prefetch_steps.append(step)
         messages = _history_messages(turn.history)
         messages.append(
             {
@@ -228,6 +239,7 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
                             fresh=fresh_new,
                             carried=carried,
                             prefetched=prefetched,
+                            order_docs=order_docs,
                         ),
                     },
                 ],
@@ -247,7 +259,7 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
             "revisions": 0,
             "nudges": 0,
             "blocked": [],
-            "fresh_ids": [e.id for e in fresh],
+            "fresh_ids": [e.id for e in (*fresh, *order_docs)],
             "injected": False,
             "engine": llm.engine,
         }

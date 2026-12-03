@@ -125,6 +125,25 @@ class ToolExecutor:
                     found.append(ev)
         return found
 
+    def item_category_docs(self, order: Evidence, ctx: ToolContext) -> list[Evidence]:
+        """조회한 주문의 품목 분류에만 적용되는 문서(신선식품 등)를 근거로 더한다.
+
+        고객 글에는 상품 이름만 있어서("제주 감귤 3kg 반품하고 싶어요") 검색이 그 품목의 문서를 못 가져올 수 있다.
+        품목 분류는 주문 시스템이 알고 있으므로, 주문을 조회했으면 그 분류의 문서를 함께 준다
+        (개발용 A-D-UT-01: 신선식품 주문에 일반 단순변심 반품 조건을 안내했다). 검색 순위(검색 평가)는 바꾸지 않는다.
+        """
+        try:
+            items = json.loads(order.text).get("items", [])
+        except (ValueError, AttributeError):
+            return []
+        categories = list(dict.fromkeys(str(i["category"]) for i in items if isinstance(i, dict) and i.get("category")))
+        order_id = str(order.meta.get("args", {}).get("order_id", ""))
+        found: list[Evidence] = []
+        for category in categories:
+            for chunk in self.kb.chunks_for_item_category(category):
+                found.append(ctx.pool.add_chunk(chunk, ctx.today, ctx.turn_seq, f"주문 {order_id} 의 품목 분류: {category}", 0.0))
+        return found
+
     async def _tool_search_knowledge(self, args: dict[str, Any], ctx: ToolContext, started: float) -> ToolResult:
         query = str(args.get("query", "")).strip()
         if not query:

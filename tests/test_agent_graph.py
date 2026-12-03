@@ -92,6 +92,27 @@ async def test_order_number_in_the_message_is_looked_up_before_the_model(run, ll
     assert len([r for r in llm.requests if r.purpose == "agent"]) == 1
 
 
+async def test_looked_up_order_brings_its_item_category_document(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    """고객 글에는 상품 이름만 있어도, 조회한 주문이 신선식품이면 신선식품 문서를 근거로 함께 준다."""
+    llm.push(fake_respond(agent_payload("신선식품은 단순변심으로 반품할 수 없습니다.", action="ask")), fake_final(SUPPORTED))
+    result = await run("주문번호 BM-24016 (제주 감귤 3kg)을 반품하고 싶어요")
+    context = llm.requests[0].messages[-1]["content"][1]["text"]
+    assert "미리 조회한 주문의 품목에 적용되는 지식 문서" in context, "'제주 감귤'로는 검색이 신선식품 문서를 가져오지 못한다"
+    for sentence in ("신선식품은 단순변심으로 반품할 수 없습니다.", "받은 뒤 48시간 이내에 사진을 첨부해 접수"):
+        assert context.count(sentence) == 1, "품목 문서의 절은 한 번만 보여 준다(검색에 걸린 절은 다시 넣지 않는다)"
+    prefetched = [s for s in result.steps if s.get("prefetched")]
+    assert prefetched[0]["item_category_docs"] == ["fresh-food#1", "fresh-food#2", "fresh-food#3"]
+    retrieval = next(s for s in result.steps if s["type"] == "retrieval")
+    assert "item_category_docs" not in retrieval, "검색 결과(순위) 기록은 그대로 둔다"
+
+
+async def test_ordinary_order_brings_no_extra_document(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    llm.push(fake_respond(agent_payload("BM-24011 주문은 배송 완료 상태입니다.", citations=["T1"])), fake_final(SUPPORTED))
+    result = await run("BM-24011 주문 상태 알려주세요")
+    assert "품목에 적용되는 지식 문서" not in llm.requests[0].messages[-1]["content"][1]["text"]
+    assert all("item_category_docs" not in s for s in result.steps)
+
+
 async def test_order_lookup_can_be_turned_off(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
     llm.push(fake_respond(agent_payload("주문 정보를 확인해 보겠습니다.", action="ask")), fake_final(SUPPORTED))
     result = await run("BM-24011 주문 상태 알려주세요", prefetch_orders=False)

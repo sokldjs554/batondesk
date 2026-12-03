@@ -4,6 +4,7 @@ title: 신선식품 주문 안내
 category: 반품·교환
 doc_type: policy
 effective_from: 2026-03-01
+item_category: fresh
 ---
 ## 반품 기준
 신선식품은 단순변심으로 반품할 수 없습니다.

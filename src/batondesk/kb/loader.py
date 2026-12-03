@@ -52,6 +52,7 @@ def parse_doc(path: Path) -> KnowledgeDoc:
         effective_to=_as_date(effective_to, "effective_to", path) if effective_to else None,
         body=match.group(2).strip(),
         path=str(path),
+        item_category=str(meta["item_category"]) if meta.get("item_category") else None,
     )
 
 

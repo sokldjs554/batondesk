@@ -85,6 +85,11 @@ class KnowledgeBase:
     def chunks_of(self, doc_id: str) -> list[Chunk]:
         return [c for c in self.chunks if c.doc_id == doc_id]
 
+    def chunks_for_item_category(self, item_category: str) -> list[Chunk]:
+        """주문 품목 분류(front matter 의 item_category)에 적용되는 문서의 모든 절."""
+        doc_ids = {d.doc_id for d in self.docs.values() if d.item_category == item_category}
+        return [c for c in self.chunks if c.doc_id in doc_ids]
+
     def search(self, query: str, k: int = 5, mode: SearchMode = "hybrid", *, expand: bool = True) -> list[SearchHit]:
         """mode 와 expand 는 평가·디버깅을 위해 따로 끌 수 있게 노출한다."""
         if k < 1:
