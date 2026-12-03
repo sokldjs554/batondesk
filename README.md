@@ -49,7 +49,7 @@
 | 공개 데모 | **배포됨, 실제 모델 응답 확인**: <https://batondesk.onrender.com> (Render 무료. 2026-11-26 저장소 주인이 배포, 11-27 모델 키 입력). push 마다 `live-gate` 가 배포된 커밋·API·PC/모바일 화면을 검사하고 캡처를 `live-checks` 브랜치에 남긴다. 2026-11-27 검사에서 실제 모델에 보낸 문의 2건이 근거와 함께 답했다(6.0~6.6초) |
 | 판정 API 서버리스 배포 | **배포됨 — <https://batondesk-judge.vercel.app>** (2026-12-02, 커밋 `4a27a45`). 판정 API 두 개만 Vercel Functions 로 올렸다(`api/`, `vercel.json`, `src/batondesk/judge_app.py`). 배포본에서 규칙 검사 4항목 통과, 모델 판정 1회 응답(1.5초). CI 는 판정 API 의존성만 설치한 환경에서 뜨는지 본다 — [docs/deploy-vercel.md](docs/deploy-vercel.md) |
 | 사람 검수 | 저장소 주인이 정답을 가리는 화면([/review](https://batondesk.onrender.com/review), 표본 64건)에서 판정했다(2026-12-02). 사람 ↔ AI 정답 일치: 근거 판정 70.0% (kappa 0.40), 해결 판정 55.6% (kappa 0.44), 에이전트 응대 62.5% (kappa 0.25). **두 번째 판정이고, 판정 전에 문항 일부의 성격을 들었다.** 한 명·16~30건이라 폭이 넓다 — [docs/human-review.md](docs/human-review.md). 평가 문항·정답·채점 규칙은 AI가 썼다 |
-| 실제 사용자 평가 | 없음 |
+| 사용자 평가 | 1명(동료·학교 지인, 2026-12-03). 네 상황 모두 "해결됨", 정확도 5점. **한 명이라 일반화할 수 없고**, AI가 실제로 한 답을 확인한 것이 아니다 — [docs/user-testing.md](docs/user-testing.md) |
 
 못 한 것의 전체 목록은 [docs/limitations.md](docs/limitations.md), 누가 무엇을 했는지는 [docs/how-this-was-built.md](docs/how-this-was-built.md) 에 있습니다.
 
@@ -189,7 +189,7 @@ data/recordings/  실제 모델로 만든 상담 기록 8건     eval_results/  
 | [조사 기록](docs/research.md) | 국내외 상담 제품, 지표 정의, 참고한 화면과 이유 |
 | [재사용 범위](docs/reuse.md) | 기존 저장소 조사, 가져온 코드와 바꾼 점 |
 | [사람 검수](docs/human-review.md) | 정답을 가리고 직접 매기는 방법, 무엇과 견주는가, 결과와 한계 |
-| [사용자 평가](docs/user-testing.md) | 다른 사람에게 보낼 안내문, 질문지, 결과 기록 양식(받은 평가는 아직 없음) |
+| [사용자 평가](docs/user-testing.md) | 다른 사람에게 보낼 안내문, 질문지, 결과(1명) |
 | [한계](docs/limitations.md) | 하지 못한 것 |
 | [만들어진 방식](docs/how-this-was-built.md) | 누가 무엇을 했나, 재현 체크리스트 |
 | [변경 기록](CHANGELOG.md) | |
