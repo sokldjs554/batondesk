@@ -40,7 +40,7 @@
 
 | 항목 | 상태 |
 |---|---|
-| 백엔드, 에이전트(LangChain), 판정 API, 예시 주문 시스템 | 구현. 테스트 343건 통과(모델 대역 사용) |
+| 백엔드, 에이전트(LangChain), 판정 API, 예시 주문 시스템 | 구현. 테스트 346건 통과(모델 대역 사용) |
 | 화면(고객·상담원·운영·위젯) | 구현. 브라우저 점검 176항목 통과(PC 1440×900, 모바일 390×844) |
 | 실제 모델 평가 | **실행함.** `claude-haiku-5-5`, GitHub Actions. 평가 실행 25건(개발용 20, 평가용 5), 모델 호출 6,547회, 추정 비용 합계 약 2.4달러. 원자료가 `eval_results/runs/` 에 있음 |
 | 프롬프트 버전 비교 | **실행함.** 에이전트 v1~v4, 근거 판정 v1~v4 를 같은 문항으로 비교. **평가용에서 v4 는 v1 보다 통과율이 높지 않았다**(위 표) |
@@ -49,7 +49,7 @@
 | 공개 데모 | **배포됨, 실제 모델 응답 확인**: <https://batondesk.onrender.com> (Render 무료. 2026-11-26 저장소 주인이 배포, 11-27 모델 키 입력). push 마다 `live-gate` 가 배포된 커밋·API·PC/모바일 화면을 검사하고 캡처를 `live-checks` 브랜치에 남긴다. 2026-11-27 검사에서 실제 모델에 보낸 문의 2건이 근거와 함께 답했다(6.0~6.6초) |
 | 판정 API 서버리스 배포 | **배포됨 — <https://batondesk-judge.vercel.app>** (2026-12-02, 커밋 `4a27a45`). 판정 API 두 개만 Vercel Functions 로 올렸다(`api/`, `vercel.json`, `src/batondesk/judge_app.py`). 배포본에서 규칙 검사 4항목 통과, 모델 판정 1회 응답(1.5초). CI 는 판정 API 의존성만 설치한 환경에서 뜨는지 본다 — [docs/deploy-vercel.md](docs/deploy-vercel.md) |
 | 사람 검수 | 저장소 주인이 정답을 가리는 화면([/review](https://batondesk.onrender.com/review), 표본 64건)에서 판정했다(2026-12-02). 사람 ↔ AI 정답 일치: 근거 판정 70.0% (kappa 0.40), 해결 판정 55.6% (kappa 0.44), 에이전트 응대 62.5% (kappa 0.25). **두 번째 판정이고, 판정 전에 문항 일부의 성격을 들었다.** 한 명·16~30건이라 폭이 넓다 — [docs/human-review.md](docs/human-review.md). 평가 문항·정답·채점 규칙은 AI가 썼다 |
-| 사용자 평가 | 1명(동료·학교 지인, 2026-12-03). 네 상황 모두 "해결됨", 정확도 5점. **한 명이라 일반화할 수 없고**, AI가 실제로 한 답을 확인한 것이 아니다. 같은 반품 질문을 다시 보내 보니 답이 달랐고 한 번은 기한을 틀리게 안내했다 — [docs/user-testing.md](docs/user-testing.md) |
+| 사용자 평가 | 1명(동료·학교 지인, 2026-12-03). 네 상황 모두 "해결됨", 정확도 5점. **한 명이라 일반화할 수 없고**, AI가 실제로 한 답을 확인한 것이 아니다. 같은 반품 질문을 다시 보내 보니 답이 달랐고 한 번은 기한을 틀리게 안내했다. 원인 둘을 고쳤고 고친 뒤 다섯 번은 모두 맞았다([평가 6.9](docs/evaluation.md)) — [docs/user-testing.md](docs/user-testing.md) |
 
 못 한 것의 전체 목록은 [docs/limitations.md](docs/limitations.md), 누가 무엇을 했는지는 [docs/how-this-was-built.md](docs/how-this-was-built.md) 에 있습니다.
 
@@ -138,7 +138,7 @@ ANTHROPIC_API_KEY=… batondesk serve             # 실제 모델
 <http://localhost:8000> → 고객 화면(`/chat`) → 상담원 화면(`/desk`) → 운영 화면(`/ops`). API 문서는 `/docs`.
 
 ```bash
-pytest                                             # 테스트 343건
+pytest                                             # 테스트 346건
 tests/e2e/run.sh                                   # 브라우저 화면 점검 176항목(서버 3종)
 python -m batondesk.evals retrieval --split test   # 검색 평가
 docker build -t batondesk . && docker run -p 8000:8000 batondesk

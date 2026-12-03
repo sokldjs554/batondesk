@@ -22,7 +22,7 @@
 | 에이전트 프로토타이핑 및 개발 | ✅ | 검색 → 모델·도구 반복 → 응답 제출 → 근거 검사 → 재작성/인계의 한 턴 상태 루프. 모델은 LangChain 으로 호출 | `src/batondesk/agent/graph.py`, `src/batondesk/llm/anthropic_llm.py`, `tests/test_agent_graph.py`. 평가용 64문항 × 3회: 89.6% [82.8, 95.3] (SDK 직접 호출 버전, 2026-11-26). LangChain 전환 뒤 개발용 45문항 × 2회: 98.9% [96.7, 100] (2026-12-01) — `docs/evaluation.md` |
 | 프롬프트 엔지니어링으로 Hallucination 탐지 … 마이크로 API 개발 | ✅ | `POST /v1/checks/grounding`: 답변을 주장 단위로 판정(규칙 + LLM). 에이전트와 무관하게 단독 호출 가능. 판정 API만 있는 앱(`judge_app.py`)으로 따로 띄울 수 있다 | `src/batondesk/checks/grounding.py`, `prompts/grounding/v1~v4.yaml`. 평가용 54문항 × 3회: 어긋난 답 78/78 탐지, 멀쩡한 답 77/84 통과(v4). 판정기가 틀린 사례는 `docs/evaluation.md` 4절. 저장소 주인이 `/review` 에서 정답을 가리고 판정했다(결과 파일은 아직 저장소에 없음) |
 | … 대화 Resolution 등 마이크로 API 개발 | ✅ | `POST /v1/checks/resolution`: 확인된 해결 / 가정된 해결 / 미해결 / 고객 답 대기 / 해당 없음 / 인계 | `src/batondesk/checks/resolution.py`, `prompts/resolution/v1.yaml`. 평가용 36문항 × 3회: 5분류 97.2% [91.7, 100], 미해결을 해결이라고 한 경우 0건 |
-| 내부 데이터셋과 도구를 활용해 AI Agent의 정확도를 테스트하고 검증 | ✅ | 평가 자료 314문항(개발용·평가용 분리, 평가용 동결), 채점기, 반복 실행기, 문항 단위 신뢰구간, 같은 문항끼리의 비교, 재채점, 정답을 가리는 사람 검수 화면 | `data/evals/`, `src/batondesk/evals/`, `eval_results/runs/`(실행 27건), `web/review.html`, `data/human_review/`. 문항과 정답은 AI가 썼고, 사람 검수는 표본 64건·한 명이다(사람 ↔ AI 정답 일치 근거 판정 70.0%, 해결 판정 55.6%, 응대 62.5%). 2026-11-29 저장소 주인이 문항 5개를 더해 실제 모델로 5 × 3회 실행(15/15) |
+| 내부 데이터셋과 도구를 활용해 AI Agent의 정확도를 테스트하고 검증 | ✅ | 평가 자료 314문항(개발용·평가용 분리, 평가용 동결), 채점기, 반복 실행기, 문항 단위 신뢰구간, 같은 문항끼리의 비교, 재채점, 정답을 가리는 사람 검수 화면 | `data/evals/`, `src/batondesk/evals/`, `eval_results/runs/`(실행 27건), `web/review.html`, `data/human_review/`. 문항과 정답은 AI가 썼고, 사람 검수는 표본 64건·한 명이다(사람 ↔ AI 정답 일치 근거 판정 70.0%, 해결 판정 55.6%, 응대 62.5%). 2026-11-29 저장소 주인이 문항 5개를 더해 실제 모델로 5 × 3회 실행(15/15). 2026-12-03 사용자 평가의 질문을 데모에 다시 보내 틀린 안내를 찾았고, 원인 둘(문서의 빠진 예외, 검색이 품목 문서를 못 가져옴)을 고친 뒤 회귀 문항으로 확인했다(고친 뒤 5/5, `docs/evaluation.md` 6.9) |
 | RAG, 지식 기반 및 맞춤형 툴체인을 지원하는 백엔드 API를 통합 | ✅ | 지식 문서 23건과 검색 API, 도구 7개와 예시 주문 시스템 API, 도구 실행기의 안전장치 | `src/batondesk/kb/`, `tools/`, `commerce/`. 검색: 평가용 5위 내 92.5%(청크마다 예상 고객 질문을 색인에 붙이기 전 77.5%, 같은 문항 비교 +15.0%p [+2.5, +27.5]) — `docs/evaluation.md` 3.1 |
 | 다양한 사용 사례에 맞는 프롬프트를 제작, 테스트 및 세부 조정 | ✅ | 에이전트 프롬프트 v1~v4, 근거 판정 v1~v4, 해결 판정 v1. 버전마다 무엇을 왜 바꿨는지와 결과를 파일의 `changes` 에 기록 | `prompts/`. 같은 문항으로 버전을 비교했고, 평가용에서 v4 는 v1 보다 통과율이 높지 않았다(+0.5%p [−3.6, +5.2]). 지연 p95 는 15.0초 → 10.0초 |
 | 프롬프트 버전 및 에이전트 배포를 위한 CI/CD 파이프라인을 설정 | ✅ | 프롬프트 파일 버전 + 해시 잠금, 프롬프트·에이전트 변경 시 실제 모델 평가와 회귀 게이트, 이미지 빌드, 검사와 평가 게이트가 통과한 커밋만 Render 에 배포(`deploy` 워크플로가 Deploy Hook 호출), 배포 뒤 배포본 검사 | `prompts/LOCK.json`, `.github/workflows/ci.yml`·`eval-live.yml`·`deploy.yml`·`live-gate.yml`, `eval_results/gate.json`. 게이트 실패 시 배포하지 않는 경로는 코드로 있고 테스트하지 않았다(실패한 커밋을 일부러 올려 보지 않았다). 통과한 커밋이 Deploy Hook 으로 배포되는 것은 `78d5f94` 에서 확인했다 |
@@ -34,7 +34,7 @@
 
 | 공고 문장 | 상태 | 이 저장소에서 |
 |---|---|---|
-| Python: 깔끔하고 유지 관리가 용이한 Python 코드 작성 경험 | ✅ | Python 3.12, 약 8,400줄과 테스트 약 3,200줄. `mypy --strict`, `ruff` 통과, 테스트 343건. 작성 범위는 `docs/how-this-was-built.md` |
+| Python: 깔끔하고 유지 관리가 용이한 Python 코드 작성 경험 | ✅ | Python 3.12, 약 8,400줄과 테스트 약 3,200줄. `mypy --strict`, `ruff` 통과, 테스트 346건. 작성 범위는 `docs/how-this-was-built.md` |
 | Backend: Django, FastAPI, Express 등 서버 측 프레임워크를 사용한 백엔드 개발 실무 경험 | ✅ FastAPI | 본 앱 API 29개(경로 28개)와 예시 주문 시스템 API 8개, 판정 API만 있는 앱, SSE, 하위 앱 마운트, 의존성 주입, 오류 형식 통일, OpenAPI 문서. 개인 프로젝트다 |
 | 협업: 뛰어난 의사소통 능력, 문서화 기술, 애자일한 팀에서의 협업 경험 | 👤 + 문서화 | 협업은 저장소 주인의 경험(2인 팀 대회 참여, 아래 "협업 경험"). 알려 준 내용에 애자일 팀 경험은 없으므로 그렇게 쓰지 않는다. 문서화는 이 저장소의 `docs/` |
 
