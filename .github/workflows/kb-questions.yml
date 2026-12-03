@@ -1,12 +1,25 @@
 # 지식 문서의 절마다 예상 고객 질문을 모델로 만든다(scripts/gen_kb_questions.py, doc2query).
-# 저장소 시크릿 ANTHROPIC_API_KEY 를 쓴다. 수동 실행만 한다(청크 72개 × 1회, 몇 센트).
+# 저장소 시크릿 ANTHROPIC_API_KEY 를 쓴다. 수동 실행만 한다.
 #
-# 결과는 main 에 바로 넣지 않는다. `kb-questions` 브랜치에 커밋해 두고, 사람이(또는 세션이) 읽어 본 뒤
-# main 으로 가져온다. 문서를 고치면 `--check` 가 CI 에서 실패하므로 이 워크플로를 다시 돌린다.
+# 문서 한 절을 고칠 때 (main 의 검사를 깨지 않고 고치는 순서)
+#   1. 고친 문서를 kb/ 가 아니라 kb_pending/ 에 같은 파일 이름으로 올린다(검색에는 아직 쓰이지 않는다).
+#   2. 이 워크플로를 mode=stale 로 돌린다. kb_pending/ 의 문서를 kb/ 에 덮어쓴 뒤, 본문이 바뀐 절의 질문만
+#      다시 만든다(절 하나에 모델 호출 1회). 나머지 절의 질문은 글자 그대로 둔다.
+#   3. 결과(고친 문서 + kb/questions.yaml)는 `kb-questions` 브랜치에 커밋된다. main 에 바로 넣지 않는다.
+#      사람이(또는 세션이) 읽어 본 뒤 main 으로 가져오고 kb_pending/ 을 지운다.
+#   kb/ 의 문서를 바로 고쳐 main 에 올리면 `gen_kb_questions.py --check`(pytest)가 실패한다.
+#
+# mode=all 은 72개 절의 질문을 전부 다시 만든다. 검색 색인이 통째로 바뀌므로 검색 수치를 다시 재야 한다.
 name: kb-questions
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "stale: 본문이 바뀐 절만 다시 만든다 / all: 전부 다시 만든다(검색 수치가 통째로 바뀐다)"
+        type: choice
+        options: [stale, all]
+        default: stale
 
 permissions:
   contents: write
@@ -21,17 +34,30 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q .
+      - name: 고친 문서 덮어쓰기 (kb_pending/ 이 있을 때)
+        run: |
+          if compgen -G "kb_pending/*.md" > /dev/null; then
+            cp -v kb_pending/*.md kb/
+            git rm -r -q kb_pending
+          else
+            echo "kb_pending/ 없음 — kb/ 를 그대로 쓴다"
+          fi
       - name: 질문 만들기
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python scripts/gen_kb_questions.py | tee gen.log
+          ONLY_STALE: ${{ inputs.mode == 'stale' && '--only-stale' || '' }}
+        run: python scripts/gen_kb_questions.py $ONLY_STALE | tee gen.log
       - run: python scripts/gen_kb_questions.py --check
       - name: kb-questions 브랜치에 커밋
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B kb-questions
-          git add kb/questions.yaml
-          git commit -m "kb: 예상 고객 질문 생성 (${GITHUB_SHA::7})" -m "$(tail -1 gen.log)"
+          git add -A kb
+          if git diff --cached --quiet; then
+            echo "바뀐 것이 없습니다" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git commit -m "kb: 예상 고객 질문 생성 (${GITHUB_SHA::7}, mode=${{ inputs.mode }})" -m "$(tail -1 gen.log)"
           git push -f origin kb-questions
-          { echo "### kb/questions.yaml → kb-questions 브랜치"; tail -1 gen.log; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### kb/ → kb-questions 브랜치 (mode=${{ inputs.mode }})"; grep "다시 만들 청크" gen.log || true; tail -1 gen.log; } >> "$GITHUB_STEP_SUMMARY"

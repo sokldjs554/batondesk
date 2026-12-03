@@ -96,3 +96,25 @@ def test_expected_questions_match_current_documents() -> None:
     root = Path(__file__).resolve().parents[1]
     result = subprocess.run([sys.executable, str(root / "scripts" / "gen_kb_questions.py"), "--check"], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout
+
+
+def test_only_changed_sections_are_regenerated(kb: KnowledgeBase) -> None:
+    """문서 한 절을 고치면 그 절의 질문만 다시 만들 대상이 된다(scripts/gen_kb_questions.py --only-stale)."""
+    import importlib.util
+    from dataclasses import replace
+
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("gen_kb_questions", root / "scripts" / "gen_kb_questions.py")
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+
+    chunks = list(kb.chunks)
+    entries = {c.chunk_id: {"text_sha": gen.text_sha(c), "questions": ["질문"]} for c in chunks}
+    assert gen.stale_chunk_ids(entries, chunks) == []
+
+    edited = [replace(c, text=c.text + " 다만 예외가 있습니다.") if c.chunk_id == "return-policy#3" else c for c in chunks]
+    assert gen.stale_chunk_ids(entries, edited) == ["return-policy#3"]
+
+    without = {cid: e for cid, e in entries.items() if cid != "fresh-food#2"}
+    assert gen.stale_chunk_ids(without, chunks) == ["fresh-food#2"]

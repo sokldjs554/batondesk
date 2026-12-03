@@ -6,8 +6,12 @@
 
 참고: Nogueira et al., "Document Expansion by Query Prediction" (2019).
 
-# 생성(모델 호출, 청크 72개 × 1회). CI 의 kb-questions 워크플로가 돌린다
+# 전부 생성(모델 호출, 청크 72개 × 1회). 색인이 통째로 바뀌므로 검색 수치를 다시 재야 한다
 ANTHROPIC_API_KEY=... python scripts/gen_kb_questions.py
+
+# 문서가 바뀐 절만 다시 생성(나머지 질문은 글자 그대로 둔다). 문서 한 절을 고쳤을 때는 이쪽을 쓴다.
+# CI 의 kb-questions 워크플로가 돌린다(기본값).
+ANTHROPIC_API_KEY=... python scripts/gen_kb_questions.py --only-stale
 
 # 확인(모델 호출 없음): 모든 청크에 질문이 있고, 문서가 바뀐 뒤 다시 만들지 않은 청크가 없는지
 python scripts/gen_kb_questions.py --check
@@ -67,6 +71,16 @@ def all_chunks() -> list[Chunk]:
     return [c for d in load_docs(ROOT / "kb") for c in split_chunks(d)]
 
 
+def stale_chunk_ids(entries: dict[str, Any], chunks: list[Chunk]) -> list[str]:
+    """질문을 (다시) 만들어야 하는 청크: 질문이 없거나, 질문을 만든 뒤 본문이 바뀐 청크."""
+    stale: list[str] = []
+    for chunk in chunks:
+        entry = entries.get(chunk.chunk_id)
+        if not entry or entry.get("text_sha") != text_sha(chunk) or not entry.get("questions"):
+            stale.append(chunk.chunk_id)
+    return stale
+
+
 def check() -> int:
     if not OUT.exists():
         print(f"{OUT.relative_to(ROOT)} 가 없습니다")
@@ -90,12 +104,31 @@ def check() -> int:
     return 1 if problems else 0
 
 
-async def generate(concurrency: int) -> int:
+async def generate(concurrency: int, *, only_stale: bool = False) -> int:
+    chunks = all_chunks()
+    previous: dict[str, Any] = {}
+    targets = chunks
+    if only_stale:
+        if not OUT.exists():
+            print(f"{OUT.relative_to(ROOT)} 가 없습니다. --only-stale 없이 전부 만드세요.")
+            return 1
+        previous = yaml.safe_load(OUT.read_text(encoding="utf-8"))
+        same_recipe = (previous.get("prompt_sha"), previous.get("model"), previous.get("per_chunk")) == (prompt_sha(), MODEL, PER_CHUNK)
+        if not same_recipe:
+            print("질문을 만든 프롬프트·모델·개수가 지금과 다릅니다. 일부만 다시 만들면 섞이므로 --only-stale 없이 전부 만드세요.")
+            return 1
+        stale = set(stale_chunk_ids(previous.get("chunks", {}), chunks))
+        targets = [c for c in chunks if c.chunk_id in stale]
+        print(f"다시 만들 청크 {len(targets)}개: {', '.join(c.chunk_id for c in targets) or '없음'}", flush=True)
+        if not targets and set(previous.get("chunks", {})) == {c.chunk_id for c in chunks}:
+            print(f"\n{OUT.relative_to(ROOT)}: 바뀐 청크 없음, 그대로 둠")
+            return 0
+
     from batondesk.llm.anthropic_llm import AnthropicLLM
     from batondesk.llm.base import LLMRequest
 
-    llm = AnthropicLLM(timeout_s=60, max_attempts=3)
-    chunks = all_chunks()
+    # 지울 청크만 있고 새로 만들 것이 없으면 모델(키)이 필요 없다.
+    llm = AnthropicLLM(timeout_s=60, max_attempts=3) if targets else None
     sem = asyncio.Semaphore(concurrency)
     results: dict[str, list[str]] = {}
     cost = 0.0
@@ -112,6 +145,7 @@ async def generate(concurrency: int) -> int:
             max_tokens=2000,
             effort="low",
         )
+        assert llm is not None
         async with sem:
             response = await llm.complete(request)
         cost += response.cost_usd or 0.0
@@ -119,28 +153,36 @@ async def generate(concurrency: int) -> int:
         results[chunk.chunk_id] = [q.strip() for q in questions if q.strip()][:PER_CHUNK]
         print(f"{chunk.chunk_id}: {len(results[chunk.chunk_id])}개", flush=True)
 
-    await asyncio.gather(*(one(c) for c in chunks))
-    out = {
+    await asyncio.gather(*(one(c) for c in targets))
+    made = {c.chunk_id: {"text_sha": text_sha(c), "questions": results[c.chunk_id]} for c in targets if c.chunk_id in results}
+    out: dict[str, Any] = {
         "note": "검색 색인에 덧붙이는 예상 고객 질문(doc2query). scripts/gen_kb_questions.py 가 만들었다. 손으로 고치지 않는다.",
-        "generated": date.today().isoformat(),
+        "generated": previous.get("generated", date.today().isoformat()),
         "model": MODEL,
         "prompt_sha": prompt_sha(),
         "per_chunk": PER_CHUNK,
-        "chunks": {c.chunk_id: {"text_sha": text_sha(c), "questions": results[c.chunk_id]} for c in chunks if c.chunk_id in results},
     }
+    if only_stale:
+        # 일부만 다시 만든 기록. 나머지 청크의 질문은 generated 날짜에 만든 그대로다.
+        out["partial_updates"] = [*previous.get("partial_updates", []), {"date": date.today().isoformat(), "chunks": sorted(made)}]
+        kept = previous.get("chunks", {})
+        out["chunks"] = {c.chunk_id: made.get(c.chunk_id) or kept[c.chunk_id] for c in chunks if c.chunk_id in made or c.chunk_id in kept}
+    else:
+        out["chunks"] = {c.chunk_id: made[c.chunk_id] for c in chunks if c.chunk_id in made}
     OUT.write_text(yaml.safe_dump(out, allow_unicode=True, sort_keys=False, width=200), encoding="utf-8")
-    print(f"\n{OUT.relative_to(ROOT)}: 청크 {len(results)}개, 추정 비용 ${cost:.4f}")
-    return 0 if len(results) == len(chunks) else 1
+    print(f"\n{OUT.relative_to(ROOT)}: 새로 만든 청크 {len(made)}개(전체 {len(out['chunks'])}개), 추정 비용 ${cost:.4f}")
+    return 0 if len(made) == len(targets) and len(out["chunks"]) == len(chunks) else 1
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--check", action="store_true", help="모델 호출 없이 질문이 지금 문서와 맞는지 확인")
+    parser.add_argument("--only-stale", action="store_true", help="질문이 없거나 본문이 바뀐 청크만 다시 만든다")
     parser.add_argument("--concurrency", type=int, default=4)
     args = parser.parse_args()
     if args.check:
         return check()
-    return asyncio.run(generate(args.concurrency))
+    return asyncio.run(generate(args.concurrency, only_stale=args.only_stale))
 
 
 if __name__ == "__main__":
