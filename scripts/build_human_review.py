@@ -33,6 +33,9 @@ DATA = ROOT / "data" / "evals"
 RUNS = ROOT / "eval_results" / "runs"
 ITEMS_PATH = ROOT / "web" / "review-items.json"
 KEY_PATH = ROOT / "data" / "human_review" / "key.json"
+# 검수가 끝난 뒤에 고친 지식 문서 절의, 검수 당시 본문. 표본은 검수자가 본 그대로여야 하므로
+# 참고 문서를 보여 줄 때 이 절들은 지금의 kb/ 가 아니라 여기 적힌 본문을 쓴다(없으면 kb/ 그대로).
+PINNED_PATH = ROOT / "data" / "human_review" / "reference_pinned.json"
 
 SEED = 20261127
 # 판정기·채점 규칙의 결과를 읽어 올 실행(평가용, 2026-11-26)
@@ -108,8 +111,16 @@ def _resolution(rng: random.Random) -> tuple[list[dict[str, Any]], dict[str, Any
     return blind, key
 
 
+def _pinned_texts() -> dict[str, str]:
+    if not PINNED_PATH.exists():
+        return {}
+    chunks = json.loads(PINNED_PATH.read_text(encoding="utf-8"))["chunks"]
+    return {str(chunk_id): str(entry["text"]) for chunk_id, entry in chunks.items()}
+
+
 def _agent(rng: random.Random, kb: KnowledgeBase) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     cases = {c.id: c for c in load_agent_cases(DATA, "test")}
+    pinned = _pinned_texts()
     rows = [regrade_text_checks(cases[r["case_id"]], r) for r in _rows(RUN_AGENT) if not r.get("skipped")]
     failed_by_case: dict[str, list[dict[str, Any]]] = defaultdict(list)
     passed_by_case: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -131,7 +142,7 @@ def _agent(rng: random.Random, kb: KnowledgeBase) -> tuple[list[dict[str, Any]],
     for row in picked:
         case = cases[row["case_id"]]
         reference = [
-            {"title": f"{chunk.title} › {chunk.heading}", "text": chunk.text}
+            {"title": f"{chunk.title} › {chunk.heading}", "text": pinned.get(chunk.chunk_id, chunk.text)}
             for doc in case.expect.gold_docs
             for chunk in kb.chunks_of(doc)
         ]
