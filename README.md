@@ -40,7 +40,7 @@
 
 | 항목 | 상태 |
 |---|---|
-| 백엔드, 에이전트(LangChain), 판정 API, 예시 주문 시스템 | 구현. 테스트 349건 통과(모델 대역 사용) |
+| 백엔드, 에이전트(LangChain), 판정 API, 예시 주문 시스템 | 구현. 테스트 361건 통과(모델 대역 사용) |
 | 화면(고객·상담원·운영·위젯) | 구현. 브라우저 점검 176항목 통과(PC 1440×900, 모바일 390×844) |
 | 실제 모델 평가 | **실행함.** `claude-haiku-5-5`, GitHub Actions. 평가 실행 25건(개발용 20, 평가용 5), 모델 호출 6,547회, 추정 비용 합계 약 2.4달러. 원자료가 `eval_results/runs/` 에 있음 |
 | 프롬프트 버전 비교 | **실행함.** 에이전트 v1~v4, 근거 판정 v1~v4 를 같은 문항으로 비교. **평가용에서 v4 는 v1 보다 통과율이 높지 않았다**(위 표) |
@@ -138,7 +138,7 @@ ANTHROPIC_API_KEY=… batondesk serve             # 실제 모델
 <http://localhost:8000> → 고객 화면(`/chat`) → 상담원 화면(`/desk`) → 운영 화면(`/ops`). API 문서는 `/docs`.
 
 ```bash
-pytest                                             # 테스트 349건
+pytest                                             # 테스트 361건
 tests/e2e/run.sh                                   # 브라우저 화면 점검 176항목(서버 3종)
 python -m batondesk.evals retrieval --split test   # 검색 평가
 docker build -t batondesk . && docker run -p 8000:8000 batondesk
@@ -169,7 +169,7 @@ src/batondesk/
   judge_app.py  판정 API만 있는 앱(Vercel 함수용)
 api/          Vercel 진입점과 판정 API 의존성     vercel.json  Vercel 설정
 kb/           지식 문서 23건        prompts/   프롬프트 버전 + 잠금
-data/evals/   평가 자료 317문항     web/       화면
+data/evals/   평가 자료 333문항     web/       화면
 data/recordings/  실제 모델로 만든 상담 기록 8건     eval_results/  평가 실행 원자료 27건
 ```
 

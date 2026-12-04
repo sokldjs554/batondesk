@@ -66,3 +66,26 @@ def test_later_versions_must_say_what_changed(copy: Path) -> None:
     (copy / "agent" / "v2.yaml").write_text(v1.replace("id: agent-v1", "id: agent-v2"), encoding="utf-8")
     with pytest.raises(PromptError, match="changes"):
         PromptRegistry(copy)
+
+
+def test_options_are_part_of_the_locked_content(copy: Path) -> None:
+    registry = PromptRegistry(copy)
+    v4, v5 = registry.get("grounding", "grounding-v4"), registry.get("grounding", "grounding-v5")
+    assert v4.options == {} and v5.options == {"reason_before_label": True, "calendar": True}
+    # 옵션이 없는 버전의 해시는 옵션을 넣기 전과 같아야 한다(잠금 파일이 그대로 맞는다).
+    assert registry.read_lock()["grounding-v4"] == v4.sha256
+    path = copy / "grounding" / "v5.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("calendar: true", "calendar: false"), encoding="utf-8")
+    problems = PromptRegistry(copy).check_lock()
+    assert len(problems) == 1 and problems[0].startswith("grounding-v5"), "옵션만 바꿔도 잠긴 버전이 바뀐 것이다"
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [("options:\n  calender: true\n", "모르는 옵션"), ("options:\n  calendar: 'yes'\n", "bool"), ("options: [calendar]\n", "키-값")],
+)
+def test_unknown_or_mistyped_options_are_rejected(copy: Path, options: str, message: str) -> None:
+    path = copy / "agent" / "v1.yaml"
+    path.write_text(options + path.read_text(encoding="utf-8"), encoding="utf-8")
+    with pytest.raises(PromptError, match=message):
+        PromptRegistry(copy)

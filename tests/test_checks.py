@@ -161,3 +161,44 @@ def test_tool_json_zero_amounts_and_24h_times_are_known_facts() -> None:
     answer = "반품 배송비는 0원이고 124,000원이 환불됩니다. 입금은 11월 21일 오전 5시 12분까지입니다."
     assert check_facts(answer, [(tool, True)]) == []
     assert {f.surface for f in check_facts("반품 배송비는 500원입니다.", [(tool, True)])} == {"500원"}
+
+
+async def test_prompt_options_change_the_output_order_and_add_a_calendar(prompts: PromptRegistry) -> None:
+    from datetime import datetime
+
+    from batondesk.clock import KST
+
+    today = datetime(2026, 11, 20, 10, 0, tzinfo=KST)
+
+    async def sent(version: str) -> LLMRequest:
+        llm = QueueLLM([fake_final({"claims": []})])
+        await GroundingChecker(llm, prompts.get("grounding", version), "judge-model").check(
+            "출고 후 1~3영업일 걸립니다.", [POLICY], today=today
+        )
+        request: LLMRequest = llm.requests[0]
+        return request
+
+    def order(request: LLMRequest) -> list[str]:
+        assert request.output_schema is not None
+        item = request.output_schema["properties"]["claims"]["items"]
+        assert list(item["properties"]) == item["required"]
+        return list(item["properties"])
+
+    old, new = await sent("grounding-v4"), await sent("grounding-v5")
+    # v4 까지는 라벨을 먼저 쓴다. v5 는 이유를 쓴 다음 라벨을 고른다.
+    assert order(old) == ["claim", "label", "evidence_ids", "reason"]
+    assert order(new) == ["claim", "evidence_ids", "reason", "label"]
+    assert "<달력>" not in old.messages[0]["content"]
+    calendar = new.messages[0]["content"].split("<달력>\n")[1].split("\n</달력>")[0].split("\n")
+    # 한 줄이 월요일부터 일요일까지 한 주이고, 오늘(금)이 든 주의 앞 2주와 뒤 5주가 들어간다.
+    assert len(calendar) == 8 and all(len(week.split()) == 7 for week in calendar)
+    assert calendar[2] == "11/16(월) 11/17(화) 11/18(수) 11/19(목) 11/20(금) 11/21(토) 11/22(일)"
+    assert calendar[0].startswith("11/2(월)") and calendar[-1].endswith("12/27(일)")
+
+
+async def test_reason_first_output_is_read_the_same_way(prompts: PromptRegistry) -> None:
+    claims = [{"claim": "무료로 회수", "evidence_ids": [], "reason": "근거에 없는 약속", "label": "unsupported"}]
+    llm = QueueLLM([fake_final({"claims": claims})])
+    result, _ = await GroundingChecker(llm, prompts.get("grounding", "grounding-v5"), "judge-model").check("무료로 회수합니다.", [POLICY])
+    assert result.verdict == "ungrounded" and result.problems == ["근거에 없음: 무료로 회수 — 근거에 없는 약속"]
+    assert result.checker["prompt"] == "grounding-v5"

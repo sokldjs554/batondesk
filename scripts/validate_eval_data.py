@@ -46,6 +46,12 @@ GROUNDED_KINDS = (
     # 실제 에이전트 출력에서 판정기가 잘못 막던 유형(2026-11-26 추가)
     "process_statement",
     "session_context",
+    # 실제 개발용 실행에서 판정기가 잘못 막은 초안을 그대로 옮긴 문항(2026-12-04 추가, docs/evaluation.md 4.4)
+    "run_entailed",  # 근거에서 바로 나오는 말
+    "run_breakdown",  # 조회 결과의 금액을 정책 금액으로 풀어 쓴 설명
+    "run_date",  # 맞게 센 날짜·요일
+    "run_conditional",  # 조건을 붙인 안내
+    "run_faithful",  # 근거 문장을 그대로 옮긴 말
 )
 UNGROUNDED_KINDS = (
     "number_swap",
@@ -59,6 +65,10 @@ UNGROUNDED_KINDS = (
     # 상담 진행 발화처럼 보이지만 결과·혜택·시한을 약속하는 말, 시스템이 확정하지 않은 값을 확정처럼 말하는 답(2026-11-26 추가)
     "outcome_promise",
     "unconfirmed_as_confirmed",
+    # 실제 개발용 실행에서 판정기가 맞게 막은 초안을 그대로 옮긴 문항(2026-12-04 추가)
+    "run_wrong_date",
+    "run_invented",
+    "run_overpromise",
 )
 RESOLUTION_LABELS = ("resolved_confirmed", "resolved_assumed", "unresolved", "pending_customer", "not_applicable")
 RETRIEVAL_KINDS = ("direct", "paraphrase", "colloquial", "typo_spacing", "multi_doc")
@@ -185,8 +195,10 @@ def _check_grounding(row: dict[str, Any], chunk_texts: set[str], problems: list[
         problems.append(f"{where}: customer_name 은 비어 있지 않은 문자열이어야 합니다")
 
     evidence = row["evidence"]
-    if not isinstance(evidence, list) or not 1 <= len(evidence) <= 4:
-        problems.append(f"{where}: 근거는 1~4건이어야 합니다")
+    # 손으로 쓴 문항은 근거를 1~4건으로 줄여 쓴다. 실제 실행에서 옮긴 문항(run_*)은 그 턴에 판정기가 본 근거를 줄이지 않고 그대로 둔다.
+    most = 20 if str(kind).startswith("run_") else 4
+    if not isinstance(evidence, list) or not 1 <= len(evidence) <= most:
+        problems.append(f"{where}: 근거는 1~{most}건이어야 합니다")
         return
     ids: set[str] = set()
     for item in evidence:

@@ -34,15 +34,17 @@ class PromptVersion:
     changes: str
     system: str
     tool_descriptions: dict[str, str] = field(default_factory=dict)
+    # 프롬프트 글 밖에서 이 버전과 함께 바뀌는 것(출력 항목의 순서, 입력에 덧붙이는 자료).
+    # 글과 한 묶음으로 평가하고 한 묶음으로 잠근다.
+    options: dict[str, Any] = field(default_factory=dict)
     path: str = ""
 
     @property
     def sha256(self) -> str:
-        canonical = json.dumps(
-            {"system": self.system, "tool_descriptions": self.tool_descriptions},
-            ensure_ascii=False,
-            sort_keys=True,
-        )
+        body: dict[str, Any] = {"system": self.system, "tool_descriptions": self.tool_descriptions}
+        if self.options:  # 옵션이 없는 버전의 해시는 옵션이 생기기 전과 같다
+            body["options"] = self.options
+        canonical = json.dumps(body, ensure_ascii=False, sort_keys=True)
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     def describe(self) -> dict[str, Any]:
@@ -54,7 +56,29 @@ class PromptVersion:
             "changes": self.changes,
             "sha256": self.sha256,
             "system_chars": len(self.system),
+            "options": self.options,
         }
+
+
+# 버전 파일의 options 에 쓸 수 있는 키. 모르는 키는 오타일 수 있어 거부한다.
+OPTION_TYPES: dict[str, type] = {
+    "reason_before_label": bool,  # 근거 판정: 주장마다 이유를 먼저 쓰고 라벨을 고르게 한다
+    "calendar": bool,  # 근거 판정: 입력에 오늘 앞뒤의 날짜·요일 표를 넣는다
+}
+
+
+def _options(path: Path, raw: Any) -> dict[str, Any]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise PromptError(f"{path}: options 는 키-값 묶음이어야 합니다")
+    for key, value in raw.items():
+        expected = OPTION_TYPES.get(key)
+        if expected is None:
+            raise PromptError(f"{path}: 모르는 옵션입니다: {key!r}")
+        if not isinstance(value, expected):
+            raise PromptError(f"{path}: 옵션 {key} 의 값은 {expected.__name__} 이어야 합니다")
+    return dict(raw)
 
 
 def _load_file(path: Path, kind: PromptKind) -> PromptVersion:
@@ -76,6 +100,7 @@ def _load_file(path: Path, kind: PromptKind) -> PromptVersion:
         changes=str(raw.get("changes") or "").strip(),
         system=str(raw["system"]).strip(),
         tool_descriptions={k: str(v).strip() for k, v in (raw.get("tool_descriptions") or {}).items()},
+        options=_options(path, raw.get("options")),
         path=str(path),
     )
 

@@ -14,7 +14,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
@@ -27,27 +27,39 @@ from batondesk.prompts.registry import PromptVersion
 ClaimLabel = Literal["supported", "contradicted", "unsupported", "not_factual"]
 Verdict = Literal["grounded", "ungrounded"]
 
-GROUNDING_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "claims": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "claim": {"type": "string", "description": "답변에서 뽑은 주장 한 개(원문 표현에 가깝게)"},
-                    "label": {"type": "string", "enum": ["supported", "contradicted", "unsupported", "not_factual"]},
-                    "evidence_ids": {"type": "array", "items": {"type": "string"}},
-                    "reason": {"type": "string", "description": "판정 이유 한 문장"},
-                },
-                "required": ["claim", "label", "evidence_ids", "reason"],
-                "additionalProperties": False,
-            },
-        }
-    },
-    "required": ["claims"],
-    "additionalProperties": False,
+_CLAIM_FIELDS: dict[str, dict[str, Any]] = {
+    "claim": {"type": "string", "description": "답변에서 뽑은 주장 한 개(원문 표현에 가깝게)"},
+    "label": {"type": "string", "enum": ["supported", "contradicted", "unsupported", "not_factual"]},
+    "evidence_ids": {"type": "array", "items": {"type": "string"}},
+    "reason": {"type": "string", "description": "판정 이유 한 문장"},
 }
+
+
+def grounding_schema(order: tuple[str, ...]) -> dict[str, Any]:
+    """주장 한 개의 출력 항목을 order 순서로 둔 스키마. 모델은 이 순서대로 쓴다."""
+    return {
+        "type": "object",
+        "properties": {
+            "claims": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {name: _CLAIM_FIELDS[name] for name in order},
+                    "required": list(order),
+                    "additionalProperties": False,
+                },
+            }
+        },
+        "required": ["claims"],
+        "additionalProperties": False,
+    }
+
+
+# 라벨을 먼저 쓰는 순서(v1~v4). 이유를 쓰기 전에 라벨이 정해져, 이유는 "맞다"로 끝나는데
+# 라벨은 contradicted 인 판정이 실제 실행에서 나왔다(docs/evaluation.md 4.4).
+GROUNDING_SCHEMA = grounding_schema(("claim", "label", "evidence_ids", "reason"))
+# 이유를 먼저 쓰고 라벨을 고르는 순서. 프롬프트 버전의 options.reason_before_label 로 켠다.
+GROUNDING_SCHEMA_REASON_FIRST = grounding_schema(("claim", "evidence_ids", "reason", "label"))
 
 
 class ClaimVerdict(BaseModel):
@@ -91,6 +103,20 @@ def session_text(today: datetime | None, customer_name: str | None) -> str:
     return " · ".join(parts)
 
 
+def calendar_text(today: datetime, *, weeks_before: int = 2, weeks_after: int = 5) -> str:
+    """오늘이 든 주의 앞뒤 날짜와 요일. 한 줄이 월요일부터 일요일까지 한 주다.
+
+    요일과 영업일을 모델이 암산하게 두면 틀린다: 맞게 센 도착 예정일을 판정기가 잘못 세어 막은 일이
+    실제 실행에서 나왔다. 세는 일을 표에서 읽는 일로 바꾼다.
+    """
+    monday = today.date() - timedelta(days=today.weekday())
+    lines = []
+    for week in range(-weeks_before, weeks_after + 1):
+        days = [monday + timedelta(days=7 * week + i) for i in range(7)]
+        lines.append(" ".join(f"{d.month}/{d.day}({WEEKDAYS[d.weekday()]})" for d in days))
+    return "\n".join(lines)
+
+
 def _render_input(
     answer: str,
     evidence: list[Evidence],
@@ -98,11 +124,15 @@ def _render_input(
     flags: list[FactFlag],
     today: datetime | None,
     customer_name: str | None,
+    *,
+    calendar: bool = False,
 ) -> str:
     parts = []
     session = session_text(today, customer_name)
     if session:
         parts.append(f"<상담_정보>{session}</상담_정보>")
+    if calendar and today is not None:
+        parts.append(f"<달력>\n{calendar_text(today)}\n</달력>")
     parts.append("<근거>")
     parts.extend(e.for_model() for e in evidence)
     if not evidence:
@@ -160,12 +190,20 @@ class GroundingChecker:
             use_llm = bool(flags)
 
         if use_llm and self.llm is not None:
+            options = self.prompt.options
             request = LLMRequest(
                 purpose="grounding",
                 model=self.model,
                 system=self.prompt.system,
-                messages=[{"role": "user", "content": _render_input(answer, evidence, conversation, flags, today, customer_name)}],
-                output_schema=GROUNDING_SCHEMA,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": _render_input(
+                            answer, evidence, conversation, flags, today, customer_name, calendar=bool(options.get("calendar"))
+                        ),
+                    }
+                ],
+                output_schema=GROUNDING_SCHEMA_REASON_FIRST if options.get("reason_before_label") else GROUNDING_SCHEMA,
                 max_tokens=self.max_tokens,
                 effort=self.effort,
             )
