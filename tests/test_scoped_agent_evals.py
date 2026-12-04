@@ -61,7 +61,25 @@ def test_points_minimum_accepts_complete_equivalent_amounts(answer: str) -> None
 @pytest.mark.parametrize(
     "answer",
     [
+        # 실제 실행에서 맞는 답인데 떨어진 두 답(2026-12-03, 12-04). 조사 "이"를 수사 2로 읽어 "이 1,000"이 됐다.
+        "적립금은 1,000원 이상 모였을 때부터 사용할 수 있습니다. 1,000원 미만이면 결제 시 적립금을 사용할 수 없으니, 금액이 1,000원 이상인지 확인해 주세요.",
+        "적립금은 1,000원 이상 모이면 결제할 때 사용할 수 있습니다. 적립금이 1,000원 이상인데도 결제 화면에서 보이지 않는다면 말씀해 주세요.",
+        "적립금만 1,000원 이상이면 됩니다.",
+        "결제한 카드사 1,000원 기준과는 관계없이 적립금은 1,000원부터 쓸 수 있습니다.",
+    ],
+)
+def test_particles_and_noun_endings_are_not_read_as_numerals(answer: str) -> None:
+    case = case_with(money={"required": [1000], "allowed": [1000]})
+    result = grade_case(case, run_with(answer))
+    assert result["passed"] is True and result["grades"]["facts_ok"] is True
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
         "적립금은 10,000원부터 쓸 수 있습니다.",
+        "금액이 이천 원 이상이어야 쓸 수 있습니다.",
+        "적립금만 만 원 이상이면 됩니다.",
         "적립금은 오천 원 이상부터 쓸 수 있습니다.",
         "1,000원은 부족하고 오천 원부터 쓸 수 있습니다.",
         "1000원이 모였더라도 최소 10000이 필요합니다.",

@@ -15,8 +15,14 @@ from batondesk.evals.data import Expect, MoneyExpect
 _DIGITS = {char: value for value, char in enumerate("영일이삼사오육칠팔구")}
 _SMALL_UNITS = {"십": 10, "백": 100, "천": 1000}
 _LARGE_UNITS = {"만": 10000, "억": 100000000}
-_NUM_PART = r"(?:\d[\d,]*(?:\.\d+)?|[영일이삼사오육칠팔구십백천만억])"
-_WON = re.compile(rf"(?<![\dA-Za-z.,])(?P<number>{_NUM_PART}(?:\s*{_NUM_PART})*)\s*원")
+_ARABIC_NUM = r"\d[\d,]*(?:\.\d+)?"
+_HANGUL_NUM = r"[영일이삼사오육칠팔구십백천만억]"
+_NUM_PART = rf"(?:{_ARABIC_NUM}|{_HANGUL_NUM})"
+# 한글 수사로 시작하는 금액은 바로 앞 글자가 한글이면 읽지 않는다. "금액이 1,000원", "적립금만 1,000원",
+# "카드사 1,000원"의 조사·명사 끝 글자(이·만·사)를 수사(2·10000·4)로 읽으면 "이 1,000"이 되어 해석하지 못한
+# 금액으로 떨어진다(개발용 A-D-CU-05 가 맞는 답으로 두 번 떨어졌다). 대신 "약삼만원"처럼 한글에 붙여 쓴
+# 한글 금액은 읽지 못한다.
+_WON = re.compile(rf"(?<![\dA-Za-z.,])(?P<number>(?:{_ARABIC_NUM}|(?<![가-힣]){_HANGUL_NUM})(?:\s*{_NUM_PART})*)\s*원")
 _NUMBER_PARTS = re.compile(_NUM_PART)
 _BARE_NUMBER = re.compile(r"(?<![\dA-Za-z.,])\d[\d,]*(?:\.\d+)?(?![\dA-Za-z.,])")
 _NON_MONEY_ID = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{1,6}-\d+(?!\d)|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}")
