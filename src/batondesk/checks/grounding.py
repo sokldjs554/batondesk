@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from batondesk.agent.evidence import Evidence
 from batondesk.checks.facts import FactFlag, check_facts
+from batondesk.checks.weekdays import WeekdayMismatch, check_weekdays
 from batondesk.llm.base import LLMClient, LLMError, LLMRequest
 from batondesk.prompts.registry import PromptVersion
 
@@ -126,6 +127,7 @@ def _render_input(
     customer_name: str | None,
     *,
     calendar: bool = False,
+    weekdays: list[WeekdayMismatch] | None = None,
 ) -> str:
     parts = []
     session = session_text(today, customer_name)
@@ -150,6 +152,9 @@ def _render_input(
             f"<참고>규칙 검사에서 다음 표현을 근거에서 글자 그대로 찾지 못했습니다: {surfaces}. "
             "근거의 값으로 계산해 나오는 값인지, 근거에 없는 값인지 직접 확인하세요.</참고>"
         )
+    if weekdays:
+        listed = ", ".join(f"{w.surface} ({w.explanation})" for w in weekdays)
+        parts.append(f"<참고>규칙 검사에서 달력과 다른 요일을 찾았습니다: {listed}. 이 표현이 든 주장은 contradicted 입니다.</참고>")
     return "\n".join(parts)
 
 
@@ -183,11 +188,13 @@ class GroundingChecker:
             [(f"{e.title}\n{e.text}", e.kind == "tool") for e in evidence],
             extra_context=f"{customer_said}\n{session_text(today, customer_name)}",
         )
+        # 날짜 옆에 적힌 요일은 계산하면 하나로 정해진다. 모델의 판정과 상관없이 코드가 대조하고, 다르면 막는다.
+        weekdays = check_weekdays(answer, today)
         flag_dicts = [f.as_dict() for f in flags]
         hard = [f for f in flags if f.hard]
         steps: list[dict[str, Any]] = []
         if use_llm == "auto":
-            use_llm = bool(flags)
+            use_llm = bool(flags) or bool(weekdays)
 
         if use_llm and self.llm is not None:
             options = self.prompt.options
@@ -199,7 +206,14 @@ class GroundingChecker:
                     {
                         "role": "user",
                         "content": _render_input(
-                            answer, evidence, conversation, flags, today, customer_name, calendar=bool(options.get("calendar"))
+                            answer,
+                            evidence,
+                            conversation,
+                            flags,
+                            today,
+                            customer_name,
+                            calendar=bool(options.get("calendar")),
+                            weekdays=weekdays,
                         ),
                     }
                 ],
@@ -216,6 +230,10 @@ class GroundingChecker:
             except (LLMError, ValidationError, ValueError, KeyError) as exc:
                 steps.append({"type": "check_error", "check": "grounding", "error": f"{type(exc).__name__}: {exc}"[:300]})
             else:
+                for w in weekdays:
+                    # 모델이 이 표현을 이미 문제 삼았으면 그 주장을 그대로 두고, 놓쳤으면 규칙이 주장을 더한다.
+                    if not any(c.label in ("contradicted", "unsupported") and w.surface in c.claim for c in claims):
+                        claims.append(ClaimVerdict(claim=w.surface, label="contradicted", reason=f"{w.explanation}(규칙 검사)"))
                 contradicted = [c for c in claims if c.label == "contradicted"]
                 unsupported = [c for c in claims if c.label == "unsupported"]
                 problems = [f"근거와 어긋남: {c.claim} — {c.reason}" for c in contradicted]
@@ -241,10 +259,11 @@ class GroundingChecker:
 
         # LLM 판정을 쓰지 않았거나 실패했다: 규칙만으로, 굳은 사실이 어긋나면 막는다(닫힌 쪽으로 실패).
         result = GroundingResult(
-            verdict="ungrounded" if hard else "grounded",
+            verdict="ungrounded" if (hard or weekdays) else "grounded",
             mode="rules_only",
             fact_flags=flag_dicts,
-            problems=[f"근거에서 찾지 못한 값: {f.surface}" for f in hard],
+            problems=[f"근거에서 찾지 못한 값: {f.surface}" for f in hard]
+            + [f"달력과 다른 요일: {w.surface} — {w.explanation}" for w in weekdays],
             checker={"engine": "rules", "model": None, "prompt": None},
         )
         return result, steps

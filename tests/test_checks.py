@@ -202,3 +202,72 @@ async def test_reason_first_output_is_read_the_same_way(prompts: PromptRegistry)
     result, _ = await GroundingChecker(llm, prompts.get("grounding", "grounding-v5"), "judge-model").check("무료로 회수합니다.", [POLICY])
     assert result.verdict == "ungrounded" and result.problems == ["근거에 없음: 무료로 회수 — 근거에 없는 약속"]
     assert result.checker["prompt"] == "grounding-v5"
+
+
+@pytest.mark.parametrize(
+    ("text", "wrong"),
+    [
+        ("반품 가능 기한은 2026-11-23(일)입니다.", ["2026-11-23(일)"]),
+        ("반품 가능 기한은 2026-11-23(월)입니다.", []),
+        ("약 11/24(화)~11/27(금) 사이 도착 예정입니다.", []),
+        ("11월 20일(금)~11월 26일(금) 사이", ["11월 26일(금)"]),
+        ("오늘(11/20 금) 출고되고 대략 11/23(월)~11/27(금)", []),
+        ("오늘(11/20 목) 출고", ["11/20 목)"]),
+        ("11월 23일 화요일에 도착합니다", ["11월 23일 화요일"]),
+        ("11월 3일 화장품 반품은 어렵습니다", []),  # "화"는 요일이 아니다
+        ("1/4(월)까지 가능합니다", []),  # 11월에 말하는 1/4 은 다음 해(2027-01-04, 월)
+        ("1월 4일(일)까지", ["1월 4일(일)"]),
+        ("23일(일)까지", []),  # 달이 없으면 보지 않는다
+        ("5/6(수) 예정", []),  # 연도 없이 120일 넘게 떨어진 날짜는 어느 해인지 몰라 보지 않는다(2026년이면 수, 2027년이면 목)
+        ("2027년 3월 4일(수)", ["2027년 3월 4일(수)"]),  # 연도를 적었으면 본다(목요일)
+    ],
+)
+def test_weekday_next_to_a_date_is_checked_against_the_calendar(text: str, wrong: list[str]) -> None:
+    from datetime import datetime
+
+    from batondesk.checks.weekdays import check_weekdays
+    from batondesk.clock import KST
+
+    found = check_weekdays(text, datetime(2026, 11, 20, 10, 0, tzinfo=KST))
+    assert [m.surface for m in found] == wrong
+    # 오늘을 모르면 연도가 적힌 날짜만 본다.
+    assert [m.surface for m in check_weekdays(text, None)] == [w for w in wrong if w.startswith("20")]
+
+
+async def test_wrong_weekday_blocks_the_answer_even_when_the_judge_passes_it(prompts: PromptRegistry) -> None:
+    from datetime import datetime
+
+    from batondesk.clock import KST
+
+    today = datetime(2026, 11, 20, 10, 0, tzinfo=KST)
+    answer = "반품 가능 기한은 2026-11-23(일)입니다."
+    passed = {"claims": [{"claim": "반품 가능 기한은 2026-11-23(일)입니다", "label": "supported", "evidence_ids": ["T1"], "reason": ""}]}
+    caught = {
+        "claims": [{"claim": "반품 가능 기한은 2026-11-23(일)입니다", "label": "contradicted", "evidence_ids": [], "reason": "월요일"}]
+    }
+
+    # 모델이 통과시켜도 규칙이 주장을 더해 막는다.
+    llm = QueueLLM([fake_final(passed)])
+    result, _ = await _checker(llm, prompts).check(answer, [ORDER], today=today)
+    assert result.verdict == "ungrounded" and result.contradicted == 1
+    assert result.problems == ["근거와 어긋남: 2026-11-23(일) — 달력으로는 2026년 11월 23일이 월요일입니다(규칙 검사)"]
+    assert "달력과 다른 요일을 찾았습니다: 2026-11-23(일)" in llm.requests[0].messages[0]["content"]
+
+    # 모델이 이미 잡았으면 같은 것을 두 번 적지 않는다.
+    result, _ = await _checker(QueueLLM([fake_final(caught)]), prompts).check(answer, [ORDER], today=today)
+    assert result.verdict == "ungrounded" and len(result.problems) == 1 and "규칙 검사" not in result.problems[0]
+
+    # 모델을 쓰지 못해도 막는다. 선별 모드(auto)에서는 이것 때문에 모델 판정을 부른다.
+    result, _ = await _checker(None, prompts).check(answer, [ORDER], today=today)
+    assert (
+        result.verdict == "ungrounded"
+        and result.mode == "rules_only"
+        and result.problems[-1].startswith("달력과 다른 요일: 2026-11-23(일)")
+    )
+    llm = QueueLLM([fake_final(passed)])
+    await _checker(llm, prompts).check(answer, [ORDER], use_llm="auto", today=today)
+    assert len(llm.requests) == 1
+
+    # 요일이 맞으면 아무 일도 없다.
+    result, _ = await _checker(QueueLLM([fake_final({"claims": []})]), prompts).check("기한은 2026-11-23(월)입니다.", [ORDER], today=today)
+    assert result.verdict == "grounded" and result.problems == []
