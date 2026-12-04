@@ -53,6 +53,7 @@ def parse_doc(path: Path) -> KnowledgeDoc:
         body=match.group(2).strip(),
         path=str(path),
         item_category=str(meta["item_category"]) if meta.get("item_category") else None,
+        with_tool=str(meta["with_tool"]) if meta.get("with_tool") else None,
     )
 
 

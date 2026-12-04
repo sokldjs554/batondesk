@@ -26,6 +26,8 @@ class KnowledgeDoc:
     path: str
     # 주문 시스템의 품목 분류(예: fresh)에만 적용되는 문서면 그 분류. 그 품목의 주문을 조회했을 때 함께 근거로 준다.
     item_category: str | None = None
+    # 이 도구(예: list_my_orders)의 결과와 함께 읽어야 하는 문서면 그 도구 이름. 도구가 성공하면 함께 근거로 준다.
+    with_tool: str | None = None
 
     def is_effective(self, today: date) -> bool:
         if today < self.effective_from:

@@ -90,6 +90,10 @@ class KnowledgeBase:
         doc_ids = {d.doc_id for d in self.docs.values() if d.item_category == item_category}
         return [c for c in self.chunks if c.doc_id in doc_ids]
 
+    def chunks_with_tool(self, tool: str) -> list[Chunk]:
+        doc_ids = {d.doc_id for d in self.docs.values() if d.with_tool == tool}
+        return [c for c in self.chunks if c.doc_id in doc_ids]
+
     def search(self, query: str, k: int = 5, mode: SearchMode = "hybrid", *, expand: bool = True) -> list[SearchHit]:
         """mode 와 expand 는 평가·디버깅을 위해 따로 끌 수 있게 노출한다."""
         if k < 1:

@@ -144,6 +144,19 @@ class ToolExecutor:
                 found.append(ctx.pool.add_chunk(chunk, ctx.today, ctx.turn_seq, f"주문 {order_id} 의 품목 분류: {category}", 0.0))
         return found
 
+    def tool_docs(self, tool: str, ctx: ToolContext) -> list[Evidence]:
+        """이 도구의 결과와 함께 읽어야 하는 문서(front matter 의 with_tool)를 근거로 더한다.
+
+        고객이 주문번호 없이 상품만 말하면("영화티켓 환불 하고 싶어요") 모델은 주문 목록을 조회한다. 그 상품이 목록에
+        없을 때 필요한 것은 "바통마켓이 팔지 않는 상품, 다른 곳에서 산 상품" 안내인데, 고객의 말("콘서트 표", "호텔 숙박")이
+        그 문서와 겹치지 않으면 검색으로는 오지 않는다. 그래서 주문 목록 조회 결과에 그 문서를 함께 준다
+        (사용자 평가 C 질문: 팔지 않는 상품이라는 말 없이 주문번호만 되물었다). 검색 순위(검색 평가)는 바꾸지 않는다.
+        """
+        return [
+            ctx.pool.add_chunk(chunk, ctx.today, ctx.turn_seq, f"도구 {tool} 의 결과와 함께 주는 문서", 0.0)
+            for chunk in self.kb.chunks_with_tool(tool)
+        ]
+
     async def _tool_search_knowledge(self, args: dict[str, Any], ctx: ToolContext, started: float) -> ToolResult:
         query = str(args.get("query", "")).strip()
         if not query:
@@ -279,8 +292,13 @@ class ToolExecutor:
     def _from_outcome(self, name: str, args: dict[str, Any], outcome: CallOutcome, ctx: ToolContext, started: float) -> ToolResult:
         if outcome.ok:
             ev = ctx.pool.add_tool_result(name, args, outcome.data, ctx.turn_seq, "ok")
-            content = json.dumps({"evidence_id": ev.id, "result": outcome.data}, ensure_ascii=False)
-            return ToolResult(name, args, content, False, "ok", _ms(started), outcome.attempts, [ev.id])
+            body: dict[str, Any] = {"evidence_id": ev.id, "result": outcome.data}
+            docs = self.tool_docs(name, ctx)
+            if docs:
+                body["related_knowledge"] = [{"evidence_id": d.id, "title": d.title, "text": d.text} for d in docs]
+            content = json.dumps(body, ensure_ascii=False)
+            detail = {"with_docs": [d.meta["chunk_id"] for d in docs]} if docs else {}
+            return ToolResult(name, args, content, False, "ok", _ms(started), outcome.attempts, [ev.id], detail)
         if outcome.status == "not_found":
             # "없다"는 것도 답변의 근거가 된다(없는 주문을 있다고 말하면 안 되므로).
             data = {"found": False, "message": outcome.error or "찾을 수 없습니다."}

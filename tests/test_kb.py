@@ -125,3 +125,10 @@ def test_item_category_documents(kb: KnowledgeBase) -> None:
     assert kb.docs["fresh-food"].item_category == "fresh" and kb.docs["return-policy"].item_category is None
     assert [c.chunk_id for c in kb.chunks_for_item_category("fresh")] == ["fresh-food#1", "fresh-food#2", "fresh-food#3"]
     assert kb.chunks_for_item_category("general") == []
+
+
+def test_documents_given_with_a_tool(kb: KnowledgeBase) -> None:
+    """front matter 의 with_tool 로 도구 결과와 함께 줄 문서를 찾는다."""
+    assert kb.docs["product-scope"].with_tool == "list_my_orders" and kb.docs["return-policy"].with_tool is None
+    assert [c.chunk_id for c in kb.chunks_with_tool("list_my_orders")] == ["product-scope#1"]
+    assert kb.chunks_with_tool("get_order") == []

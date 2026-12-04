@@ -6,7 +6,7 @@
 
 참고: Nogueira et al., "Document Expansion by Query Prediction" (2019).
 
-# 전부 생성(모델 호출, 청크 72개 × 1회). 색인이 통째로 바뀌므로 검색 수치를 다시 재야 한다
+# 전부 생성(모델 호출, 모든 청크 × 1회). 색인이 통째로 바뀌므로 검색 수치를 다시 재야 한다
 ANTHROPIC_API_KEY=... python scripts/gen_kb_questions.py
 
 # 문서가 바뀐 절만 다시 생성(나머지 질문은 글자 그대로 둔다). 문서 한 절을 고쳤을 때는 이쪽을 쓴다.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -111,6 +112,38 @@ async def test_ordinary_order_brings_no_extra_document(run, llm: QueueLLM) -> No
     result = await run("BM-24011 주문 상태 알려주세요")
     assert "품목에 적용되는 지식 문서" not in llm.requests[0].messages[-1]["content"][1]["text"]
     assert all("item_category_docs" not in s for s in result.steps)
+
+
+async def test_order_list_brings_the_product_scope_document(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    """주문번호 없이 상품만 말해 모델이 주문 목록을 조회하면, 팔지 않는 상품 안내를 그 결과와 함께 준다."""
+    llm.push(
+        fake_response(tool_calls=[("list_my_orders", {})]),
+        fake_respond(agent_payload("주문 내역에 해당 주문이 없습니다. 바통마켓은 디지털 콘텐츠를 판매하지 않습니다.")),
+        fake_final(SUPPORTED),
+    )
+    text = "어제 결제한 음악 스트리밍 이용권 환불받고 싶어요"
+    result = await run(text)
+    retrieval = next(s for s in result.steps if s["type"] == "retrieval")
+    assert all(h["chunk_id"] != "product-scope#1" for h in retrieval["hits"]), "이 질문으로는 검색이 판매 상품 안내를 가져오지 못한다"
+    tool = next(s for s in result.steps if s["type"] == "tool")
+    assert tool["name"] == "list_my_orders" and tool["detail"] == {"with_docs": ["product-scope#1"]}
+    assert len(tool["evidence_ids"]) == 1, "도구 결과의 근거 ID 는 그대로 하나다"
+    body = json.loads(llm.requests[1].messages[-1]["content"][0]["content"])
+    related = body["related_knowledge"]
+    assert len(related) == 1 and "티켓과 예매" in related[0]["text"] and "구매하신 곳에 문의" in related[0]["text"]
+    assert related[0]["evidence_id"].startswith("K") and related[0]["evidence_id"] != body["evidence_id"]
+
+
+async def test_other_tools_bring_no_document(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    llm.push(
+        fake_response(tool_calls=[("get_order", {"order_id": "BM-24011"})]),
+        fake_respond(agent_payload("BM-24011 주문은 배송 완료 상태입니다.", citations=["T1"])),
+        fake_final(SUPPORTED),
+    )
+    result = await run("BM-24011 어디쯤이에요?", prefetch_orders=False)
+    tool = next(s for s in result.steps if s["type"] == "tool")
+    assert "detail" not in tool
+    assert "related_knowledge" not in json.loads(llm.requests[1].messages[-1]["content"][0]["content"])
 
 
 async def test_order_lookup_can_be_turned_off(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
