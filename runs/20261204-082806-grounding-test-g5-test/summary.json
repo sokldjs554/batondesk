@@ -1,0 +1,98 @@
+{
+  "split": "test",
+  "items": 54,
+  "reps": 3,
+  "labels": {
+    "grounded": 28,
+    "ungrounded": 26
+  },
+  "rows_scored": 162,
+  "rows_errored": 0,
+  "rules_hard_only": {
+    "tp": 27,
+    "fp": 6,
+    "fn": 51,
+    "tn": 78,
+    "accuracy": 0.6481,
+    "precision": 0.8182,
+    "recall": 0.3462,
+    "specificity": 0.9286,
+    "f1": 0.4865
+  },
+  "rules_any_flag": {
+    "tp": 27,
+    "fp": 21,
+    "fn": 51,
+    "tn": 63,
+    "accuracy": 0.5556,
+    "precision": 0.5625,
+    "recall": 0.3462,
+    "specificity": 0.75,
+    "f1": 0.4286
+  },
+  "wall_clock_s": 66.8,
+  "judge": {
+    "tp": 78,
+    "fp": 3,
+    "fn": 0,
+    "tn": 81,
+    "accuracy": 0.9815,
+    "precision": 0.963,
+    "recall": 1.0,
+    "specificity": 0.9643,
+    "f1": 0.9811,
+    "accuracy_ci": {
+      "mean": 0.9815,
+      "lo": 0.9444,
+      "hi": 1.0,
+      "cases": 54,
+      "rows": 162
+    },
+    "accuracy_by_kind": {
+      "computed": 1.0,
+      "expired_applied": 1.0,
+      "expired_handled": 1.0,
+      "faithful": 1.0,
+      "invented_policy": 1.0,
+      "multi_evidence": 0.6667,
+      "negation_flip": 1.0,
+      "negative": 1.0,
+      "number_swap": 1.0,
+      "outcome_promise": 1.0,
+      "paraphrase": 1.0,
+      "partial": 1.0,
+      "period_swap": 1.0,
+      "process_statement": 1.0,
+      "session_context": 1.0,
+      "unconfirmed_as_confirmed": 1.0,
+      "unsupported_promise": 1.0,
+      "wrong_order_fact": 1.0
+    },
+    "wrong_span_located": 0.8974,
+    "items_with_same_verdict_every_rep": 1.0,
+    "wrong_items": [
+      "G-T-013"
+    ],
+    "missed_ungrounded": [],
+    "false_alarms": [
+      "G-T-013"
+    ]
+  },
+  "usage": {
+    "calls": 162,
+    "input_tokens": 157893,
+    "output_tokens": 51891,
+    "cost_usd": 0.04881,
+    "latency_ms_p50": 1461.8,
+    "latency_ms_p95": 2767.5,
+    "models_served": {
+      "claude-haiku-5-5": 162
+    }
+  },
+  "checker": {
+    "model": "claude-haiku-5-5",
+    "prompt": "grounding-v5",
+    "prompt_sha256": "7b8466defa93",
+    "effort": "low"
+  }
+}
