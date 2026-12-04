@@ -12,6 +12,7 @@ RRF: Cormack, Clarke & Buettcher (SIGIR 2009). 점수 스케일이 다른 두 �
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Literal
 
@@ -19,7 +20,7 @@ import yaml
 
 from batondesk.kb.bm25 import BM25
 from batondesk.kb.charngram import CharNgramIndex
-from batondesk.kb.loader import load_docs, split_chunks
+from batondesk.kb.loader import KnowledgeFormatError, load_docs, split_chunks
 from batondesk.kb.models import Chunk, KnowledgeDoc, SearchHit
 from batondesk.kb.tokenizer import Tokenizer, get_tokenizer
 
@@ -63,6 +64,7 @@ class KnowledgeBase:
         self._bm25 = BM25([self.tokenizer.tokenize(t) for t in texts])
         self._ngram = CharNgramIndex(texts)
         self._by_id = {c.chunk_id: c for c in self.chunks}
+        self._amended_by = self._index_amendments(docs)
         self.synonyms = synonyms or []
 
     @classmethod
@@ -88,6 +90,24 @@ class KnowledgeBase:
     def chunks_for_item_category(self, item_category: str) -> list[Chunk]:
         """주문 품목 분류(front matter 의 item_category)에 적용되는 문서의 모든 절."""
         doc_ids = {d.doc_id for d in self.docs.values() if d.item_category == item_category}
+        return [c for c in self.chunks if c.doc_id in doc_ids]
+
+    def _index_amendments(self, docs: list[KnowledgeDoc]) -> dict[str, list[str]]:
+        """고쳐지는 절(chunk_id) → 그 절을 고치는 문서 id 들. 적힌 절이 없으면 색인을 만들 때 바로 실패한다."""
+        by_heading = {(c.doc_id, c.heading): c.chunk_id for c in self.chunks}
+        amended_by: dict[str, list[str]] = {}
+        for doc in docs:
+            for ref in doc.amends:
+                target_doc, _, heading = ref.partition("#")
+                chunk_id = by_heading.get((target_doc.strip(), heading.strip()))
+                if chunk_id is None:
+                    raise KnowledgeFormatError(f"{doc.path}: amends 가 가리키는 절이 없습니다: {ref!r}")
+                amended_by.setdefault(chunk_id, []).append(doc.doc_id)
+        return amended_by
+
+    def amendments_for(self, chunk_id: str, today: date) -> list[Chunk]:
+        """이 절을 고치는 문서(front matter 의 amends) 가운데 오늘 시행 중인 것의 모든 절."""
+        doc_ids = [d for d in self._amended_by.get(chunk_id, []) if self.docs[d].is_effective(today)]
         return [c for c in self.chunks if c.doc_id in doc_ids]
 
     def chunks_with_tool(self, tool: str) -> list[Chunk]:

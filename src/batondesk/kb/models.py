@@ -28,6 +28,9 @@ class KnowledgeDoc:
     item_category: str | None = None
     # 이 도구(예: list_my_orders)의 결과와 함께 읽어야 하는 문서면 그 도구 이름. 도구가 성공하면 함께 근거로 준다.
     with_tool: str | None = None
+    # 이 문서가 기간을 정해 고치는 다른 문서의 절("문서 id#절 제목"). 공지가 정책의 한 절을 바꿀 때 적는다.
+    # 그 절이 검색되고 이 문서가 오늘 시행 중이면 함께 근거로 준다.
+    amends: tuple[str, ...] = ()
 
     def is_effective(self, today: date) -> bool:
         if today < self.effective_from:

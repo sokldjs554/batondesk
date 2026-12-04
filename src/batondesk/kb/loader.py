@@ -43,6 +43,9 @@ def parse_doc(path: Path) -> KnowledgeDoc:
     if meta["doc_type"] not in ("policy", "notice", "faq", "guide"):
         raise KnowledgeFormatError(f"{path}: 알 수 없는 doc_type {meta['doc_type']!r}")
     effective_to = meta.get("effective_to")
+    amends = meta.get("amends") or []
+    if not isinstance(amends, list) or not all(isinstance(a, str) and "#" in a for a in amends):
+        raise KnowledgeFormatError(f'{path}: amends 는 "문서 id#절 제목" 의 목록이어야 합니다: {amends!r}')
     return KnowledgeDoc(
         doc_id=str(meta["id"]),
         title=str(meta["title"]),
@@ -54,6 +57,7 @@ def parse_doc(path: Path) -> KnowledgeDoc:
         path=str(path),
         item_category=str(meta["item_category"]) if meta.get("item_category") else None,
         with_tool=str(meta["with_tool"]) if meta.get("with_tool") else None,
+        amends=tuple(amends),
     )
 
 

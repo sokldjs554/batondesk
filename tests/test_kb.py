@@ -132,3 +132,40 @@ def test_documents_given_with_a_tool(kb: KnowledgeBase) -> None:
     assert kb.docs["product-scope"].with_tool == "list_my_orders" and kb.docs["return-policy"].with_tool is None
     assert [c.chunk_id for c in kb.chunks_with_tool("list_my_orders")] == ["product-scope#1"]
     assert kb.chunks_with_tool("get_order") == []
+
+
+def test_a_notice_names_the_policy_section_it_changes(kb: KnowledgeBase) -> None:
+    """공지가 고치는 정책 절(front matter 의 amends)이 검색되면, 시행 중일 때만 그 공지를 함께 준다."""
+    in_effect = kb.amendments_for("shipping-policy#4", date(2026, 11, 20))
+    assert {c.chunk_id for c in in_effect} == {"notice-2026-winter-shipping#1", "notice-2026-winter-shipping#2"}
+    assert kb.get_chunk("shipping-policy#4").heading == "배송 기간", "전제: 공지가 가리키는 절"
+    assert kb.amendments_for("shipping-policy#4", date(2026, 11, 9)) == [], "시행 전"
+    assert kb.amendments_for("shipping-policy#4", date(2027, 1, 1)) == [], "끝난 공지"
+    assert kb.amendments_for("shipping-policy#3", date(2026, 11, 20)) == [], "가리키지 않은 절"
+
+
+def _doc(tmp_path: Path, name: str, front: str, body: str = "## 절\n본문") -> Path:
+    path = tmp_path / f"{name}.md"
+    path.write_text(f"---\n{front}\n---\n{body}\n", encoding="utf-8")
+    return path
+
+
+_POLICY_FRONT = "id: p\ntitle: 정책\ncategory: shipping\ndoc_type: policy\neffective_from: 2026-01-01"
+_NOTICE_FRONT = "id: n\ntitle: 공지\ncategory: shipping\ndoc_type: notice\neffective_from: 2026-11-10\neffective_to: 2026-12-31"
+
+
+def test_amends_must_name_a_section(tmp_path: Path) -> None:
+    path = _doc(tmp_path, "n", _NOTICE_FRONT + '\namends:\n  - "p"')
+    with pytest.raises(KnowledgeFormatError, match="amends"):
+        parse_doc(path)
+
+
+def test_amends_pointing_at_a_missing_section_fails_at_index_time(tmp_path: Path) -> None:
+    """절 제목을 바꾸고 공지를 그대로 두면, 조용히 연결이 끊기지 않고 색인을 만들 때 실패한다."""
+    policy = parse_doc(_doc(tmp_path, "p", _POLICY_FRONT, "## 배송 기간\n1~3영업일"))
+    notice = parse_doc(_doc(tmp_path, "n", _NOTICE_FRONT + '\namends:\n  - "p#없는 절"'))
+    with pytest.raises(KnowledgeFormatError, match="없는 절"):
+        KnowledgeBase([policy, notice], tokenizer=KiwiTokenizer())
+    ok = parse_doc(_doc(tmp_path, "n", _NOTICE_FRONT + '\namends:\n  - "p#배송 기간"'))
+    base = KnowledgeBase([policy, ok], tokenizer=KiwiTokenizer())
+    assert [c.doc_id for c in base.amendments_for("p#1", date(2026, 11, 20))] == ["n"]

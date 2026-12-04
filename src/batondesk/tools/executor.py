@@ -123,6 +123,16 @@ class ToolExecutor:
                 if ev.id not in seen:
                     seen.add(ev.id)
                     found.append(ev)
+        # 시행 중인 공지가 정책의 한 절을 고치고 있으면(front matter 의 amends), 그 절이 검색됐을 때 공지도 함께 준다.
+        # 공지는 다른 절들과 다섯 자리를 두고 겨루기 때문에, 고쳐지는 절만 오고 공지는 밀려나는 일이 있다
+        # (평가용 A-T-CF-05: "배송 기간" 절은 매번 왔는데 연말 배송 지연 공지는 여섯 번 중 세 번 5위 밖이었고,
+        # 그 세 번 모두 공지 없이 "1~3영업일"만 안내했다). 끝난 공지는 붙이지 않는다. 순위(검색 평가)는 바꾸지 않는다.
+        for hit in hits:
+            for chunk in self.kb.amendments_for(hit.chunk.chunk_id, ctx.today):
+                ev = ctx.pool.add_chunk(chunk, ctx.today, ctx.turn_seq, query, hit.score, expanded_from=hit.chunk.chunk_id)
+                if ev.id not in seen:
+                    seen.add(ev.id)
+                    found.append(ev)
         return found
 
     def item_category_docs(self, order: Evidence, ctx: ToolContext) -> list[Evidence]:

@@ -5,6 +5,8 @@ category: 배송
 doc_type: notice
 effective_from: 2026-11-10
 effective_to: 2026-12-31
+amends:
+  - "shipping-policy#배송 기간"
 ---
 ## 안내 내용
 연말 물량이 늘어 2026년 11월 10일부터 12월 31일까지 출고하는 주문은 평소 배송 기간보다 1~2영업일 더 걸릴 수 있습니다.

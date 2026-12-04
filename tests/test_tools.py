@@ -137,3 +137,28 @@ async def test_a_notice_hit_brings_the_rest_of_that_notice(executor: ToolExecuto
     for doc_id in policy_docs:
         in_pool = [e for e in found if e.meta["doc_id"] == doc_id]
         assert all(e.meta["expanded_from"] is None for e in in_pool)
+
+
+async def test_a_policy_section_brings_the_notice_that_changes_it(executor: ToolExecutor) -> None:
+    """배송 기간 절은 찾았는데 그 절을 고치는 연말 공지가 순위 밖이던 질의(평가용 A-T-CF-05 와 같은 종류)."""
+    query = "주말에 결제하면 언제쯤 도착해요?"
+    ranked_ids = [h.chunk.chunk_id for h in executor.kb.search(query, k=5)]
+    assert "shipping-policy#4" in ranked_ids, "전제: 배송 기간 절은 순위 안에 있다"
+    assert not any(c.startswith("notice-2026-winter-shipping") for c in ranked_ids), "전제: 공지는 순위 밖이다"
+
+    ctx = _ctx()
+    found = executor.search(query, ctx)
+    by_chunk = {e.meta["chunk_id"]: e for e in found}
+    for chunk_id in ("notice-2026-winter-shipping#1", "notice-2026-winter-shipping#2"):
+        assert by_chunk[chunk_id].meta["expanded_from"] == "shipping-policy#4"
+    assert "1~2영업일" in by_chunk["notice-2026-winter-shipping#1"].text
+    # 순위로 들어온 근거는 그대로다
+    assert [e.meta["chunk_id"] for e in found if e.meta["expanded_from"] is None] == ranked_ids
+
+
+async def test_an_ended_notice_is_not_attached(executor: ToolExecutor) -> None:
+    from datetime import date
+
+    ctx = ToolContext(customer_id="C-1002", sandbox_id="test", turn_seq=1, today=date(2027, 1, 5), pool=EvidencePool())
+    found = executor.search("주말에 결제하면 언제쯤 도착해요?", ctx)
+    assert not any(e.meta["doc_id"] == "notice-2026-winter-shipping" for e in found)
