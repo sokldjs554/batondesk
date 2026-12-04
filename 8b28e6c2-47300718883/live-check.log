@@ -1,0 +1,26 @@
+  기다리는 중… 지금 배포본: 13cc74709f30 / 기대: 8b28e6c25555
+  기다리는 중… 지금 배포본: 13cc74709f30 / 기대: 8b28e6c25555
+  기다리는 중… 지금 배포본: 13cc74709f30 / 기대: 8b28e6c25555
+  기다리는 중… 지금 배포본: 4e7e21f782b3 / 기대: 8b28e6c25555
+  기다리는 중… 지금 배포본: 4e7e21f782b3 / 기대: 8b28e6c25555
+  기다리는 중… 지금 배포본: 4e7e21f782b3 / 기대: 8b28e6c25555
+  기다리는 중… 지금 배포본: 4e7e21f782b3 / 기대: 8b28e6c25555
+  기다리는 중… 지금 배포본: 4e7e21f782b3 / 기대: 8b28e6c25555
+  기다리는 중… 지금 배포본: 4e7e21f782b3 / 기대: 8b28e6c25555
+PASS  배포된 커밋  8b28e6c255550b96e2bc5c08b1f1c6c4587a2455
+PASS  엔진 표시  실제 모델 호출 (claude-haiku-5-5)
+PASS  지식 문서  {'documents': 24, 'chunks': 73}
+PASS  프롬프트 버전  {'id': 'agent-v4', 'sha256': '8fbbd864a03e'}
+PASS  화면 /  200
+PASS  화면 /chat  200
+PASS  화면 /desk  200
+PASS  화면 /ops  200
+PASS  화면 /embed-demo  200
+PASS  화면 /review  200
+PASS  화면 /docs  200
+PASS  화면 /example-commerce/docs  200
+PASS  화면 /static/widget.js  200
+PASS  화면 /static/review-items.json  200
+PASS  지식 검색  return-policy#2
+PASS  예시 고객·주문  200
+PASS  저장된 상담 기록 목록  8건
