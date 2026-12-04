@@ -38,8 +38,13 @@ KEY_PATH = ROOT / "data" / "human_review" / "key.json"
 PINNED_PATH = ROOT / "data" / "human_review" / "reference_pinned.json"
 
 SEED = 20261127
-# 판정기·채점 규칙의 결과를 읽어 올 실행(평가용, 2026-11-26)
-RUN_GROUNDING = {"grounding-v4": "20261126-124412-grounding-test-test-g4", "grounding-v1": "20261126-124414-grounding-test-test-g1"}
+# 판정기·채점 규칙의 결과를 읽어 올 실행(평가용, 2026-11-26). grounding-v5 는 2026-12-04 에 올린 뒤 잰 실행이다.
+# 표본은 문항에서만 뽑으므로 여기에 판정기를 더해도 표본과 kit 번호는 바뀌지 않는다.
+RUN_GROUNDING = {
+    "grounding-v5": "20261204-082806-grounding-test-g5-test",
+    "grounding-v4": "20261126-124412-grounding-test-test-g4",
+    "grounding-v1": "20261126-124414-grounding-test-test-g1",
+}
 RUN_RESOLUTION = "20261126-124412-resolution-test-test-r1"
 RUN_AGENT = "20261126-124400-agent-test-test-a4-g4"
 SESSION = "2026-11-20 (금) 10:00 KST"

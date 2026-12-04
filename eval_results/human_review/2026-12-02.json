@@ -125,6 +125,23 @@
             "G28",
             "G29"
           ]
+        },
+        "grounding-v5": {
+          "n": 30,
+          "agree": 21,
+          "agreement": 0.7,
+          "kappa": 0.4,
+          "judge_wrong_by_human": [
+            "G03",
+            "G05",
+            "G07",
+            "G12",
+            "G20",
+            "G23",
+            "G24",
+            "G25",
+            "G29"
+          ]
         }
       }
     },
