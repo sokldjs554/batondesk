@@ -199,6 +199,14 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
                 if rank < len(found) and found[rank].id not in {e.id for e in fresh}:
                     fresh.append(found[rank])
         fresh = fresh[: config.retrieval_k + (2 if len(queries) > 1 else 0)]
+        # 순위로 고른 절을 고치는 시행 중인 공지(front matter 의 amends)는 k 와 따로 붙인다. executor.search 가
+        # 근거 풀에는 이미 넣었는데 위에서 k 개로 자르면 모델에게는 안 보이고 근거 검사만 보게 된다.
+        amending = {c.chunk_id for e in fresh for c in executor.kb.amendments_for(e.meta["chunk_id"], ctx.today)}
+        amendments: list[Evidence] = []
+        for ev in (e for found in per_query for e in found):
+            if ev.meta["chunk_id"] in amending and ev.id not in {e.id for e in (*fresh, *amendments)}:
+                amendments.append(ev)
+        ranked, fresh = fresh, [*fresh, *amendments]
         query = " / ".join(queries)
         carried_ids = {e.id for e in carried}
         fresh_new = [e for e in fresh if e.id not in carried_ids]
@@ -249,8 +257,10 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
             "type": "retrieval",
             "query": query,
             "latency_ms": retrieval_ms,
-            "hits": [{"evidence_id": e.id, "chunk_id": e.meta["chunk_id"], "title": e.title, "score": e.meta["score"]} for e in fresh],
+            "hits": [{"evidence_id": e.id, "chunk_id": e.meta["chunk_id"], "title": e.title, "score": e.meta["score"]} for e in ranked],
         }
+        if amendments:
+            step["amendments"] = [e.meta["chunk_id"] for e in amendments]
         return {
             "ctx": ctx,
             "messages": messages,

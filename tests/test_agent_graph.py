@@ -386,3 +386,26 @@ async def test_global_step_limit_hands_off_without_exposing_unverified_draft(run
     assert result.error == "step_limit"
     assert stages == ["prepare", *(["tool_call", "tools"] * 29), "fallback"]
     assert len(llm.requests) == 29
+
+
+async def test_model_sees_the_notice_that_changes_a_retrieved_section(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    """배송 기간 절이 순위 안이면, 그 절을 고치는 시행 중인 공지도 모델이 받는 맥락에 들어간다.
+
+    2026-12-04: 공지를 근거 풀에만 넣고 맥락은 k 개로 잘라, 모델은 공지를 못 보고 근거 검사만 봤다.
+    """
+    llm.push(fake_respond(agent_payload("출고 후 1~3영업일이며 연말에는 1~2영업일 더 걸릴 수 있습니다.")), fake_final(SUPPORTED))
+    result = await run("내일 아침에 주문하면 보통 며칠이면 받아요?")
+    retrieval = next(s for s in result.steps if s["type"] == "retrieval")
+    ranked = [h["chunk_id"] for h in retrieval["hits"]]
+    assert "shipping-policy#4" in ranked and not any(c.startswith("notice-") for c in ranked), "전제: 공지는 순위 밖이다"
+    assert len(ranked) == 5, "순위 기록은 그대로 둔다"
+    assert retrieval["amendments"] == ["notice-2026-winter-shipping#1", "notice-2026-winter-shipping#2"]
+    context = llm.requests[0].messages[-1]["content"][1]["text"]
+    assert context.count("1~2영업일 더 걸릴 수 있습니다") == 1
+
+
+async def test_no_notice_is_added_when_the_section_is_not_retrieved(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    llm.push(fake_respond(agent_payload("단순변심 반품 배송비는 고객 부담입니다.")), fake_final(SUPPORTED))
+    result = await run("단순변심 반품이면 배송비는 누가 내요?")
+    retrieval = next(s for s in result.steps if s["type"] == "retrieval")
+    assert "amendments" not in retrieval
