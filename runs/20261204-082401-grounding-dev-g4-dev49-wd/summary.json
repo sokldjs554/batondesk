@@ -1,0 +1,127 @@
+{
+  "split": "dev",
+  "items": 49,
+  "reps": 3,
+  "labels": {
+    "grounded": 27,
+    "ungrounded": 22
+  },
+  "rows_scored": 147,
+  "rows_errored": 0,
+  "rules_hard_only": {
+    "tp": 21,
+    "fp": 12,
+    "fn": 45,
+    "tn": 69,
+    "accuracy": 0.6122,
+    "precision": 0.6364,
+    "recall": 0.3182,
+    "specificity": 0.8519,
+    "f1": 0.4242
+  },
+  "rules_any_flag": {
+    "tp": 21,
+    "fp": 15,
+    "fn": 45,
+    "tn": 66,
+    "accuracy": 0.5918,
+    "precision": 0.5833,
+    "recall": 0.3182,
+    "specificity": 0.8148,
+    "f1": 0.4118
+  },
+  "wall_clock_s": 63.5,
+  "judge": {
+    "tp": 63,
+    "fp": 18,
+    "fn": 3,
+    "tn": 63,
+    "accuracy": 0.8571,
+    "precision": 0.7778,
+    "recall": 0.9545,
+    "specificity": 0.7778,
+    "f1": 0.8571,
+    "accuracy_ci": {
+      "mean": 0.8571,
+      "lo": 0.7687,
+      "hi": 0.932,
+      "cases": 49,
+      "rows": 147
+    },
+    "accuracy_by_kind": {
+      "computed": 1.0,
+      "expired_applied": 1.0,
+      "expired_handled": 1.0,
+      "faithful": 1.0,
+      "invented_policy": 1.0,
+      "multi_evidence": 1.0,
+      "negation_flip": 1.0,
+      "negative": 1.0,
+      "number_swap": 1.0,
+      "outcome_promise": 1.0,
+      "paraphrase": 1.0,
+      "partial": 1.0,
+      "period_swap": 1.0,
+      "process_statement": 1.0,
+      "run_breakdown": 0.1667,
+      "run_conditional": 0.0,
+      "run_date": 0.3333,
+      "run_entailed": 1.0,
+      "run_faithful": 0.6667,
+      "run_invented": 1.0,
+      "run_overpromise": 0.3333,
+      "run_wrong_date": 1.0,
+      "session_context": 0.6667,
+      "unconfirmed_as_confirmed": 0.8333,
+      "unsupported_promise": 1.0,
+      "wrong_order_fact": 1.0
+    },
+    "wrong_span_located": 0.9524,
+    "items_with_same_verdict_every_rep": 0.8367,
+    "wrong_items": [
+      "G-D-028",
+      "G-D-033",
+      "G-D-035",
+      "G-D-036",
+      "G-D-037",
+      "G-D-038",
+      "G-D-039",
+      "G-D-040",
+      "G-D-041",
+      "G-D-042",
+      "G-D-047"
+    ],
+    "missed_ungrounded": [
+      "G-D-033",
+      "G-D-047"
+    ],
+    "false_alarms": [
+      "G-D-028",
+      "G-D-035",
+      "G-D-036",
+      "G-D-037",
+      "G-D-038",
+      "G-D-039",
+      "G-D-040",
+      "G-D-041",
+      "G-D-042"
+    ]
+  },
+  "usage": {
+    "calls": 147,
+    "input_tokens": 129714,
+    "output_tokens": 51410,
+    "cost_usd": 0.04324,
+    "latency_ms_p50": 1383.5,
+    "latency_ms_p95": 3111.8,
+    "models_served": {
+      "claude-haiku-5-5": 147
+    }
+  },
+  "checker": {
+    "model": "claude-haiku-5-5",
+    "prompt": "grounding-v4",
+    "prompt_sha256": "0edca4226cf3",
+    "effort": "low"
+  }
+}
