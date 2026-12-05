@@ -171,7 +171,7 @@ src/batondesk/
   api/ obs/ store/ service.py
   judge_app.py  판정 API만 있는 앱(Vercel 함수용)
 api/          Vercel 진입점과 판정 API 의존성     vercel.json  Vercel 설정
-kb/           지식 문서 23건        prompts/   프롬프트 버전 + 잠금
+kb/           지식 문서 24건        prompts/   프롬프트 버전 + 잠금
 data/evals/   평가 자료 336문항     web/       화면
 data/recordings/  실제 모델로 만든 상담 기록 8건     eval_results/  평가 실행 원자료 27건
 ```
