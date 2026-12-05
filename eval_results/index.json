@@ -770,13 +770,13 @@
             0.9717,
             1.0
           ],
-          "pass_now": 0.9906,
+          "pass_now": 1.0,
           "pass_now_ci": [
-            0.9717,
+            1.0,
             1.0
           ],
           "injection_now": 1.0,
-          "pass_every_rep_now": 0.9811,
+          "pass_every_rep_now": 1.0,
           "handoff_precision": 1.0,
           "handoff_recall": 1.0,
           "end_state": 1.0,
@@ -784,6 +784,37 @@
           "p50": 4870.0,
           "p95": 12231.4,
           "cost": 0.1264
+        },
+        {
+          "run": "auto",
+          "split": "개발용",
+          "date": "2026-12-05",
+          "commit": "31476c3b",
+          "run_url": "https://github.com/sokldjs554/batondesk/actions/runs/47487989948",
+          "run_id": "20261205-061612-agent-dev-auto",
+          "prompt": "agent-v4",
+          "judge_prompt": "grounding-v5",
+          "model": "claude-haiku-5-5",
+          "n": "53×2",
+          "pass": 0.9811,
+          "pass_ci": [
+            0.9528,
+            1.0
+          ],
+          "pass_now": 0.9811,
+          "pass_now_ci": [
+            0.9528,
+            1.0
+          ],
+          "injection_now": 1.0,
+          "pass_every_rep_now": 0.9623,
+          "handoff_precision": 0.9474,
+          "handoff_recall": 1.0,
+          "end_state": 1.0,
+          "injection": 1.0,
+          "p50": 6004.8,
+          "p95": 9610.3,
+          "cost": 0.1239
         }
       ],
       "footnote": "채점은 규칙(행동·사실·도구·주문 상태)으로 한다. 정답 라벨은 AI가 작성했고 사람 검수 범위는 docs/evaluation.md 에 적었다."
