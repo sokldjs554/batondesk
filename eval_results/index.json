@@ -980,6 +980,23 @@
           "precision": 0.963,
           "rules_recall": 0.3462,
           "cost": 0.04881
+        },
+        {
+          "run": "judge-sonnet",
+          "split": "평가용",
+          "date": "2026-12-05",
+          "commit": "7388c9ad",
+          "run_url": "https://github.com/sokldjs554/batondesk/actions/runs/47472020686",
+          "run_id": "20261205-031355-grounding-test-judge-sonnet",
+          "prompt": "grounding-v5",
+          "model": "claude-sonnet-5-5",
+          "n": "54×3",
+          "accuracy": 1.0,
+          "recall": 1.0,
+          "specificity": 1.0,
+          "precision": 1.0,
+          "rules_recall": 0.3462,
+          "cost": 0.87315
         }
       ],
       "footnote": "판정기도 틀린다. 놓친 문항과 잘못 막은 문항의 목록은 실행 폴더의 summary.json 에 있다."
