@@ -1,0 +1,52 @@
+{
+  "suite": "agent",
+  "split": "dev",
+  "label": "auto",
+  "engine": "live",
+  "quality_numbers": true,
+  "started_at": "2026-12-05T13:23:22+00:00",
+  "git_sha": "5e810f84e5930a349298f2aab241562db900a250",
+  "github_run_url": "https://github.com/sokldjs554/batondesk/actions/runs/47524676286",
+  "environment": "github-actions ubuntu",
+  "dataset": {
+    "path": "data/evals/agent/dev.jsonl",
+    "sha256": "98abf580a5e3f3219223c351a51de672e76c4141ce0bbce70f70935674164876",
+    "items": 58
+  },
+  "config": {
+    "agent_model": "claude-haiku-5-5",
+    "judge_model": "claude-haiku-5-5",
+    "agent_effort": "low",
+    "judge_effort": "low",
+    "thinking_off": [],
+    "prefetch_orders": true,
+    "agent_prompt": {
+      "id": "agent-v8",
+      "sha256": "5b7e0ef1f36be1709757f8675136e1cc19b21f3dc64c299ab708e2c195d9c460"
+    },
+    "grounding_prompt": {
+      "id": "grounding-v5",
+      "sha256": "7b8466defa93f118eba2f7de7bcf82f45daafee4d94d518d613598db7579a147"
+    },
+    "resolution_prompt": {
+      "id": "resolution-v1",
+      "sha256": "0a4797d8768a043f859ff256ff7c5fe48da285f4715d790b5b1df1f1bfb5ea1e"
+    },
+    "grounding_mode": "block",
+    "max_revisions": 1,
+    "retrieval_k": 5,
+    "tool_timeout_s": 2.5,
+    "tool_retries": 1
+  },
+  "reps": 2,
+  "concurrency": 4,
+  "clock": "2026-11-20T10:00:00+09:00",
+  "runtime": {
+    "python": "3.12.16",
+    "anthropic": "2.17.0",
+    "langchain": "1.5.2",
+    "langchain_anthropic": "1.9.0"
+  },
+  "cases_run": 58,
+  "finished_at": "2026-12-05T13:26:36+00:00"
+}
