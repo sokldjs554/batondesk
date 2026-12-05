@@ -55,7 +55,10 @@ def test_outside_the_table_nothing_is_claimed() -> None:
     assert next_business_day(date(2028, 1, 7)) is None
     # 달력의 마지막 날은 다음 영업일이 범위 밖이라 모른다고 한다
     assert next_business_day(COVERAGE_END) is None
-    assert business_day_lines(at(2028, 1, 7)) == []
+    # 줄을 비우지 않고 모른다고 적어 준다. 날짜는 한 글자도 주지 않는다.
+    outside = business_day_lines(at(2028, 1, 7))
+    assert len(outside) == 1 and "알 수 없습니다" in outside[0] and "2028" not in outside[0]
+    assert business_day_lines(at(2027, 12, 31, 16)) == outside
 
 
 def test_lines_say_whether_today_is_a_business_day_and_name_nearby_holidays() -> None:
@@ -86,7 +89,10 @@ def test_agent_context_carries_the_business_day_line() -> None:
     assert lines[3] == "가까운 평일 공휴일: 12/25(금) 성탄절, 1/1(금) 신정"
 
     outside = context_block(now=at(2028, 1, 7, 16), customer_name="김하늘", customer_id="C-1001", query="출고", fresh=[], carried=[])
-    assert "영업일:" not in outside
+    # 범위 밖: 날짜 없이 모른다는 줄 하나만 간다
+    business = [line for line in outside.splitlines() if line.startswith("영업일:")]
+    assert len(business) == 1 and "알 수 없습니다" in business[0]
+    assert "다음 영업일은" not in outside and "가까운 평일 공휴일" not in outside
 
 
 def test_grounding_judge_gets_the_same_line_and_a_marked_calendar() -> None:
@@ -111,3 +117,10 @@ def test_eval_case_can_fix_its_own_clock() -> None:
     assert AgentCase.model_validate({**base, "now": "2026-12-24T15:00"}).fixed_now == at(2026, 12, 24, 15)
     with pytest.raises(ValueError):
         AgentCase.model_validate({**base, "now": "12월 24일"})
+
+
+def test_grounding_judge_is_told_when_the_next_business_day_is_unknown() -> None:
+    from batondesk.checks.grounding import session_text
+
+    text = session_text(at(2028, 1, 7, 16), None)
+    assert "다음 영업일이 며칠인지 알 수 없습니다" in text and "다음 영업일은" not in text

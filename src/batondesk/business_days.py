@@ -11,7 +11,11 @@
 공휴일 수(일요일 52 + 공휴일 24 - 겹침 4 = 72)가 월력요항 보도의 72일과 같다.
 
 범위 밖의 날짜(2025년 이전, 2028년 이후)와 나중에 정해지는 임시공휴일은 모른다. 범위 밖을 물으면
-None 을 돌려주고, 호출하는 쪽은 그 줄을 넣지 않는다. 틀린 날짜를 주는 것보다 주지 않는 편이 낫다.
+None 을 돌려준다. 틀린 날짜를 주는 것보다 주지 않는 편이 낫다.
+
+범위 밖일 때 상담 맥락에는 "다음 영업일이 며칠인지 알 수 없다"는 줄을 넣는다. 처음에는 줄을 아예 넣지
+않았는데, 줄이 없을 때 모델이 여섯 번 중 한 번 날짜를 스스로 세어 말했고 근거 검사도 통과시켰다
+(docs/evaluation.md 6.20, 6.21). 없다는 것을 알아채게 하는 것보다 모른다고 적어 주는 편이 분명하다.
 """
 
 from __future__ import annotations
@@ -125,12 +129,20 @@ def _short(day: date) -> str:
     return f"{day.month}/{day.day}({WEEKDAYS[day.weekday()]})"
 
 
+def unknown_line() -> str:
+    """다음 영업일을 셀 수 없을 때 주는 줄."""
+    return (
+        f"영업일: 공휴일 달력이 {COVERAGE_START.year}~{COVERAGE_END.year}년까지만 있어 "
+        "다음 영업일이 며칠인지 알 수 없습니다. 날짜나 요일을 세어 말하지 않고 '다음 영업일'이라고만 말합니다."
+    )
+
+
 def business_day_lines(now: datetime) -> list[str]:
-    """에이전트와 근거 검사에 함께 주는 줄. 달력 범위 밖이면 빈 목록."""
+    """에이전트와 근거 검사에 함께 주는 줄. 달력 범위 밖이면 날짜를 알 수 없다는 한 줄."""
     today = now.date()
     following = next_business_day(today)
     if following is None:
-        return []
+        return [unknown_line()]
     reason = closed_reason(today)
     status = "오늘은 영업일입니다" if reason is None else f"오늘은 영업일이 아닙니다({reason})"
     lines = [
