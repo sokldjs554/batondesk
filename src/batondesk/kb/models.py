@@ -31,6 +31,10 @@ class KnowledgeDoc:
     # 이 문서가 기간을 정해 고치는 다른 문서의 절("문서 id#절 제목"). 공지가 정책의 한 절을 바꿀 때 적는다.
     # 그 절이 검색되고 이 문서가 오늘 시행 중이면 함께 근거로 준다.
     amends: tuple[str, ...] = ()
+    # 이 문서 안에서 함께 읽어야 하는 절들의 묶음(절 제목). 한 절만 읽으면 답이 반쪽이 되는 경우에 적는다
+    # (배송 기간 "출고 후 1~3영업일"은 언제 출고되는지를 적은 "출고 시점"과 함께 읽어야 한다).
+    # 묶음의 한 절이 검색되면 나머지 절도 함께 근거로 준다.
+    read_together: tuple[tuple[str, ...], ...] = ()
 
     def is_effective(self, today: date) -> bool:
         if today < self.effective_from:

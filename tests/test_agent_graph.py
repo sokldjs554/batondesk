@@ -454,3 +454,41 @@ async def test_evidence_labels_do_not_reach_the_customer_or_the_checker(run, llm
     assert result.output.citations == ["K2"], "citations 로 받은 번호는 그대로 둔다"
     checked = str(llm.requests[1].messages)
     assert "교환 대신 환불로 진행됩니다." in checked and "(K2)" not in checked
+
+
+async def test_model_sees_the_section_read_together_with_a_retrieved_one(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    """배송 기간 절만 순위 안이어도, 함께 읽는 출고 시점 절(front matter 의 read_together)이 모델이 받는 맥락에 들어간다.
+
+    2026-12-05: 이 질문에 "토요일 주문의 출고 시점은 안내 문서에 없다"는 답이 나왔다(개발용 A-D-CF-06). 문서에는 있고 검색에서 빠졌다.
+    """
+    llm.push(fake_respond(agent_payload("주말 주문은 다음 영업일에 출고되고, 출고 후 1~3영업일 안에 도착합니다.")), fake_final(SUPPORTED))
+    result = await run("내일 아침에 주문하면 보통 며칠이면 받아요?")
+    retrieval = next(s for s in result.steps if s["type"] == "retrieval")
+    ranked = [h["chunk_id"] for h in retrieval["hits"]]
+    assert "shipping-policy#4" in ranked and "shipping-policy#3" not in ranked, "전제: 배송 기간 절만 순위 안이다"
+    assert len(ranked) == 5, "순위 기록은 그대로 둔다"
+    assert retrieval["read_together"] == ["shipping-policy#3"]
+    context = llm.requests[0].messages[-1]["content"][1]["text"]
+    assert context.count("주말·공휴일 주문은 다음 영업일에 출고합니다") == 1
+
+
+async def test_a_section_brought_along_also_brings_its_notice(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    """출고 시점 절만 순위 안이면 배송 기간 절이 딸려 오고, 배송 기간 절을 고치는 시행 중인 공지도 함께 온다."""
+    llm.push(fake_respond(agent_payload("토요일 주문은 다음 영업일에 출고되고, 출고 후 1~3영업일 안에 도착합니다.")), fake_final(SUPPORTED))
+    result = await run("토요일 오전에 결제하면 며칠 만에 와요?")
+    retrieval = next(s for s in result.steps if s["type"] == "retrieval")
+    ranked = [h["chunk_id"] for h in retrieval["hits"]]
+    assert "shipping-policy#3" in ranked and "shipping-policy#4" not in ranked, "전제: 출고 시점 절만 순위 안이다"
+    assert not any(c.startswith("notice-2026-winter") for c in ranked), "전제: 공지는 순위 밖이다"
+    assert retrieval["read_together"] == ["shipping-policy#4"]
+    assert retrieval["amendments"] == ["notice-2026-winter-shipping#1", "notice-2026-winter-shipping#2"]
+    context = llm.requests[0].messages[-1]["content"][1]["text"]
+    assert context.count("출고 후 1~3영업일 안에 도착합니다") == 1
+    assert context.count("1~2영업일 더 걸릴 수 있습니다") == 1
+
+
+async def test_nothing_is_brought_along_for_unlinked_sections(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    llm.push(fake_respond(agent_payload("단순변심 반품 배송비는 고객 부담입니다.")), fake_final(SUPPORTED))
+    result = await run("단순변심 반품이면 배송비는 누가 내요?")
+    retrieval = next(s for s in result.steps if s["type"] == "retrieval")
+    assert "read_together" not in retrieval

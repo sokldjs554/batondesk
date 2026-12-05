@@ -212,18 +212,24 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
         # 순위로 고른 절에 딸려 오는 절은 k 와 따로 붙인다: 그 절을 고치는 시행 중인 공지(front matter 의 amends)와,
         # 순위에 든 공지의 나머지 절. executor.search 가 근거 풀에는 이미 넣었는데 위에서 k 개로 자르면
         # 모델에게는 안 보이고 근거 검사만 보게 된다.
-        amending = {c.chunk_id for e in fresh for c in executor.kb.amendments_for(e.meta["chunk_id"], ctx.today)}
+        # 순위에 든 절과 함께 읽는 절(front matter 의 read_together)도 같은 방식으로 붙이고, 그 절을 고치는 공지도 붙인다.
+        together = {c.chunk_id for e in fresh for c in executor.kb.companions_of(e.meta["chunk_id"])}
+        amended = {e.meta["chunk_id"] for e in fresh} | together
+        amending = {c.chunk_id for chunk_id in amended for c in executor.kb.amendments_for(chunk_id, ctx.today)}
         notice_docs = {e.meta["doc_id"] for e in fresh if e.meta["doc_type"] == "notice"}
+        companions: list[Evidence] = []
         amendments: list[Evidence] = []
         siblings: list[Evidence] = []
         for ev in (e for found in per_query for e in found):
-            if ev.id in {e.id for e in (*fresh, *amendments, *siblings)}:
+            if ev.id in {e.id for e in (*fresh, *companions, *amendments, *siblings)}:
                 continue
-            if ev.meta["chunk_id"] in amending:
+            if ev.meta["chunk_id"] in together:
+                companions.append(ev)
+            elif ev.meta["chunk_id"] in amending:
                 amendments.append(ev)
             elif ev.meta["doc_id"] in notice_docs:
                 siblings.append(ev)
-        ranked, fresh = fresh, [*fresh, *amendments, *siblings]
+        ranked, fresh = fresh, [*fresh, *companions, *amendments, *siblings]
         query = " / ".join(queries)
         carried_ids = {e.id for e in carried}
         fresh_new = [e for e in fresh if e.id not in carried_ids]
@@ -276,6 +282,8 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
             "latency_ms": retrieval_ms,
             "hits": [{"evidence_id": e.id, "chunk_id": e.meta["chunk_id"], "title": e.title, "score": e.meta["score"]} for e in ranked],
         }
+        if companions:
+            step["read_together"] = [e.meta["chunk_id"] for e in companions]
         if amendments:
             step["amendments"] = [e.meta["chunk_id"] for e in amendments]
         if siblings:

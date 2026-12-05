@@ -437,6 +437,8 @@ function stepView(step) {
     // 순위와 따로 붙여 준 절: 순위에 든 절을 고치는 공지(amendments), 순위에 든 공지의 나머지 절(notice_siblings)
     const attached = [...(step.amendments || []), ...(step.notice_siblings || [])];
     if (attached.length) box.append(el("div", { class: "kv", text: `함께 준 공지 절: ${attached.join(", ")}` }));
+    // 순위에 든 절과 함께 읽는 같은 문서의 절(read_together)
+    if ((step.read_together || []).length) box.append(el("div", { class: "kv", text: `함께 읽는 절: ${step.read_together.join(", ")}` }));
   } else if (step.type === "llm") {
     head.append(el("span", { class: "step-kind k-llm", text: "모델" }), PURPOSE_LABEL[step.purpose] || step.purpose);
     meta(`${ms(step.latency_ms)}${step.attempts > 1 ? ` · ${step.attempts}번째 시도` : ""}`);

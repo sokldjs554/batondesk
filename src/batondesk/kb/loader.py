@@ -46,6 +46,11 @@ def parse_doc(path: Path) -> KnowledgeDoc:
     amends = meta.get("amends") or []
     if not isinstance(amends, list) or not all(isinstance(a, str) and "#" in a for a in amends):
         raise KnowledgeFormatError(f'{path}: amends 는 "문서 id#절 제목" 의 목록이어야 합니다: {amends!r}')
+    groups = meta.get("read_together") or []
+    if not isinstance(groups, list) or not all(
+        isinstance(g, list) and len(g) >= 2 and all(isinstance(h, str) and h.strip() for h in g) for g in groups
+    ):
+        raise KnowledgeFormatError(f"{path}: read_together 는 절 제목 둘 이상으로 된 묶음의 목록이어야 합니다: {groups!r}")
     return KnowledgeDoc(
         doc_id=str(meta["id"]),
         title=str(meta["title"]),
@@ -58,6 +63,7 @@ def parse_doc(path: Path) -> KnowledgeDoc:
         item_category=str(meta["item_category"]) if meta.get("item_category") else None,
         with_tool=str(meta["with_tool"]) if meta.get("with_tool") else None,
         amends=tuple(amends),
+        read_together=tuple(tuple(h.strip() for h in g) for g in groups),
     )
 
 

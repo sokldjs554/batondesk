@@ -20,6 +20,7 @@ from datetime import date
 from typing import Any
 
 from batondesk.agent.evidence import Evidence, EvidencePool
+from batondesk.kb.models import Chunk, SearchHit
 from batondesk.kb.retriever import KnowledgeBase
 from batondesk.tools.client import CallOutcome, CommerceClient
 from batondesk.tools.specs import RETURN_REASONS, TOOL_NAMES
@@ -115,6 +116,18 @@ class ToolExecutor:
         # (개발용 A-D-CF-04: "출고 시점" 절만 검색되어 "1~2영업일 더 걸린다"는 절을 못 봤다).
         # 공지의 한 절이 걸리면 같은 공지의 나머지 절도 함께 준다. 순위(검색 평가)는 바꾸지 않는다.
         seen = {e.id for e in found}
+        # 함께 읽어야 하는 절(front matter 의 read_together)은 한쪽만 검색돼도 둘 다 준다.
+        # "내일 아침에 주문하면 며칠이면 받아요?"에는 "배송 기간" 절만 오고 "출고 시점" 절이 오지 않아, 모델이
+        # "토요일 주문의 출고 시점은 안내 문서에 없다"고 답했다(개발용 A-D-CF-06, 최근 6회차 중 4회차).
+        # 거꾸로 "출고 시점"만 오면 "배송 기간"과 그 절을 고치는 공지가 빠진다. 순위(검색 평가)는 바꾸지 않는다.
+        companions: list[tuple[Chunk, SearchHit]] = []
+        for hit in hits:
+            for chunk in self.kb.companions_of(hit.chunk.chunk_id):
+                ev = ctx.pool.add_chunk(chunk, ctx.today, ctx.turn_seq, query, hit.score, expanded_from=hit.chunk.chunk_id)
+                companions.append((chunk, hit))
+                if ev.id not in seen:
+                    seen.add(ev.id)
+                    found.append(ev)
         for hit in hits:
             if hit.chunk.doc_type != "notice":
                 continue
@@ -127,9 +140,10 @@ class ToolExecutor:
         # 공지는 다른 절들과 다섯 자리를 두고 겨루기 때문에, 고쳐지는 절만 오고 공지는 밀려나는 일이 있다
         # (평가용 A-T-CF-05: "배송 기간" 절은 매번 왔는데 연말 배송 지연 공지는 여섯 번 중 세 번 5위 밖이었고,
         # 그 세 번 모두 공지 없이 "1~3영업일"만 안내했다). 끝난 공지는 붙이지 않는다. 순위(검색 평가)는 바꾸지 않는다.
-        for hit in hits:
-            for chunk in self.kb.amendments_for(hit.chunk.chunk_id, ctx.today):
-                ev = ctx.pool.add_chunk(chunk, ctx.today, ctx.turn_seq, query, hit.score, expanded_from=hit.chunk.chunk_id)
+        # 함께 온 절을 고치는 공지도 같이 준다("출고 시점"으로 "배송 기간"이 딸려 오면 연말 공지도 온다).
+        for source, hit in [(h.chunk, h) for h in hits] + companions:
+            for chunk in self.kb.amendments_for(source.chunk_id, ctx.today):
+                ev = ctx.pool.add_chunk(chunk, ctx.today, ctx.turn_seq, query, hit.score, expanded_from=source.chunk_id)
                 if ev.id not in seen:
                     seen.add(ev.id)
                     found.append(ev)

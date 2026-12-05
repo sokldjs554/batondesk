@@ -4,6 +4,8 @@ title: 배송 정책
 category: 배송
 doc_type: policy
 effective_from: 2026-03-01
+read_together:
+  - ["출고 시점", "배송 기간"]
 ---
 바통마켓의 기본 배송 기준입니다. 배송비와 무료배송 기준이 다른 안내와 다를 때는 이 문서를 기준으로 합니다.
 

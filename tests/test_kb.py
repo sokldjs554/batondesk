@@ -169,3 +169,28 @@ def test_amends_pointing_at_a_missing_section_fails_at_index_time(tmp_path: Path
     ok = parse_doc(_doc(tmp_path, "n", _NOTICE_FRONT + '\namends:\n  - "p#배송 기간"'))
     base = KnowledgeBase([policy, ok], tokenizer=KiwiTokenizer())
     assert [c.doc_id for c in base.amendments_for("p#1", date(2026, 11, 20))] == ["n"]
+
+
+def test_sections_read_together(kb: KnowledgeBase) -> None:
+    """배송 정책의 출고 시점과 배송 기간은 한쪽만 읽으면 답이 반쪽이다(front matter 의 read_together)."""
+    assert [c.chunk_id for c in kb.companions_of("shipping-policy#4")] == ["shipping-policy#3"]
+    assert [c.chunk_id for c in kb.companions_of("shipping-policy#3")] == ["shipping-policy#4"]
+    assert kb.companions_of("shipping-policy#2") == [], "묶지 않은 절"
+    assert kb.get_chunk("shipping-policy#3").heading == "출고 시점", "전제: 절 번호"
+
+
+def test_read_together_must_be_groups_of_section_titles(tmp_path: Path) -> None:
+    for bad in ('read_together: "배송 기간"', 'read_together:\n  - ["배송 기간"]', 'read_together:\n  - "출고 시점"'):
+        with pytest.raises(KnowledgeFormatError, match="read_together"):
+            parse_doc(_doc(tmp_path, "p", _POLICY_FRONT + "\n" + bad))
+
+
+def test_read_together_pointing_at_a_missing_section_fails_at_index_time(tmp_path: Path) -> None:
+    """절 제목을 바꾸고 묶음을 그대로 두면, 조용히 연결이 끊기지 않고 색인을 만들 때 실패한다."""
+    body = "## 출고 시점\n다음 영업일\n\n## 배송 기간\n1~3영업일"
+    broken = parse_doc(_doc(tmp_path, "p", _POLICY_FRONT + '\nread_together:\n  - ["출고 시점", "없는 절"]', body))
+    with pytest.raises(KnowledgeFormatError, match="없는 절"):
+        KnowledgeBase([broken], tokenizer=KiwiTokenizer())
+    ok = parse_doc(_doc(tmp_path, "p", _POLICY_FRONT + '\nread_together:\n  - ["출고 시점", "배송 기간"]', body))
+    base = KnowledgeBase([ok], tokenizer=KiwiTokenizer())
+    assert [c.heading for c in base.companions_of("p#1")] == ["배송 기간"]

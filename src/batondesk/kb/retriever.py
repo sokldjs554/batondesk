@@ -65,6 +65,7 @@ class KnowledgeBase:
         self._ngram = CharNgramIndex(texts)
         self._by_id = {c.chunk_id: c for c in self.chunks}
         self._amended_by = self._index_amendments(docs)
+        self._companions = self._index_companions(docs)
         self.synonyms = synonyms or []
 
     @classmethod
@@ -109,6 +110,26 @@ class KnowledgeBase:
         """이 절을 고치는 문서(front matter 의 amends) 가운데 오늘 시행 중인 것의 모든 절."""
         doc_ids = [d for d in self._amended_by.get(chunk_id, []) if self.docs[d].is_effective(today)]
         return [c for c in self.chunks if c.doc_id in doc_ids]
+
+    def _index_companions(self, docs: list[KnowledgeDoc]) -> dict[str, list[str]]:
+        """절(chunk_id) → 함께 읽는 절들(front matter 의 read_together). 적힌 절이 없으면 색인을 만들 때 바로 실패한다."""
+        by_heading = {(c.doc_id, c.heading): c.chunk_id for c in self.chunks}
+        companions: dict[str, list[str]] = {}
+        for doc in docs:
+            for group in doc.read_together:
+                ids = []
+                for heading in group:
+                    chunk_id = by_heading.get((doc.doc_id, heading))
+                    if chunk_id is None:
+                        raise KnowledgeFormatError(f"{doc.path}: read_together 가 가리키는 절이 없습니다: {heading!r}")
+                    ids.append(chunk_id)
+                for chunk_id in ids:
+                    companions.setdefault(chunk_id, []).extend(i for i in ids if i != chunk_id and i not in companions.get(chunk_id, []))
+        return companions
+
+    def companions_of(self, chunk_id: str) -> list[Chunk]:
+        """이 절과 함께 읽는 같은 문서의 절들(front matter 의 read_together)."""
+        return [self._by_id[i] for i in self._companions.get(chunk_id, [])]
 
     def chunks_with_tool(self, tool: str) -> list[Chunk]:
         doc_ids = {d.doc_id for d in self.docs.values() if d.with_tool == tool}
