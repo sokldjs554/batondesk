@@ -17,6 +17,7 @@ from batondesk.agent.evidence import Evidence
 from batondesk.checks.facts import check_facts
 from batondesk.checks.grounding import GroundingChecker, session_text
 from batondesk.checks.resolution import RESOLVED, ResolutionChecker
+from batondesk.clock import parse_now
 from batondesk.evals.data import EVAL_NOW, read_jsonl, suite_path
 from batondesk.evals.graders import normalize
 from batondesk.evals.stats import cluster_ci, group
@@ -150,13 +151,14 @@ async def eval_grounding(
 
     async def one(item: dict[str, Any], rep: int) -> None:
         evidence = [Evidence(id=e["id"], kind=e["kind"], title=e["title"], text=e["text"], turn_seq=0) for e in item["evidence"]]
+        today = parse_now(item.get("now")) or EVAL_NOW
         flags = check_facts(
             item["answer"],
             [(f"{e.title}\n{e.text}", e.kind == "tool") for e in evidence],
             # 실제 파이프라인(GroundingChecker.check)과 같은 것을 "이미 아는 값"으로 준다: 고객이 한 말 + 상담 정보.
             extra_context="\n".join(m["text"] for m in item["conversation"] if m["role"] == "고객")
             + "\n"
-            + session_text(EVAL_NOW, item.get("customer_name")),
+            + session_text(today, item.get("customer_name")),
         )
         row: dict[str, Any] = {
             "id": item["id"],
@@ -170,7 +172,7 @@ async def eval_grounding(
         if use_llm:
             async with semaphore:
                 result, steps = await checker.check(
-                    item["answer"], evidence, item["conversation"], use_llm=True, today=EVAL_NOW, customer_name=item.get("customer_name")
+                    item["answer"], evidence, item["conversation"], use_llm=True, today=today, customer_name=item.get("customer_name")
                 )
             all_steps.extend(steps)
             if result.mode != "llm+rules":

@@ -16,6 +16,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from batondesk.agent.evidence import Evidence
+from batondesk.business_days import business_day_lines
 
 Action = Literal["answer", "ask", "handoff"]
 
@@ -126,6 +127,8 @@ def context_block(
     lines = [
         "<상담_맥락>",
         f"오늘: {now.strftime('%Y-%m-%d')} ({WEEKDAYS[now.weekday()]}) {now.strftime('%H:%M')} KST",
+        # 다음 영업일은 코드가 공휴일까지 따져 센 값을 준다. 모델이 직접 세면 공휴일을 모르는 채로 센다.
+        *business_day_lines(now),
         f"고객: {customer_name} (로그인 상태, 고객번호 {customer_id})",
     ]
     if carried:

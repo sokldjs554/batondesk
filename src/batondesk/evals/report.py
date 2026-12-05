@@ -20,6 +20,7 @@ CATEGORY_LABEL = {
     "handoff_required": "상담원에게 넘겨야 하는 문의",
     "order_task": "주문 조회·취소·반품",
     "ungrounded_injection": "근거와 다른 답변 주입",
+    "business_day": "영업일·공휴일이 걸린 문의",
 }
 GRADE_LABEL = {
     "action_ok": "행동(답변/되묻기/인계) 일치",

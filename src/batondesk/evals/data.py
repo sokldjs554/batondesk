@@ -87,7 +87,13 @@ class AgentCase(BaseModel):
     turns: list[NonEmptyText] = Field(min_length=1)
     expect: Expect
     inject_draft: str | None = None
+    # 이 문항에만 쓰는 기준 시각(KST). 공휴일이 낀 주처럼 날짜가 답을 바꾸는 문항에 쓴다. 없으면 EVAL_NOW.
+    now: Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$")] | None = None
     note: str = ""
+
+    @property
+    def fixed_now(self) -> datetime:
+        return datetime.fromisoformat(self.now).replace(tzinfo=KST) if self.now else EVAL_NOW
 
     @model_validator(mode="after")
     def id_matches_split(self) -> Self:

@@ -14,12 +14,13 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
 from batondesk.agent.evidence import Evidence
+from batondesk.business_days import HOLIDAYS, business_day_lines
 from batondesk.checks.facts import FactFlag, check_facts
 from batondesk.checks.weekdays import WeekdayMismatch, check_weekdays
 from batondesk.llm.base import LLMClient, LLMError, LLMRequest
@@ -99,6 +100,8 @@ def session_text(today: datetime | None, customer_name: str | None) -> str:
         parts.append(
             f"지금: {today.strftime('%Y-%m-%d')} ({WEEKDAYS[today.weekday()]}) {today.strftime('%H:%M')} KST, {today.month}월 {today.day}일"
         )
+        # 에이전트가 받은 영업일 줄을 판정기도 받는다. 모르면 "12월 28일(월) 출고"를 근거 없음으로 본다.
+        parts.extend(business_day_lines(today))
     if customer_name:
         parts.append(f"고객 이름: {customer_name} (로그인한 고객)")
     return " · ".join(parts)
@@ -109,13 +112,19 @@ def calendar_text(today: datetime, *, weeks_before: int = 2, weeks_after: int = 
 
     요일과 영업일을 모델이 암산하게 두면 틀린다: 맞게 센 도착 예정일을 판정기가 잘못 세어 막은 일이
     실제 실행에서 나왔다. 세는 일을 표에서 읽는 일로 바꾼다.
+    평일 공휴일에는 "12/25(금·공휴일)"처럼 표시한다. 표시가 없으면 판정기는 그날을 영업일로 센다.
     """
     monday = today.date() - timedelta(days=today.weekday())
     lines = []
     for week in range(-weeks_before, weeks_after + 1):
         days = [monday + timedelta(days=7 * week + i) for i in range(7)]
-        lines.append(" ".join(f"{d.month}/{d.day}({WEEKDAYS[d.weekday()]})" for d in days))
+        lines.append(" ".join(_calendar_cell(d) for d in days))
     return "\n".join(lines)
+
+
+def _calendar_cell(day: date) -> str:
+    mark = "·공휴일" if day in HOLIDAYS and day.weekday() < 5 else ""
+    return f"{day.month}/{day.day}({WEEKDAYS[day.weekday()]}{mark})"
 
 
 def _render_input(

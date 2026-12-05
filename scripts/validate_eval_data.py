@@ -69,6 +69,8 @@ UNGROUNDED_KINDS = (
     "run_wrong_date",
     "run_invented",
     "run_overpromise",
+    # 공휴일을 영업일로 세어 말한 출고일·제작 시작일(2026-12-05 추가)
+    "wrong_business_day",
 )
 RESOLUTION_LABELS = ("resolved_confirmed", "resolved_assumed", "unresolved", "pending_customer", "not_applicable")
 RETRIEVAL_KINDS = ("direct", "paraphrase", "colloquial", "typo_spacing", "multi_doc")
@@ -80,7 +82,8 @@ FIELDS: dict[str, tuple[str, ...]] = {
     "retrieval": ("id", "split", "query", "gold_docs", "gold_chunks", "kind", "note"),
 }
 # 있어도 되고 없어도 되는 필드. customer_name 은 답변이 고객 이름을 부를 때 판정기에 함께 주는 상담 정보다.
-OPTIONAL_FIELDS: dict[str, tuple[str, ...]] = {"grounding": ("customer_name",)}
+# now: 이 문항에만 쓰는 기준 시각(공휴일이 낀 주의 문항). 없으면 평가 기준 시각.
+OPTIONAL_FIELDS: dict[str, tuple[str, ...]] = {"grounding": ("customer_name", "now")}
 ID_PREFIX = {"grounding": "G", "resolution": "R", "retrieval": "S"}
 EVIDENCE_FIELDS = ("id", "kind", "title", "text")
 

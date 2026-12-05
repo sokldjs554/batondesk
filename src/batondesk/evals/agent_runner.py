@@ -22,7 +22,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
-from batondesk.evals.data import EVAL_NOW, AgentCase
+from batondesk.evals.data import AgentCase
 from batondesk.evals.graders import grade_case
 from batondesk.evals.stats import cluster_ci, group, pass_hat_k
 from batondesk.llm.base import LLMClient
@@ -122,7 +122,7 @@ def collect_run(service: SupportService, conversation_id: str, sandbox_id: str, 
 
 async def run_case_once(service: SupportService, case: AgentCase, rep: int) -> dict[str, Any]:
     sandbox_id = f"eval-{case.id}-{rep}-{uuid.uuid4().hex[:8]}"
-    sandbox = service.commerce_store.reset(sandbox_id, fixed_now=EVAL_NOW)
+    sandbox = service.commerce_store.reset(sandbox_id, fixed_now=case.fixed_now)
     seed_state = {order: info["status"] for order, info in sandbox.snapshot().items()}
     sandbox.fault = case.fault
     conversation = service.create_conversation(case.customer_id, channel="eval", sandbox_id=sandbox_id)
