@@ -189,6 +189,24 @@ async function run(name, viewport) {
   await page.waitForFunction(() => document.querySelectorAll("#chat-log .msg.customer:not(.pending)").length >= 2 && document.querySelector("#chat-status").classList.contains("hidden"));
   check(L("(d) 인계 중 고객 메시지에는 AI가 답하지 않음"), (await page.locator("#chat-log .msg.ai:not(#greeting)").count()) === 0);
   await shot(page, "08-chat-agent-reply");
+  // 인계 중에는 2초마다 새 메시지를 확인한다. 새 메시지가 없으면 읽던 자리를 그대로 둬야 한다
+  // (사용자 평가: "위에 있는 내용을 올려볼 때 자꾸만 밑으로 내려가서 보기가 힘든 점").
+  const scrollable = await page.evaluate(() => {
+    const box = document.querySelector("#chat-log");
+    box.style.maxHeight = "160px";
+    box.style.flex = "none";
+    box.scrollTop = 0;
+    return box.scrollHeight > box.clientHeight + 100;
+  });
+  await page.waitForTimeout(4500);
+  const scrollTop = await page.evaluate(() => document.querySelector("#chat-log").scrollTop);
+  check(L("(d) 인계 중 위로 올려 읽던 자리가 유지됨"), scrollable && scrollTop === 0, `scrollable=${scrollable} scrollTop=${scrollTop}`);
+  await page.evaluate(() => {
+    const box = document.querySelector("#chat-log");
+    box.style.maxHeight = "";
+    box.style.flex = "";
+    box.scrollTop = box.scrollHeight;
+  });
   await desk.bringToFront();
   await desk.waitForFunction(() => document.querySelectorAll("#timeline .msg.customer").length >= 2, null, { timeout: 8000 });
   check(L("(d) 고객의 추가 메시지가 상담원 화면에 도착"), true);

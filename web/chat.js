@@ -335,6 +335,9 @@ async function ensureConversation() {
 
 function sync(messages) {
   const greeting = $("#greeting");
+  // 고객이 위로 올려 읽고 있는지. 맨 아래 근처에 있을 때만 새 메시지를 따라 내려간다.
+  const wasNearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  let appended = 0;
   if ((messages || []).length) dropStarters();
   for (const message of messages || []) {
     if (state.rendered.has(message.seq)) continue;
@@ -353,11 +356,16 @@ function sync(messages) {
         deskLink: !state.embed,
       }),
     );
+    appended += 1;
   }
   if (greeting && state.readOnly) greeting.remove();
   renderFeedback();
+  // 새 메시지가 없으면 읽던 자리를 그대로 둔다. 상담원에게 넘어간 뒤에는 2초마다 이 함수가 불리는데,
+  // 그때마다 맨 아래로 내려 지난 대화를 올려 볼 수 없었다(2026-12-04 사용자 평가에서 나온 불편).
+  if (!appended) return;
   // 저장된 기록은 처음부터 읽는 것이라 맨 위에서, 진행 중인 대화는 맨 아래에서 시작한다.
-  log.scrollTop = state.readOnly ? 0 : log.scrollHeight;
+  if (state.readOnly) log.scrollTop = 0;
+  else if (wasNearBottom) log.scrollTop = log.scrollHeight;
 }
 
 function renderFeedback() {
