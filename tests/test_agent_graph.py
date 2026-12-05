@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from batondesk.agent.evidence import EvidencePool
-from batondesk.agent.graph import HistoryItem, TurnConfig, TurnInput, build_agent_graph, retrieval_queries, run_turn
+from batondesk.agent.graph import HistoryItem, TurnConfig, TurnInput, build_agent_graph, retrieval_queries, run_turn, strip_evidence_labels
 from batondesk.checks.grounding import GroundingChecker
 from batondesk.commerce.store import CommerceStore
 from batondesk.llm.base import LLMError, LLMRequest, LLMResponse
@@ -409,3 +409,48 @@ async def test_no_notice_is_added_when_the_section_is_not_retrieved(run, llm: Qu
     result = await run("단순변심 반품이면 배송비는 누가 내요?")
     retrieval = next(s for s in result.steps if s["type"] == "retrieval")
     assert "amendments" not in retrieval
+
+
+async def test_model_sees_the_rest_of_a_retrieved_notice(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    """공지의 한 절이 순위 안이면 같은 공지의 나머지 절도 모델이 받는 맥락에 들어간다.
+
+    2026-12-05: 나머지 절을 근거 풀에만 넣고 맥락은 k 개로 잘라, 모델은 못 보고 근거 검사만 봤다(amends 와 같은 잘림).
+    """
+    llm.push(fake_respond(agent_payload("상품을 받은 날부터 7일 이내에 신청하실 수 있습니다.")), fake_final(SUPPORTED))
+    result = await run("상품 받고 나서 반품은 며칠 안에 신청해야 하나요?")
+    retrieval = next(s for s in result.steps if s["type"] == "retrieval")
+    ranked = [h["chunk_id"] for h in retrieval["hits"]]
+    assert "notice-2025-yearend-returns#1" in ranked and "notice-2025-yearend-returns#2" not in ranked, "전제: 공지의 한 절만 순위 안이다"
+    assert len(ranked) == 5, "순위 기록은 그대로 둔다"
+    assert retrieval["notice_siblings"] == ["notice-2025-yearend-returns#2"]
+    context = llm.requests[0].messages[-1]["content"][1]["text"]
+    assert context.count("행사 기간 밖에 결제한 주문에는 적용하지 않으며") == 1
+
+
+@pytest.mark.parametrize(
+    ("message", "cleaned", "removed"),
+    [
+        ("환불로 진행됩니다(K2). 배송비는 차감됩니다(K3).", "환불로 진행됩니다. 배송비는 차감됩니다.", ["(K2)", "(K3)"]),
+        ("1~3영업일이며(K1) 조회는 다음 날부터입니다 (K2, T1).", "1~3영업일이며 조회는 다음 날부터입니다.", ["(K1)", "(K2, T1)"]),
+        ("출고 후 1~3영업일입니다 [K4]", "출고 후 1~3영업일입니다", ["[K4]"]),
+        (
+            "BM-24011(무선 이어폰)은 7일 이내(받은 날 제외) 반품할 수 있습니다.",
+            "BM-24011(무선 이어폰)은 7일 이내(받은 날 제외) 반품할 수 있습니다.",
+            [],
+        ),
+        ("사이즈(S, M, L)와 등급(K리그 에디션)은 그대로입니다.", "사이즈(S, M, L)와 등급(K리그 에디션)은 그대로입니다.", []),
+    ],
+)
+def test_strip_evidence_labels(message: str, cleaned: str, removed: list[str]) -> None:
+    assert strip_evidence_labels(message) == (cleaned, removed)
+
+
+async def test_evidence_labels_do_not_reach_the_customer_or_the_checker(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    """모델이 글에 적은 근거 번호는 지우고 보낸다. 근거 검사도 지운 글을 본다(사용자 평가 질문 재전송, 2026-12-05)."""
+    llm.push(fake_respond(agent_payload("교환 대신 환불로 진행됩니다(K2).", citations=["K2"])), fake_final(SUPPORTED))
+    result = await run("교환하려던 사이즈가 품절이면 어떻게 되나요?")
+    assert result.output.message == "교환 대신 환불로 진행됩니다."
+    assert {"type": "label_strip", "removed": ["(K2)"]} in result.steps
+    assert result.output.citations == ["K2"], "citations 로 받은 번호는 그대로 둔다"
+    checked = str(llm.requests[1].messages)
+    assert "교환 대신 환불로 진행됩니다." in checked and "(K2)" not in checked

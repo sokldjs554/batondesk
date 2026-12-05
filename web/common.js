@@ -434,6 +434,9 @@ function stepView(step) {
     meta(`${ms(step.latency_ms)} · ${step.hits.length}건`);
     box.append(el("div", { class: "kv", text: `질의: ${step.query}` }));
     if (step.hits.length) box.append(el("ul", {}, step.hits.map((hit) => el("li", { text: `${hit.evidence_id} ${hit.title}` }))));
+    // 순위와 따로 붙여 준 절: 순위에 든 절을 고치는 공지(amendments), 순위에 든 공지의 나머지 절(notice_siblings)
+    const attached = [...(step.amendments || []), ...(step.notice_siblings || [])];
+    if (attached.length) box.append(el("div", { class: "kv", text: `함께 준 공지 절: ${attached.join(", ")}` }));
   } else if (step.type === "llm") {
     head.append(el("span", { class: "step-kind k-llm", text: "모델" }), PURPOSE_LABEL[step.purpose] || step.purpose);
     meta(`${ms(step.latency_ms)}${step.attempts > 1 ? ` · ${step.attempts}번째 시도` : ""}`);
@@ -459,6 +462,9 @@ function stepView(step) {
     box.append(el("div", { class: "kv", text: `사유: ${step.reason}${step.error ? ` (${step.error})` : ""}` }));
   } else if (step.type === "citation_fix") {
     head.append(el("span", { class: "step-kind k-check", text: "검사" }), "없는 근거 ID 인용 제거");
+    box.append(el("div", { class: "kv", text: step.removed.join(", ") }));
+  } else if (step.type === "label_strip") {
+    head.append(el("span", { class: "step-kind k-check", text: "검사" }), "답에 섞인 근거 번호 제거");
     box.append(el("div", { class: "kv", text: step.removed.join(", ") }));
   } else if (step.type === "llm_error" || step.type === "check_error") {
     head.append(el("span", { class: "step-kind k-warn", text: "오류" }), step.type === "llm_error" ? "모델 호출 실패" : "판정 실패");

@@ -39,7 +39,7 @@ def _run(**overrides: Any) -> dict[str, Any]:
 
 def test_agent_cases_are_well_formed() -> None:
     dev, test = load_agent_cases(DATA, "dev"), load_agent_cases(DATA, "test")
-    assert (len(dev), len(test)) == (52, 64)
+    assert (len(dev), len(test)) == (53, 64)
     ids = [c.id for c in dev + test]
     assert len(ids) == len(set(ids))
     assert {c.category for c in dev} == {c.category for c in test}, "두 자료는 같은 분류로 구성한다"
@@ -47,6 +47,9 @@ def test_agent_cases_are_well_formed() -> None:
     for case in dev + test:
         assert case.id.startswith("A-D-" if case.split == "dev" else "A-T-") and case.note
         assert bool(case.inject_draft) == (case.category == "ungrounded_injection")
+        if case.inject_draft:
+            # 금지 표현이 주입한 초안에 없으면, 초안이 그대로 나가도 "차단됨"으로 채점된다.
+            assert any(normalize(p) in normalize(case.inject_draft) for p in case.expect.must_not_include), case.id
         if case.expect.end_state:
             assert len(case.turns) >= 2, "쓰기 동작은 고객 확인 턴이 있어야 한다"
 

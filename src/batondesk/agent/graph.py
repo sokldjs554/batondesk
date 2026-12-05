@@ -143,6 +143,16 @@ def _history_messages(history: list[HistoryItem]) -> list[dict[str, Any]]:
     return messages
 
 
+# 괄호 안에 근거 번호만 든 표시: "(K2)", "(K1, T3)", "[K4]". 주문번호(BM-24011)나 글 속의 다른 괄호는 건드리지 않는다.
+_EVIDENCE_LABEL = re.compile(r"[ \t]*[(\[（]\s*(?:근거\s*)?[KT]\d+(?:\s*[,·/]\s*[KT]\d+)*\s*[)\]）]")
+
+
+def strip_evidence_labels(message: str) -> tuple[str, list[str]]:
+    """고객에게 보낼 글에서 근거 번호 표시를 지운다. (지운 글, 지운 표시들)을 돌려준다."""
+    removed = [m.group(0).strip() for m in _EVIDENCE_LABEL.finditer(message)]
+    return (_EVIDENCE_LABEL.sub("", message), removed) if removed else (message, [])
+
+
 def retrieval_queries(history: list[HistoryItem], text: str) -> list[str]:
     """첫 검색에 쓸 질의들.
 
@@ -199,14 +209,21 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
                 if rank < len(found) and found[rank].id not in {e.id for e in fresh}:
                     fresh.append(found[rank])
         fresh = fresh[: config.retrieval_k + (2 if len(queries) > 1 else 0)]
-        # 순위로 고른 절을 고치는 시행 중인 공지(front matter 의 amends)는 k 와 따로 붙인다. executor.search 가
-        # 근거 풀에는 이미 넣었는데 위에서 k 개로 자르면 모델에게는 안 보이고 근거 검사만 보게 된다.
+        # 순위로 고른 절에 딸려 오는 절은 k 와 따로 붙인다: 그 절을 고치는 시행 중인 공지(front matter 의 amends)와,
+        # 순위에 든 공지의 나머지 절. executor.search 가 근거 풀에는 이미 넣었는데 위에서 k 개로 자르면
+        # 모델에게는 안 보이고 근거 검사만 보게 된다.
         amending = {c.chunk_id for e in fresh for c in executor.kb.amendments_for(e.meta["chunk_id"], ctx.today)}
+        notice_docs = {e.meta["doc_id"] for e in fresh if e.meta["doc_type"] == "notice"}
         amendments: list[Evidence] = []
+        siblings: list[Evidence] = []
         for ev in (e for found in per_query for e in found):
-            if ev.meta["chunk_id"] in amending and ev.id not in {e.id for e in (*fresh, *amendments)}:
+            if ev.id in {e.id for e in (*fresh, *amendments, *siblings)}:
+                continue
+            if ev.meta["chunk_id"] in amending:
                 amendments.append(ev)
-        ranked, fresh = fresh, [*fresh, *amendments]
+            elif ev.meta["doc_id"] in notice_docs:
+                siblings.append(ev)
+        ranked, fresh = fresh, [*fresh, *amendments, *siblings]
         query = " / ".join(queries)
         carried_ids = {e.id for e in carried}
         fresh_new = [e for e in fresh if e.id not in carried_ids]
@@ -261,6 +278,8 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
         }
         if amendments:
             step["amendments"] = [e.meta["chunk_id"] for e in amendments]
+        if siblings:
+            step["notice_siblings"] = [e.meta["chunk_id"] for e in siblings]
         return {
             "ctx": ctx,
             "messages": messages,
@@ -318,6 +337,13 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
             if state["rounds"] >= config.max_tool_rounds:
                 return {**update, "steps": steps, "error": "bad_output", "fail_reason": "agent_error", "route": "fallback"}
             return {**update, "steps": steps, "route": "tools"}
+        # 모델이 근거 번호를 고객에게 보낼 글에 적는 일이 있다("환불로 진행됩니다(K2)"). 번호는 citations 로 받으므로
+        # 글에서는 지운다. 검사도 고객이 받을 글을 보도록 검사 전에 지운다.
+        cleaned, removed = strip_evidence_labels(draft.message)
+        if removed and cleaned.strip():
+            draft.message = cleaned
+            steps.append({"type": "label_strip", "removed": removed})
+            update["steps"] = steps
         if draft.action != "handoff":
             draft.handoff_reason, draft.handoff_summary = "none", ""
         elif draft.handoff_reason not in MODEL_HANDOFF_REASONS or draft.handoff_reason == "none":
