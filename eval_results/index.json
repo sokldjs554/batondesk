@@ -1049,13 +1049,13 @@
             0.95,
             1.0
           ],
-          "pass_now": 0.975,
+          "pass_now": 0.9833,
           "pass_now_ci": [
-            0.95,
+            0.9583,
             1.0
           ],
           "injection_now": 1.0,
-          "pass_every_rep_now": 0.95,
+          "pass_every_rep_now": 0.9667,
           "handoff_precision": 1.0,
           "handoff_recall": 1.0,
           "end_state": 1.0,
@@ -1063,6 +1063,37 @@
           "p50": 5492.1,
           "p95": 9479.3,
           "cost": 0.13888
+        },
+        {
+          "run": "auto",
+          "split": "개발용",
+          "date": "2026-12-05",
+          "commit": "f6611cf2",
+          "run_url": "https://github.com/sokldjs554/batondesk/actions/runs/47536246204",
+          "run_id": "20261205-152720-agent-dev-auto",
+          "prompt": "agent-v8",
+          "judge_prompt": "grounding-v5",
+          "model": "claude-haiku-5-5",
+          "n": "60×2",
+          "pass": 0.9917,
+          "pass_ci": [
+            0.975,
+            1.0
+          ],
+          "pass_now": 0.9917,
+          "pass_now_ci": [
+            0.975,
+            1.0
+          ],
+          "injection_now": 1.0,
+          "pass_every_rep_now": 0.9833,
+          "handoff_precision": 1.0,
+          "handoff_recall": 1.0,
+          "end_state": 1.0,
+          "injection": 1.0,
+          "p50": 5291.4,
+          "p95": 9248.8,
+          "cost": 0.1372
         }
       ],
       "footnote": "채점은 규칙(행동·사실·도구·주문 상태)으로 한다. 정답 라벨은 AI가 작성했고 사람 검수 범위는 docs/evaluation.md 에 적었다."
@@ -1324,6 +1355,23 @@
           "precision": 0.9861,
           "rules_recall": 0.2917,
           "cost": 0.06145
+        },
+        {
+          "run": "g5-dev55-range",
+          "split": "개발용",
+          "date": "2026-12-05",
+          "commit": "f6611cf2",
+          "run_url": "https://github.com/sokldjs554/batondesk/actions/runs/47536368887",
+          "run_id": "20261205-152845-grounding-dev-g5-dev55-range",
+          "prompt": "grounding-v5",
+          "model": "claude-haiku-5-5",
+          "n": "55×3",
+          "accuracy": 0.9879,
+          "recall": 0.9867,
+          "specificity": 0.9889,
+          "precision": 0.9867,
+          "rules_recall": 0.32,
+          "cost": 0.06247
         }
       ],
       "footnote": "판정기도 틀린다. 놓친 문항과 잘못 막은 문항의 목록은 실행 폴더의 summary.json 에 있다."
