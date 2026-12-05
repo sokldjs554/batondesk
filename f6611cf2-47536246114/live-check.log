@@ -1,0 +1,35 @@
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+  기다리는 중… 지금 배포본: 8d8b7e6ae46e / 기대: f6611cf2a0cf
+PASS  배포된 커밋  f6611cf2a0cfbd50fd444cc617d28207abb757bd
+PASS  엔진 표시  실제 모델 호출 (claude-haiku-5-5)
+PASS  지식 문서  {'documents': 24, 'chunks': 73}
+PASS  프롬프트 버전  {'id': 'agent-v8', 'sha256': '5b7e0ef1f36b'}
+PASS  화면 /  200
+PASS  화면 /chat  200
+PASS  화면 /desk  200
+PASS  화면 /ops  200
+PASS  화면 /embed-demo  200
+PASS  화면 /review  200
+PASS  화면 /docs  200
+PASS  화면 /example-commerce/docs  200
+PASS  화면 /static/widget.js  200
+PASS  화면 /static/review-items.json  200
+PASS  지식 검색  return-policy#2
+PASS  예시 고객·주문  200
+PASS  저장된 상담 기록 목록  8건
