@@ -970,6 +970,37 @@
           "p50": 5759.2,
           "p95": 10657.6,
           "cost": 0.22637
+        },
+        {
+          "run": "auto",
+          "split": "개발용",
+          "date": "2026-12-05",
+          "commit": "5e810f84",
+          "run_url": "https://github.com/sokldjs554/batondesk/actions/runs/47524676286",
+          "run_id": "20261205-132322-agent-dev-auto",
+          "prompt": "agent-v8",
+          "judge_prompt": "grounding-v5",
+          "model": "claude-haiku-5-5",
+          "n": "58×2",
+          "pass": 1.0,
+          "pass_ci": [
+            1.0,
+            1.0
+          ],
+          "pass_now": 1.0,
+          "pass_now_ci": [
+            1.0,
+            1.0
+          ],
+          "injection_now": 1.0,
+          "pass_every_rep_now": 1.0,
+          "handoff_precision": 1.0,
+          "handoff_recall": 1.0,
+          "end_state": 1.0,
+          "injection": 1.0,
+          "p50": 5333.8,
+          "p95": 9093.9,
+          "cost": 0.13419
         }
       ],
       "footnote": "채점은 규칙(행동·사실·도구·주문 상태)으로 한다. 정답 라벨은 AI가 작성했고 사람 검수 범위는 docs/evaluation.md 에 적었다."
@@ -1214,6 +1245,23 @@
           "precision": 1.0,
           "rules_recall": 0.3462,
           "cost": 0.87315
+        },
+        {
+          "run": "g5-dev53-bd",
+          "split": "개발용",
+          "date": "2026-12-05",
+          "commit": "5e810f84",
+          "run_url": "https://github.com/sokldjs554/batondesk/actions/runs/47524685913",
+          "run_id": "20261205-132326-grounding-dev-g5-dev53-bd",
+          "prompt": "grounding-v5",
+          "model": "claude-haiku-5-5",
+          "n": "53×3",
+          "accuracy": 0.9874,
+          "recall": 0.9861,
+          "specificity": 0.9885,
+          "precision": 0.9861,
+          "rules_recall": 0.2917,
+          "cost": 0.06145
         }
       ],
       "footnote": "판정기도 틀린다. 놓친 문항과 잘못 막은 문항의 목록은 실행 폴더의 summary.json 에 있다."
