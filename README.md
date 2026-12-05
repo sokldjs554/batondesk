@@ -35,13 +35,13 @@
 
 - 통과율을 실제로 움직인 것은 프롬프트 밖이었다. 판정기에 상담 정보를 주고, 실패한 도구 호출을 근거로 남기고, 검색이 공지의 일부만 가져오던 것을 고친 뒤 **같은 v1 프롬프트**의 개발용 통과율이 89~91% → 94.2% 가 되었다.
 - 위 수치는 모델을 Anthropic SDK 로 직접 부르던 버전(2026-11-26)에서 쟀다. 2026-12-01 에 모델 호출을 LangChain 으로 바꾼 뒤에는 개발용 45문항 × 2회만 다시 돌렸다: 98.9% [96.7, 100], 게이트 통과(PR [sokldjs554/batondesk#2](https://github.com/sokldjs554/batondesk/pull/2)의 `eval-live`). 평가용은 다시 돌리지 않았다.
-- 구간, 분류별 결과, 실패 문항 읽기, 채점 오류와 수정 전후 수치, 프롬프트 버전별 변경 이유: [docs/evaluation.md](docs/evaluation.md). 원자료 44건: `eval_results/runs/`(문서에 인용한 실행). 12-02 이후의 나머지 실행은 `eval-runs` 브랜치에 있다.
+- 구간, 분류별 결과, 실패 문항 읽기, 채점 오류와 수정 전후 수치, 프롬프트 버전별 변경 이유: [docs/evaluation.md](docs/evaluation.md). 원자료 45건: `eval_results/runs/`(문서에 인용한 실행). 12-02 이후의 나머지 실행은 `eval-runs` 브랜치에 있다.
 
 ## 현재 상태
 
 | 항목 | 상태 |
 |---|---|
-| 백엔드, 에이전트(LangChain), 판정 API, 예시 주문 시스템 | 구현. 테스트 403건 통과(모델 대역 사용) |
+| 백엔드, 에이전트(LangChain), 판정 API, 예시 주문 시스템 | 구현. 테스트 409건 통과(모델 대역 사용) |
 | 화면(고객·상담원·운영·위젯) | 구현. 브라우저 점검 178항목 통과(PC 1440×900, 모바일 390×844) |
 | 실제 모델 평가 | **실행함.** `claude-haiku-5-5`, GitHub Actions. 평가 실행 25건(개발용 20, 평가용 5), 모델 호출 6,547회, 추정 비용 합계 약 2.4달러(2026-11-26 까지). 원자료가 `eval_results/runs/` 에 있음. 그 뒤의 실행 47건은 `eval-runs` 브랜치에 있고 비용은 `docs/evaluation.md` 에 실행별로 적었다 |
 | 프롬프트 버전 비교 | **실행함.** 에이전트 v1~v4, 근거 판정 v1~v5 를 같은 문항으로 비교. **평가용에서 v4 는 v1 보다 통과율이 높지 않았다**(위 표). 근거 판정 v5 는 실제 실행에서 판정기가 막은 초안 44건을 읽고 만들었고, 돌리기 전에 정한 기준 다섯 개를 채운 뒤에 올렸다(첫 측정은 하나를 못 채워 올리지 않았다) — [평가 4.4](docs/evaluation.md) |
@@ -141,7 +141,7 @@ ANTHROPIC_API_KEY=… batondesk serve             # 실제 모델
 <http://localhost:8000> → 고객 화면(`/chat`) → 상담원 화면(`/desk`) → 운영 화면(`/ops`). API 문서는 `/docs`.
 
 ```bash
-pytest                                             # 테스트 403건
+pytest                                             # 테스트 409건
 tests/e2e/run.sh                                   # 브라우저 화면 점검 178항목(서버 3종)
 python -m batondesk.evals retrieval --split test   # 검색 평가
 docker build -t batondesk . && docker run -p 8000:8000 batondesk
@@ -172,7 +172,7 @@ src/batondesk/
   judge_app.py  판정 API만 있는 앱(Vercel 함수용)
 api/          Vercel 진입점과 판정 API 의존성     vercel.json  Vercel 설정
 kb/           지식 문서 24건        prompts/   프롬프트 버전 + 잠금
-data/evals/   평가 자료 345문항     web/       화면
+data/evals/   평가 자료 347문항     web/       화면
 data/recordings/  실제 모델로 만든 상담 기록 8건     eval_results/  평가 실행 원자료 27건
 ```
 
