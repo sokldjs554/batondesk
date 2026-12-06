@@ -89,6 +89,22 @@ class TurnConfig:
     grounding_mode: Literal["block", "flag", "off"] = "block"
     max_revisions: int = 1
     prefetch_orders: bool = True
+    # 되묻는 답(ask)이 이 글자 수 이상이면 설명이 들어 있다고 보고 근거 검사의 모델 판정을 받게 한다.
+    # 짧은 되묻기("주문번호를 다시 확인해 주세요")는 규칙 검사만 받는다.
+    ask_judge_min_chars: int = 150
+
+
+def judge_mode(draft: AgentOutput, config: TurnConfig) -> bool | Literal["auto"]:
+    """근거 검사에서 모델 판정을 꼭 부를지, 규칙 검사에서 걸렸을 때만 부를지("auto").
+
+    답(answer)은 늘 부른다. 되묻는 답(ask)은 길 때 부른다: 모델이 정책을 다 설명하고 끝에
+    주문번호를 물으며 행동을 ask 로 내는 일이 있어서, 행동 표시만 믿으면 그 설명이 판정을 건너뛴다.
+    """
+    if draft.action == "answer":
+        return True
+    if draft.action == "ask" and len(draft.message) >= config.ask_judge_min_chars:
+        return True
+    return "auto"
 
 
 @dataclass
@@ -433,7 +449,7 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
             draft.message,
             turn.pool.all(),
             conversation_for_check(turn.history, turn.customer_text),
-            use_llm=True if draft.action == "answer" else "auto",
+            use_llm=judge_mode(draft, config),
             today=turn.now,
             customer_name=turn.customer_name,
         )

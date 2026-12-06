@@ -8,7 +8,17 @@ from typing import Any
 import pytest
 
 from batondesk.agent.evidence import EvidencePool
-from batondesk.agent.graph import HistoryItem, TurnConfig, TurnInput, build_agent_graph, retrieval_queries, run_turn, strip_evidence_labels
+from batondesk.agent.graph import (
+    HistoryItem,
+    TurnConfig,
+    TurnInput,
+    build_agent_graph,
+    judge_mode,
+    retrieval_queries,
+    run_turn,
+    strip_evidence_labels,
+)
+from batondesk.agent.protocol import AgentOutput
 from batondesk.checks.grounding import GroundingChecker
 from batondesk.commerce.store import CommerceStore
 from batondesk.llm.base import LLMError, LLMRequest, LLMResponse
@@ -492,3 +502,43 @@ async def test_nothing_is_brought_along_for_unlinked_sections(run, llm: QueueLLM
     result = await run("단순변심 반품이면 배송비는 누가 내요?")
     retrieval = next(s for s in result.steps if s["type"] == "retrieval")
     assert "read_together" not in retrieval
+
+
+LONG_ASK = (
+    "반품은 14일 이내에 가능합니다. 상품에 하자가 있으면 반품 배송비는 바통마켓이 부담하고 처음 낸 배송비도 함께 환불됩니다. "
+    "회수할 때까지 상품과 포장은 버리지 말고 그대로 보관해 주세요. 반품을 신청하시려면 주문번호(BM- 뒤 숫자 5자리)를 알려 주세요. "
+    "주문 내용을 확인한 뒤 반품 가능 여부와 환불 예상 금액을 안내해 드리겠습니다."
+)
+
+
+async def test_long_ask_gets_the_model_judge(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    """정책을 설명하고 끝에 주문번호를 물으며 ask 로 낸 답도 모델 판정을 받는다(행동 표시만 믿지 않는다)."""
+    assert len(LONG_ASK) >= 150
+    llm.push(
+        fake_respond(agent_payload(LONG_ASK, action="ask", citations=["K1"])),
+        fake_final(CONTRADICTED),
+        fake_respond(agent_payload("반품할 주문번호를 알려 주시겠어요?", action="ask")),
+    )
+    result = await run("반품하고 싶어요")
+    assert result.outcome == "asked" and "14일" not in result.output.message
+    assert len(result.blocked) == 1 and result.blocked[0]["action"] == "ask"
+    modes = [s["mode"] for s in result.steps if s["type"] == "grounding"]
+    assert modes == ["llm+rules", "rules_only"], "긴 되묻기는 모델 판정, 고쳐 쓴 짧은 되묻기는 규칙 검사만"
+    assert len([r for r in llm.requests if r.purpose == "grounding"]) == 1
+
+
+async def test_short_ask_skips_the_model_judge(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    llm.push(fake_respond(agent_payload("반품할 주문번호를 알려 주시겠어요?", action="ask")))
+    result = await run("반품하고 싶어요")
+    assert result.outcome == "asked"
+    assert [s["mode"] for s in result.steps if s["type"] == "grounding"] == ["rules_only"]
+    assert not [r for r in llm.requests if r.purpose == "grounding"]
+
+
+def test_judge_mode_by_action_and_length(prompts: PromptRegistry) -> None:
+    cfg = TurnConfig(model="m", prompt=prompts.get("agent"), ask_judge_min_chars=20)
+    draft = AgentOutput.model_validate(agent_payload("주문번호를 알려 주시겠어요?", action="ask"))
+    assert judge_mode(draft, cfg) == "auto"
+    assert judge_mode(draft.model_copy(update={"message": "가" * 20}), cfg) is True
+    assert judge_mode(draft.model_copy(update={"action": "answer"}), cfg) is True
+    assert judge_mode(draft.model_copy(update={"action": "handoff", "message": "가" * 500}), cfg) == "auto"
