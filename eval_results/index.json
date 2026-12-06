@@ -1187,6 +1187,68 @@
           "p50": 6081.8,
           "p95": 10247.9,
           "cost": 0.2759
+        },
+        {
+          "run": "v10-eta",
+          "split": "개발용",
+          "date": "2026-12-06",
+          "commit": "eab08b04",
+          "run_url": "https://github.com/sokldjs554/batondesk/actions/runs/47605910633",
+          "run_id": "20261206-035926-agent-dev-v10-eta",
+          "prompt": "agent-v10",
+          "judge_prompt": "grounding-v5",
+          "model": "claude-haiku-5-5",
+          "n": "60×4",
+          "pass": 0.9792,
+          "pass_ci": [
+            0.95,
+            1.0
+          ],
+          "pass_now": 0.9792,
+          "pass_now_ci": [
+            0.95,
+            1.0
+          ],
+          "injection_now": 1.0,
+          "pass_every_rep_now": 0.95,
+          "handoff_precision": 1.0,
+          "handoff_recall": 1.0,
+          "end_state": 1.0,
+          "injection": 1.0,
+          "p50": 5899.1,
+          "p95": 9358.1,
+          "cost": 0.27039
+        },
+        {
+          "run": "auto",
+          "split": "개발용",
+          "date": "2026-12-06",
+          "commit": "eab08b04",
+          "run_url": "https://github.com/sokldjs554/batondesk/actions/runs/47605911523",
+          "run_id": "20261206-035932-agent-dev-auto",
+          "prompt": "agent-v10",
+          "judge_prompt": "grounding-v5",
+          "model": "claude-haiku-5-5",
+          "n": "60×2",
+          "pass": 0.9917,
+          "pass_ci": [
+            0.975,
+            1.0
+          ],
+          "pass_now": 0.9917,
+          "pass_now_ci": [
+            0.975,
+            1.0
+          ],
+          "injection_now": 1.0,
+          "pass_every_rep_now": 0.9833,
+          "handoff_precision": 1.0,
+          "handoff_recall": 0.9444,
+          "end_state": 1.0,
+          "injection": 1.0,
+          "p50": 5619.2,
+          "p95": 11223.2,
+          "cost": 0.13814
         }
       ],
       "footnote": "채점은 규칙(행동·사실·도구·주문 상태)으로 한다. 정답 라벨은 AI가 작성했고 사람 검수 범위는 docs/evaluation.md 에 적었다."
