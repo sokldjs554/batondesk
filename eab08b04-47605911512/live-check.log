@@ -1,0 +1,35 @@
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+  기다리는 중… 지금 배포본: 58830cf778f5 / 기대: eab08b0407d7
+PASS  배포된 커밋  eab08b0407d724bdc0afd7a933c5c76ad86de8e3
+PASS  엔진 표시  실제 모델 호출 (claude-haiku-5-5)
+PASS  지식 문서  {'documents': 24, 'chunks': 73}
+PASS  프롬프트 버전  {'id': 'agent-v10', 'sha256': 'a4984939682a'}
+PASS  화면 /  200
+PASS  화면 /chat  200
+PASS  화면 /desk  200
+PASS  화면 /ops  200
+PASS  화면 /embed-demo  200
+PASS  화면 /review  200
+PASS  화면 /docs  200
+PASS  화면 /example-commerce/docs  200
+PASS  화면 /static/widget.js  200
+PASS  화면 /static/review-items.json  200
+PASS  지식 검색  return-policy#2
+PASS  예시 고객·주문  200
+PASS  저장된 상담 기록 목록  8건
