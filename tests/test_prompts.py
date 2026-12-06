@@ -89,3 +89,14 @@ def test_unknown_or_mistyped_options_are_rejected(copy: Path, options: str, mess
     path.write_text(options + path.read_text(encoding="utf-8"), encoding="utf-8")
     with pytest.raises(PromptError, match=message):
         PromptRegistry(copy)
+
+
+def test_v11_only_adds_one_sentence_to_each_action_line(prompts: PromptRegistry) -> None:
+    """v11 은 "action 고르기"의 answer 줄과 ask 줄에 한 문장씩 더했을 뿐이다. 다른 줄과 도구 설명은 v10 과 같다."""
+    old, new = prompts.get("agent", "agent-v10"), prompts.get("agent", "agent-v11")
+    changed = [(a, b) for a, b in zip(old.system.splitlines(), new.system.splitlines(), strict=True) if a != b]
+    assert [a.split(":")[0].strip() for a, _ in changed] == ["- answer", "- ask"]
+    assert all(b.startswith(a) for a, b in changed), "있던 문장은 그대로 두고 뒤에 더했다"
+    assert "끝에 주문번호를 물었더라도 answer 입니다." in changed[0][1]
+    assert "어느 주문인지 몰라서 되묻는 경우" in changed[1][1]
+    assert new.tool_descriptions == old.tool_descriptions
