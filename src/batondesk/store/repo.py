@@ -6,7 +6,7 @@ import secrets
 from datetime import UTC, datetime
 from typing import Any
 
-from batondesk.store.db import Database, dumps, utcnow
+from batondesk.store.db import Store, dumps, utcnow
 
 
 def new_id(prefix: str) -> str:
@@ -14,7 +14,7 @@ def new_id(prefix: str) -> str:
 
 
 class Repo:
-    def __init__(self, db: Database) -> None:
+    def __init__(self, db: Store) -> None:
         self.db = db
 
     # ---- 대화 -----------------------------------------------------------------
@@ -47,7 +47,7 @@ class Repo:
 
     def find_conversation_by_meta(self, channel: str, external_key: str) -> dict[str, Any] | None:
         return self.db.one(
-            "SELECT * FROM conversations WHERE channel = ? AND json_extract(meta_json, '$.external_key') = ?"
+            f"SELECT * FROM conversations WHERE channel = ? AND {self.db.json_text('meta_json', 'external_key')} = ?"
             " AND status != 'closed' ORDER BY created_at DESC LIMIT 1",
             (channel, external_key),
         )
@@ -84,6 +84,8 @@ class Repo:
         self, conversation_id: str, role: str, text: str, payload: dict[str, Any] | None = None, created_at: str | None = None
     ) -> dict[str, Any]:
         with self.db.tx() as conn:
+            # 번호는 "지금까지 가장 큰 번호 + 1" 이다. 서버가 여러 대여도 같은 번호가 두 번 나오지 않게 대화 줄을 먼저 잡는다.
+            self.db.lock_conversation(conn, conversation_id)
             row = conn.execute(
                 "SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM messages WHERE conversation_id = ?", (conversation_id,)
             ).fetchone()
@@ -162,6 +164,14 @@ class Repo:
             return self.db.all("SELECT * FROM handoffs WHERE status = ? ORDER BY created_at DESC LIMIT ?", (status, limit))
         return self.db.all("SELECT * FROM handoffs ORDER BY created_at DESC LIMIT ?", (limit,))
 
+    def claim_handoff(self, handoff_id: str, agent_name: str) -> bool:
+        """기다리는 인계 건을 맡는다. 확인과 변경을 한 문장으로 해서, 두 상담원이 동시에 눌러도 한 명만 맡는다."""
+        changed = self.db.execute(
+            "UPDATE handoffs SET status = 'assigned', assigned_to = ?, assigned_at = ? WHERE id = ? AND status = 'waiting'",
+            (agent_name, utcnow(), handoff_id),
+        )
+        return changed == 1
+
     def update_handoff(self, handoff_id: str, **fields: Any) -> None:
         columns = ", ".join(f"{k} = ?" for k in fields)
         self.db.execute(f"UPDATE handoffs SET {columns} WHERE id = ?", (*fields.values(), handoff_id))
@@ -188,7 +198,7 @@ class Repo:
         day = datetime.now(tz=UTC).strftime("%Y-%m-%d")
         self.db.execute(
             "INSERT INTO budget (day, usd, calls) VALUES (?, ?, 1)"
-            " ON CONFLICT(day) DO UPDATE SET usd = usd + excluded.usd, calls = calls + 1",
+            " ON CONFLICT(day) DO UPDATE SET usd = budget.usd + excluded.usd, calls = budget.calls + 1",
             (day, usd),
         )
 
@@ -197,8 +207,27 @@ class Repo:
         hour = datetime.now(tz=UTC).strftime("%Y-%m-%dT%H")
         with self.db.tx() as conn:
             conn.execute(
-                "INSERT INTO rate (key, hour, count) VALUES (?, ?, 1) ON CONFLICT(key, hour) DO UPDATE SET count = count + 1",
+                "INSERT INTO rate (key, hour, count) VALUES (?, ?, 1) ON CONFLICT(key, hour) DO UPDATE SET count = rate.count + 1",
                 (key, hour),
             )
             row = conn.execute("SELECT count FROM rate WHERE key = ? AND hour = ?", (key, hour)).fetchone()
         return int(row["count"])
+
+    # ---- 정리 -----------------------------------------------------------------
+
+    def delete_conversation(self, conversation_id: str) -> None:
+        with self.db.tx() as conn:
+            for table in ("messages", "turns", "handoffs"):
+                conn.execute(f"DELETE FROM {table} WHERE conversation_id = ?", (conversation_id,))
+            conn.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
+
+    def prune(self, *, conversations_before: str, rate_before_hour: str) -> dict[str, int]:
+        """오래된 대화(저장된 예시 기록은 빼고)와 지난 시간대의 요청 수를 지운다. 지운 수를 돌려준다."""
+        old = self.db.all(
+            "SELECT id FROM conversations WHERE source != 'recorded' AND updated_at < ? ORDER BY updated_at LIMIT 500",
+            (conversations_before,),
+        )
+        for row in old:
+            self.delete_conversation(row["id"])
+        rate = self.db.execute("DELETE FROM rate WHERE hour < ?", (rate_before_hour,))
+        return {"conversations": len(old), "rate_rows": rate}

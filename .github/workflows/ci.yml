@@ -21,6 +21,16 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # 저장소를 쓰는 테스트는 SQLite 와 Postgres 에서 한 번씩 돈다(tests/conftest.py 의 db).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only  # 이 작업 안에서만 쓰고 버리는 컨테이너의 비밀번호
+          POSTGRES_DB: batondesk_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,8 +41,14 @@ jobs:
       - run: ruff check src tests scripts api
       - run: ruff format --check src tests scripts api
       - run: mypy
-      - name: 단위·통합 테스트 (모델 대역 사용)
-        run: pytest
+      - name: 단위·통합 테스트 (모델 대역 사용, SQLite + Postgres)
+        env:
+          BATONDESK_TEST_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/batondesk_test
+        run: |
+          set -o pipefail
+          pytest -rs | tee /tmp/pytest.txt
+          # Postgres 쪽이 조용히 건너뛰어지면 실패로 본다.
+          ! grep -q "BATONDESK_TEST_DATABASE_URL" /tmp/pytest.txt
       - name: 프롬프트 — 잠긴 버전이 바뀌지 않았는지
         run: batondesk prompts check
       - name: 문서 — API 표가 코드와 같은지

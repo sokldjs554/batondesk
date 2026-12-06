@@ -1,6 +1,7 @@
 # Render 블루프린트 — 공개 데모 배포.
-# 무료 웹 서비스 한 개. 데이터베이스(SQLite)는 컨테이너 안에 있어 재배포하면 초기화되고,
-# 시작할 때 저장된 상담 기록(data/recordings)을 다시 싣는다. 15분 동안 접속이 없으면 잠들고
+# 무료 웹 서비스 한 개. BATONDESK_DATABASE_URL 을 넣으면 대화 기록을 Postgres 에 두어 재배포 뒤에도 남는다.
+# 비워 두면 컨테이너 안의 SQLite 를 쓰고 재배포하면 초기화된다(docs/deploy-postgres.md).
+# 시작할 때 저장된 상담 기록(data/recordings)을 싣는다. 15분 동안 접속이 없으면 잠들고
 # 다음 접속에 30초~1분쯤 걸려 깨어난다(docs/limitations.md).
 services:
   - type: web
@@ -16,6 +17,9 @@ services:
       # 실제 모델 호출 키. 대시보드에서 직접 넣는다(저장소에 두지 않는다).
       # 비워 두면 서버는 "모델 호출 꺼짐"으로 뜨고 저장된 상담 기록만 보여 준다.
       - key: ANTHROPIC_API_KEY
+        sync: false
+      # Postgres 주소(비밀번호가 들어 있다). 대시보드에서 직접 넣는다. 비워 두면 SQLite.
+      - key: BATONDESK_DATABASE_URL
         sync: false
       - key: BATONDESK_AGENT_MODEL
         value: claude-haiku-5-5

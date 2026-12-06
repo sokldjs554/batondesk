@@ -1,7 +1,12 @@
-"""SQLite 저장소.
+"""저장소.
 
-대화·메시지·턴 실행 기록·인계 티켓·운영 이벤트를 한 파일에 둔다. 공개 데모는 디스크가
-재배포마다 초기화되는 환경이라, 시작할 때 저장된 상담 기록(data/recordings)을 다시 싣는다.
+대화·메시지·턴 실행 기록·인계 티켓·운영 이벤트를 둔다. 데이터베이스는 둘 중 하나다.
+
+- SQLite 한 파일(기본값). 설치할 것이 없어 로컬 실행·테스트·평가에 쓴다.
+- Postgres(`BATONDESK_DATABASE_URL` 이 있을 때, `store/postgres.py`). 공개 데모처럼 디스크가
+  재배포마다 초기화되는 환경에서 기록을 남기려고 쓴다.
+
+두 구현은 같은 메서드를 갖고(`Store`), SQL 은 `repo.py` 한 곳에 `?` 자리표시로 쓴다.
 """
 
 from __future__ import annotations
@@ -10,108 +15,15 @@ import json
 import sqlite3
 import threading
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS conversations (
-    id TEXT PRIMARY KEY,
-    customer_id TEXT NOT NULL,
-    customer_name TEXT NOT NULL,
-    channel TEXT NOT NULL,
-    sandbox_id TEXT NOT NULL,
-    status TEXT NOT NULL,            -- open | handed_off | closed
-    source TEXT NOT NULL,            -- live | rule-engine | recorded
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    turn_count INTEGER NOT NULL DEFAULT 0,
-    evidence_json TEXT NOT NULL DEFAULT '[]',
-    pending_json TEXT NOT NULL DEFAULT '{}',
-    resolution_json TEXT,
-    feedback TEXT,
-    meta_json TEXT NOT NULL DEFAULT '{}'
-);
-CREATE TABLE IF NOT EXISTS messages (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    conversation_id TEXT NOT NULL,
-    seq INTEGER NOT NULL,
-    role TEXT NOT NULL,              -- customer | ai | agent | system
-    text TEXT NOT NULL,
-    payload_json TEXT NOT NULL DEFAULT '{}',
-    created_at TEXT NOT NULL,
-    UNIQUE (conversation_id, seq)
-);
-CREATE TABLE IF NOT EXISTS turns (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    conversation_id TEXT NOT NULL,
-    turn_seq INTEGER NOT NULL,
-    started_at TEXT NOT NULL,
-    latency_ms REAL NOT NULL,
-    outcome TEXT NOT NULL,           -- answered | asked | handoff
-    handoff_reason TEXT,
-    handoff_source TEXT,
-    grounding_verdict TEXT,
-    revisions INTEGER NOT NULL DEFAULT 0,
-    blocked_count INTEGER NOT NULL DEFAULT 0,
-    engine TEXT NOT NULL,
-    model TEXT,
-    prompt_id TEXT,
-    prompt_sha TEXT,
-    llm_calls INTEGER NOT NULL DEFAULT 0,
-    input_tokens INTEGER NOT NULL DEFAULT 0,
-    output_tokens INTEGER NOT NULL DEFAULT 0,
-    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
-    cost_usd REAL,
-    tool_calls INTEGER NOT NULL DEFAULT 0,
-    tool_errors INTEGER NOT NULL DEFAULT 0,
-    error TEXT,
-    kb_issue TEXT,
-    detail_json TEXT NOT NULL DEFAULT '{}',
-    UNIQUE (conversation_id, turn_seq)
-);
-CREATE TABLE IF NOT EXISTS handoffs (
-    id TEXT PRIMARY KEY,
-    conversation_id TEXT NOT NULL,
-    turn_seq INTEGER NOT NULL,
-    reason TEXT NOT NULL,
-    source TEXT NOT NULL,            -- model | system | customer
-    summary TEXT NOT NULL,
-    status TEXT NOT NULL,            -- waiting | assigned | resolved
-    created_at TEXT NOT NULL,
-    assigned_to TEXT,
-    assigned_at TEXT,
-    resolved_at TEXT,
-    resolution_note TEXT,
-    snapshot_json TEXT NOT NULL DEFAULT '{}'
-);
-CREATE TABLE IF NOT EXISTS events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    ts TEXT NOT NULL,
-    type TEXT NOT NULL,
-    conversation_id TEXT,
-    data_json TEXT NOT NULL DEFAULT '{}'
-);
-CREATE TABLE IF NOT EXISTS budget (
-    day TEXT PRIMARY KEY,
-    usd REAL NOT NULL DEFAULT 0,
-    calls INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS rate (
-    key TEXT NOT NULL,
-    hour TEXT NOT NULL,
-    count INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (key, hour)
-);
-CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages (conversation_id, seq);
-CREATE INDEX IF NOT EXISTS idx_messages_conv_role ON messages (conversation_id, role);
-CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations (source, id);
-CREATE INDEX IF NOT EXISTS idx_turns_conv ON turns (conversation_id, turn_seq);
-CREATE INDEX IF NOT EXISTS idx_events_type ON events (type, ts);
-CREATE INDEX IF NOT EXISTS idx_handoffs_status ON handoffs (status, created_at);
-CREATE INDEX IF NOT EXISTS idx_handoffs_conv ON handoffs (conversation_id, created_at);
-"""
+from batondesk.store.schema import MIGRATIONS, Dialect
+
+if TYPE_CHECKING:
+    from batondesk.settings import Settings
 
 JSON_COLUMNS = (
     "evidence_json",
@@ -129,20 +41,94 @@ def utcnow() -> str:
     return datetime.now(tz=UTC).isoformat(timespec="milliseconds")
 
 
-def _row(row: sqlite3.Row | None) -> dict[str, Any] | None:
-    if row is None:
-        return None
+def dumps(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+class Cursor(Protocol):
+    def fetchone(self) -> Any: ...
+
+    def fetchall(self) -> list[Any]: ...
+
+
+class Tx(Protocol):
+    """트랜잭션 안에서 쓰는 연결. 돌려주는 줄은 `row["열"]` 로 읽는다."""
+
+    def execute(self, sql: str, params: tuple[Any, ...] = ()) -> Cursor: ...
+
+
+class Store(Protocol):
+    dialect: Dialect
+
+    def tx(self) -> AbstractContextManager[Tx]: ...
+
+    def one(self, sql: str, params: tuple[Any, ...] = ()) -> dict[str, Any] | None: ...
+
+    def all(self, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]: ...
+
+    def execute(self, sql: str, params: tuple[Any, ...] = ()) -> int:
+        """바뀐 줄 수를 돌려준다."""
+        ...
+
+    def json_text(self, column: str, key: str) -> str:
+        """JSON 열의 한 키를 글자로 꺼내는 SQL 식. `column` 과 `key` 는 코드에 적은 상수만 넣는다."""
+        ...
+
+    def lock_conversation(self, tx: Tx, conversation_id: str) -> None:
+        """같은 대화에 번호를 매기는 동안 다른 연결이 끼어들지 못하게 한다."""
+        ...
+
+    def lock_migrations(self, tx: Tx) -> None:
+        """여러 서버가 함께 뜰 때 스키마 변경을 한 번에 하나만 하게 한다."""
+        ...
+
+    def close(self) -> None: ...
+
+
+def decode_row(row: Any, keys: list[str]) -> dict[str, Any]:
+    """`*_json` 열을 풀고 이름에서 `_json` 을 뗀다. Postgres 의 JSON 열은 드라이버가 이미 풀어서 준다."""
     out: dict[str, Any] = {}
-    for key in row.keys():  # noqa: SIM118 - sqlite3.Row
+    for key in keys:
         value = row[key]
         if key in JSON_COLUMNS:
-            out[key.removesuffix("_json")] = json.loads(value) if value else None
+            out[key.removesuffix("_json")] = (json.loads(value) if value else None) if isinstance(value, str) else value
         else:
             out[key] = value
     return out
 
 
+def migrate(db: Store) -> list[int]:
+    """아직 적용하지 않은 스키마 변경을 순서대로 적용하고, 적용한 번호를 돌려준다."""
+    applied_now: list[int] = []
+    with db.tx() as tx:
+        db.lock_migrations(tx)
+        tx.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)"
+        )
+        done = {int(row["version"]) for row in tx.execute("SELECT version FROM schema_migrations").fetchall()}
+        for migration in MIGRATIONS:
+            if migration.version in done:
+                continue
+            for statement in migration.statements(db.dialect):
+                tx.execute(statement)
+            tx.execute(
+                "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                (migration.version, migration.name, utcnow()),
+            )
+            applied_now.append(migration.version)
+    return applied_now
+
+
+def schema_version(db: Store) -> int:
+    row = db.one("SELECT MAX(version) AS version FROM schema_migrations")
+    return int(row["version"]) if row and row["version"] is not None else 0
+
+
 class Database:
+    """SQLite 구현. 연결 하나를 잠금으로 돌려 쓴다."""
+
+    dialect: Dialect = "sqlite"
+
     def __init__(self, path: Path | str) -> None:
         self.path = str(path)
         if self.path != ":memory:":
@@ -153,10 +139,10 @@ class Database:
         with self._lock:
             if self.path != ":memory:":
                 self._conn.execute("PRAGMA journal_mode=WAL")
-            self._conn.executescript(SCHEMA)
+        migrate(self)
 
     @contextmanager
-    def tx(self) -> Iterator[sqlite3.Connection]:
+    def tx(self) -> Iterator[Tx]:
         with self._lock:
             self._conn.execute("BEGIN IMMEDIATE")
             try:
@@ -169,21 +155,37 @@ class Database:
 
     def one(self, sql: str, params: tuple[Any, ...] = ()) -> dict[str, Any] | None:
         with self._lock:
-            return _row(self._conn.execute(sql, params).fetchone())
+            row = self._conn.execute(sql, params).fetchone()
+        return decode_row(row, row.keys()) if row is not None else None
 
     def all(self, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(sql, params).fetchall()
-        return [r for r in (_row(row) for row in rows) if r is not None]
+        return [decode_row(row, row.keys()) for row in rows]
 
-    def execute(self, sql: str, params: tuple[Any, ...] = ()) -> None:
+    def execute(self, sql: str, params: tuple[Any, ...] = ()) -> int:
         with self._lock:
-            self._conn.execute(sql, params)
+            return self._conn.execute(sql, params).rowcount
+
+    def json_text(self, column: str, key: str) -> str:
+        return f"json_extract({column}, '$.{key}')"
+
+    def lock_conversation(self, tx: Tx, conversation_id: str) -> None:
+        # BEGIN IMMEDIATE 가 이미 쓰기를 한 줄로 세운다.
+        return None
+
+    def lock_migrations(self, tx: Tx) -> None:
+        return None
 
     def close(self) -> None:
         with self._lock:
             self._conn.close()
 
 
-def dumps(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, default=str)
+def open_database(settings: Settings) -> Store:
+    """설정에 맞는 저장소를 연다. 주소가 있으면 Postgres, 없으면 SQLite 파일."""
+    if settings.database_url is not None:
+        from batondesk.store.postgres import PostgresDatabase  # psycopg 는 Postgres 를 쓸 때만 읽는다
+
+        return PostgresDatabase(settings.database_url.get_secret_value())
+    return Database(settings.db_path)

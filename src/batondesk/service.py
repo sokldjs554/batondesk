@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +28,7 @@ from batondesk.llm.base import LLMClient, LLMError, LLMRequest, LLMResponse
 from batondesk.obs.logging import log_event
 from batondesk.prompts.registry import PromptRegistry
 from batondesk.settings import Settings
-from batondesk.store.db import Database, utcnow
+from batondesk.store.db import Store, open_database, schema_version, utcnow
 from batondesk.store.repo import Repo
 from batondesk.tools.client import CommerceClient
 from batondesk.tools.executor import PendingAction, ToolExecutor
@@ -59,9 +61,9 @@ class MeteredLLM:
 
 
 class SupportService:
-    def __init__(self, settings: Settings, *, llm: LLMClient | None = None, db: Database | None = None) -> None:
+    def __init__(self, settings: Settings, *, llm: LLMClient | None = None, db: Store | None = None) -> None:
         self.settings = settings
-        self.db = db or Database(settings.db_path)
+        self.db = db or open_database(settings)
         self.repo = Repo(self.db)
         self.kb = KnowledgeBase.from_dir(settings.kb_dir)
         self.prompts = PromptRegistry(settings.prompts_dir)
@@ -109,6 +111,26 @@ class SupportService:
         if self.llm is None:
             return "off"
         return {"anthropic": "live"}.get(self.llm.engine, self.llm.engine)
+
+    def store_info(self) -> dict[str, Any]:
+        """어떤 데이터베이스를 쓰는지(주소는 내보내지 않는다)."""
+        return {
+            "kind": self.db.dialect,
+            # SQLite 는 컨테이너 안의 파일이라 공개 데모에서는 재배포할 때 지워진다.
+            "survives_redeploy": self.db.dialect == "postgres",
+            "schema_version": schema_version(self.db),
+            "retention_days": self.settings.retention_days or None,
+        }
+
+    def prune_old(self) -> dict[str, int]:
+        """보관 기간이 지난 대화와 지난 시간대의 요청 수를 지운다. 서버가 뜰 때 한 번 부른다."""
+        now = datetime.now(tz=UTC)
+        days = self.settings.retention_days
+        return self.repo.prune(
+            # 0 이면 대화는 지우지 않는다(가장 이른 시각보다 앞선 것은 없다).
+            conversations_before=(now - timedelta(days=days)).isoformat(timespec="milliseconds") if days > 0 else "",
+            rate_before_hour=(now - timedelta(hours=48)).strftime("%Y-%m-%dT%H"),
+        )
 
     def engine_info(self) -> dict[str, Any]:
         spend = self.repo.spend_today()
@@ -468,8 +490,7 @@ class SupportService:
         handoff = self._require_handoff(handoff_id)
         if handoff["status"] == "resolved":
             raise ServiceError(409, "handoff_resolved", "이미 종료된 인계 건입니다.")
-        if handoff["status"] == "waiting":
-            self.repo.update_handoff(handoff_id, status="assigned", assigned_to=agent_name, assigned_at=utcnow())
+        if handoff["status"] == "waiting" and self.repo.claim_handoff(handoff_id, agent_name):
             self.repo.add_message(
                 handoff["conversation_id"], "system", f"상담원 {agent_name} 님이 대화를 확인하고 있습니다.",
                 {"kind": "handoff_assigned", "handoff_id": handoff_id},
@@ -660,12 +681,26 @@ class SupportService:
         }
 
     def import_recording(self, data: dict[str, Any], *, recording_id: str, title: str, provenance: dict[str, Any]) -> str:
-        """실제 실행에서 내보낸 대화를 '저장된 기록'으로 싣는다. 이미 있으면 건너뛴다."""
+        """실제 실행에서 내보낸 대화를 '저장된 기록'으로 싣는다.
+
+        같은 내용이 이미 있으면 건너뛴다. 기록 파일이 바뀌었으면 지우고 다시 싣는다 — 데이터베이스가
+        재배포 뒤에도 남는 환경(Postgres)에서 옛 기록이 계속 보이지 않게 하려는 것이다.
+        """
         conv = data["conversation"]
         cid = f"rec_{recording_id}"
-        if self.repo.get_conversation(cid) is not None:
-            return cid
-        meta = {**(conv.get("meta") or {}), "title": title, "provenance": provenance, "recorded_source": conv["source"]}
+        digest = hashlib.sha256(json.dumps([data, title, provenance], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+        existing = self.repo.get_conversation(cid)
+        if existing is not None:
+            if (existing["meta"] or {}).get("recording_sha") == digest:
+                return cid
+            self.repo.delete_conversation(cid)
+        meta = {
+            **(conv.get("meta") or {}),
+            "title": title,
+            "provenance": provenance,
+            "recorded_source": conv["source"],
+            "recording_sha": digest,
+        }
         self.repo.create_conversation(
             customer_id=conv["customer_id"], customer_name=conv["customer_name"], channel=conv["channel"],
             sandbox_id="recorded", source="recorded", meta=meta, conversation_id=cid, created_at=conv["created_at"],

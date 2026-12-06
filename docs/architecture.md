@@ -59,7 +59,7 @@ FastAPI 앱 (src/batondesk/api)
                           │     ├─▶ 도구 실행기 (tools/) ──HTTP──▶ 예시 주문 시스템 (commerce/, 별도 ASGI 앱)
                           │     └─▶ 근거 판정기 (checks/grounding.py)
                           ├─▶ 해결 판정기 (checks/resolution.py)
-                          └─▶ 저장소 (store/: SQLite — 대화·메시지·턴·인계·이벤트·비용 장부)
+                          └─▶ 저장소 (store/: SQLite 또는 Postgres — 대화·메시지·턴·인계·이벤트·비용 장부)
 ```
 
 - **예시 주문 시스템**은 같은 프로세스에 있지만 별도 ASGI 앱이고, 도구는 HTTP 클라이언트로 호출한다. 제한 시간·재시도·오류 응답이 실제 HTTP 경계에서 일어난다. `BATONDESK_COMMERCE_URL` 을 주면 다른 서버를 부른다.

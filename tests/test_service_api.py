@@ -228,6 +228,9 @@ def test_knowledge_and_ops_endpoints(client: TestClient) -> None:
     assert client.get("/v1/kb/documents/return-policy").json()["sections"][0]["chunk_id"] == "return-policy#1"
     release = client.get("/v1/release").json()
     assert release["prompts"]["agent"]["id"] == ACTIVE["agent"] and release["engine"]["engine"] == "scripted"
+    store = release["store"]
+    assert store["kind"] in ("sqlite", "postgres") and store["survives_redeploy"] == (store["kind"] == "postgres")
+    assert store["schema_version"] >= 1 and store["retention_days"] == 30 and "url" not in str(store).lower()
     prompt_list = client.get("/v1/prompts").json()
     assert prompt_list["active"]["agent"] == ACTIVE["agent"]
     assert "근거" in client.get("/v1/prompts/agent-v1").json()["system"]
@@ -267,8 +270,14 @@ async def test_recordings_are_read_only_and_reported_separately(service: Support
     llm.push(fake_respond(agent_payload("7일 이내입니다.", citations=["K1"])), fake_final(SUPPORTED), fake_final(RESOLVED))
     await service.handle_customer_message(conv["id"], "반품 기한?")
     export = json.loads(json.dumps(service.export_conversation(conv["id"]), default=str))
-    rid = service.import_recording(export, recording_id="demo-01", title="반품 기한 문의", provenance={"model": "m", "run": "r"})
-    assert service.import_recording(export, recording_id="demo-01", title="x", provenance={}) == rid, "두 번 실어도 한 건"
+    prov = {"model": "m", "run": "r"}
+    rid = service.import_recording(export, recording_id="demo-01", title="옛 제목", provenance=prov)
+    first_seen = service.repo.messages(rid)[0]["created_at"]
+    assert service.import_recording(export, recording_id="demo-01", title="옛 제목", provenance=prov) == rid, "두 번 실어도 한 건"
+    assert service.repo.messages(rid)[0]["created_at"] == first_seen and len(service.repo.messages(rid)) == 2
+    # 기록 파일이 바뀌면 옛 것을 지우고 다시 싣는다. 데이터베이스가 재배포 뒤에도 남는 환경에서 옛 기록이 남지 않게.
+    assert service.import_recording(export, recording_id="demo-01", title="반품 기한 문의", provenance=prov) == rid
+    assert len(service.repo.messages(rid)) == 2 and len(service.repo.turns(rid)) == 1, "다시 실어도 줄이 겹치지 않는다"
 
     view = service.conversation_view(rid, with_trace=True)
     assert view["source"] == "recorded" and view["meta"]["title"] == "반품 기한 문의"

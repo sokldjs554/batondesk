@@ -43,6 +43,7 @@ async def release(service: SupportService = Depends(get_service)) -> dict[str, A
         "git_sha": settings.resolved_git_sha,
         "uptime_s": round(time.time() - _STARTED),
         "engine": service.engine_info(),
+        "store": service.store_info(),
         "prompts": {kind: {"id": version.id, "sha256": version.sha256[:12]} for kind, version in in_use.items()},
         "knowledge_base": {"documents": len(service.kb.docs), "chunks": len(service.kb.chunks)},
         "grounding_mode": settings.grounding_mode,

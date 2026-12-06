@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     prompts_dir: Path = REPO_ROOT / "prompts"
     web_dir: Path = REPO_ROOT / "web"
     db_path: Path = REPO_ROOT / "var" / "batondesk.sqlite3"
+    # Postgres 주소(postgresql://사용자:비밀번호@호스트/DB). 있으면 db_path 대신 쓴다. 비밀번호가 들어 있으니 저장소에 두지 않는다.
+    database_url: SecretStr | None = None
+    # 이 날수보다 오래 바뀌지 않은 대화를 시작할 때 지운다(저장된 예시 기록은 빼고). 0 이면 지우지 않는다.
+    retention_days: int = 30
     # data/recordings 의 저장된 상담 기록(실제 모델로 만든 데모 대화)을 시작할 때 싣는다. 빈 화면 점검용으로 끌 수 있다.
     load_recordings: bool = True
 

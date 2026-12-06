@@ -1,0 +1,137 @@
+"""스키마와 버전 관리.
+
+스키마를 바꿀 때는 `MIGRATIONS` 끝에 새 항목을 더한다. 앞의 항목은 고치지 않는다 —
+이미 적용한 데이터베이스(공개 데모의 Postgres)는 `schema_migrations` 에 적힌 번호 다음 것만 실행한다.
+
+SQL 은 한 벌만 쓰고 두 데이터베이스에서 다른 자리만 `{이름}` 으로 비워 둔다(`TYPES`).
+시각은 두 곳 모두 ISO 8601 UTC 문자열(TEXT)로 둔다. 문자열 순서가 시간 순서와 같고,
+API 가 돌려주는 값이 데이터베이스 종류에 따라 달라지지 않는다.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+Dialect = Literal["sqlite", "postgres"]
+
+TYPES: dict[Dialect, dict[str, str]] = {
+    "sqlite": {"serial": "INTEGER PRIMARY KEY AUTOINCREMENT", "json": "TEXT", "real": "REAL"},
+    # JSON(JSONB 아님): 넣은 글자 그대로 돌려준다. JSONB 는 키 순서를 바꿔서 화면에 보이는 순서가 SQLite 와 달라진다.
+    "postgres": {"serial": "BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY", "json": "JSON", "real": "DOUBLE PRECISION"},
+}
+
+BASELINE = """
+CREATE TABLE IF NOT EXISTS conversations (
+    id TEXT PRIMARY KEY,
+    customer_id TEXT NOT NULL,
+    customer_name TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    sandbox_id TEXT NOT NULL,
+    status TEXT NOT NULL,            -- open | handed_off | closed
+    source TEXT NOT NULL,            -- live | rule-engine | recorded
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    turn_count INTEGER NOT NULL DEFAULT 0,
+    evidence_json {json} NOT NULL DEFAULT '[]',
+    pending_json {json} NOT NULL DEFAULT '{{}}',
+    resolution_json {json},
+    feedback TEXT,
+    meta_json {json} NOT NULL DEFAULT '{{}}'
+);
+CREATE TABLE IF NOT EXISTS messages (
+    id {serial},
+    conversation_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    role TEXT NOT NULL,              -- customer | ai | agent | system
+    text TEXT NOT NULL,
+    payload_json {json} NOT NULL DEFAULT '{{}}',
+    created_at TEXT NOT NULL,
+    UNIQUE (conversation_id, seq)
+);
+CREATE TABLE IF NOT EXISTS turns (
+    id {serial},
+    conversation_id TEXT NOT NULL,
+    turn_seq INTEGER NOT NULL,
+    started_at TEXT NOT NULL,
+    latency_ms {real} NOT NULL,
+    outcome TEXT NOT NULL,           -- answered | asked | handoff
+    handoff_reason TEXT,
+    handoff_source TEXT,
+    grounding_verdict TEXT,
+    revisions INTEGER NOT NULL DEFAULT 0,
+    blocked_count INTEGER NOT NULL DEFAULT 0,
+    engine TEXT NOT NULL,
+    model TEXT,
+    prompt_id TEXT,
+    prompt_sha TEXT,
+    llm_calls INTEGER NOT NULL DEFAULT 0,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd {real},
+    tool_calls INTEGER NOT NULL DEFAULT 0,
+    tool_errors INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    kb_issue TEXT,
+    detail_json {json} NOT NULL DEFAULT '{{}}',
+    UNIQUE (conversation_id, turn_seq)
+);
+CREATE TABLE IF NOT EXISTS handoffs (
+    id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL,
+    turn_seq INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    source TEXT NOT NULL,            -- model | system | customer
+    summary TEXT NOT NULL,
+    status TEXT NOT NULL,            -- waiting | assigned | resolved
+    created_at TEXT NOT NULL,
+    assigned_to TEXT,
+    assigned_at TEXT,
+    resolved_at TEXT,
+    resolution_note TEXT,
+    snapshot_json {json} NOT NULL DEFAULT '{{}}'
+);
+CREATE TABLE IF NOT EXISTS events (
+    id {serial},
+    ts TEXT NOT NULL,
+    type TEXT NOT NULL,
+    conversation_id TEXT,
+    data_json {json} NOT NULL DEFAULT '{{}}'
+);
+CREATE TABLE IF NOT EXISTS budget (
+    day TEXT PRIMARY KEY,
+    usd {real} NOT NULL DEFAULT 0,
+    calls INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS rate (
+    key TEXT NOT NULL,
+    hour TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (key, hour)
+);
+CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages (conversation_id, seq);
+CREATE INDEX IF NOT EXISTS idx_messages_conv_role ON messages (conversation_id, role);
+CREATE INDEX IF NOT EXISTS idx_conversations_source ON conversations (source, id);
+CREATE INDEX IF NOT EXISTS idx_turns_conv ON turns (conversation_id, turn_seq);
+CREATE INDEX IF NOT EXISTS idx_events_type ON events (type, ts);
+CREATE INDEX IF NOT EXISTS idx_handoffs_status ON handoffs (status, created_at);
+CREATE INDEX IF NOT EXISTS idx_handoffs_conv ON handoffs (conversation_id, created_at)
+"""
+
+
+@dataclass(frozen=True)
+class Migration:
+    version: int
+    name: str
+    sql: str
+
+    def statements(self, dialect: Dialect) -> list[str]:
+        rendered = self.sql.format(**TYPES[dialect])
+        return [s.strip() for s in rendered.split(";") if s.strip()]
+
+
+# 1 은 버전 관리를 넣기 전부터 있던 스키마다. IF NOT EXISTS 라서, 버전 표 없이 만들어진 SQLite 파일에도 그대로 얹힌다.
+MIGRATIONS: tuple[Migration, ...] = (Migration(1, "baseline", BASELINE),)
+
+SCHEMA_VERSION = MIGRATIONS[-1].version

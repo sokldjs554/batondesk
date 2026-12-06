@@ -71,6 +71,8 @@ def main() -> int:
     check("배포된 커밋", not args.sha or release["git_sha"] == args.sha, release["git_sha"])
     check("엔진 표시", release["engine"]["engine"] in ("live", "off"), release["engine"]["label"])
     check("지식 문서", release["knowledge_base"]["documents"] >= 20, release["knowledge_base"])
+    # 어떤 데이터베이스인지는 통과 조건이 아니다(주소를 넣지 않은 배포는 SQLite 로 뜬다). 기록에 남기려고 적는다.
+    check("저장소 표시", release.get("store", {}).get("kind") in ("sqlite", "postgres"), release.get("store"))
     check("프롬프트 버전", bool(release["prompts"]["agent"]["id"]), release["prompts"]["agent"])
     for page in (
         "/",

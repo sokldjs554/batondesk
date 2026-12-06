@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import os
+import secrets
 from collections.abc import AsyncIterator, Iterator
 from datetime import datetime
 from pathlib import Path
@@ -23,7 +25,7 @@ from batondesk.llm.scripted import QueueLLM
 from batondesk.prompts.registry import PromptRegistry
 from batondesk.service import SupportService
 from batondesk.settings import REPO_ROOT, Settings
-from batondesk.store.db import Database
+from batondesk.store.db import Database, Store
 from batondesk.tools.client import CommerceClient
 from batondesk.tools.executor import ToolExecutor
 
@@ -72,9 +74,38 @@ def llm() -> QueueLLM:
     return QueueLLM()
 
 
+# Postgres 주소가 있으면(CI 는 서비스 컨테이너를 띄운다) 저장소를 쓰는 테스트를 두 데이터베이스에서 한 번씩 돌린다.
+# 없으면 Postgres 쪽은 건너뛴다. 예: BATONDESK_TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/batondesk_test
+PG_URL = os.environ.get("BATONDESK_TEST_DATABASE_URL")
+needs_postgres = pytest.mark.skipif(not PG_URL, reason="BATONDESK_TEST_DATABASE_URL 이 없다")
+
+
+@pytest.fixture(params=["sqlite", pytest.param("postgres", marks=needs_postgres)])
+def db(request: pytest.FixtureRequest) -> Iterator[Store]:
+    if request.param == "sqlite":
+        yield Database(":memory:")
+        return
+    import psycopg
+
+    from batondesk.store.postgres import PostgresDatabase
+
+    assert PG_URL
+    # 테스트마다 이름 공간(스키마)을 새로 만들어 서로의 줄을 보지 않게 한다.
+    schema = f"t_{secrets.token_hex(6)}"
+    with psycopg.connect(PG_URL, autocommit=True) as admin:
+        admin.execute(f"CREATE SCHEMA {schema}")
+    store = PostgresDatabase(PG_URL, schema=schema, pool_max=4)
+    try:
+        yield store
+    finally:
+        store.close()  # 서비스가 먼저 닫았어도 다시 닫아도 된다
+        with psycopg.connect(PG_URL, autocommit=True) as admin:
+            admin.execute(f"DROP SCHEMA {schema} CASCADE")
+
+
 @pytest.fixture
-async def service(settings: Settings, llm: QueueLLM) -> AsyncIterator[SupportService]:
-    svc = SupportService(settings, llm=llm, db=Database(":memory:"))
+async def service(settings: Settings, llm: QueueLLM, db: Store) -> AsyncIterator[SupportService]:
+    svc = SupportService(settings, llm=llm, db=db)
     svc.resolution_inline = True
     svc.commerce_store.reset("demo", fixed_now=FIXED_NOW)
     yield svc
@@ -82,8 +113,8 @@ async def service(settings: Settings, llm: QueueLLM) -> AsyncIterator[SupportSer
 
 
 @pytest.fixture
-def client(settings: Settings, llm: QueueLLM) -> Iterator[TestClient]:
-    app = create_app(settings, llm=llm)
+def client(settings: Settings, llm: QueueLLM, db: Store) -> Iterator[TestClient]:
+    app = create_app(settings, llm=llm, db=db)
     with TestClient(app) as test_client:
         app.state.service.resolution_inline = True
         app.state.service.commerce_store.reset("demo", fixed_now=FIXED_NOW)

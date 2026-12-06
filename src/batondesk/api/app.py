@@ -16,7 +16,7 @@ from batondesk.llm.base import LLMClient
 from batondesk.obs.logging import configure_logging, log_event
 from batondesk.service import ServiceError, SupportService
 from batondesk.settings import Settings, get_settings
-from batondesk.store.db import Database
+from batondesk.store.db import Store
 
 DESCRIPTION = """
 고객 상담 AI 에이전트 **BatonDesk** 의 API입니다.
@@ -48,7 +48,7 @@ PAGES = {
 }
 
 
-def create_app(settings: Settings | None = None, *, llm: LLMClient | None = None, db: Database | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, llm: LLMClient | None = None, db: Store | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging()
 
@@ -57,11 +57,15 @@ def create_app(settings: Settings | None = None, *, llm: LLMClient | None = None
         service = SupportService(settings, llm=llm, db=db)
         recordings = settings.data_dir / "recordings"
         loaded = service.load_recordings(recordings) if settings.load_recordings and recordings.exists() else 0
+        pruned = service.prune_old()
         app.state.service = service
         app.mount("/example-commerce", service.commerce_app)
         if settings.web_dir.exists():
             app.mount("/static", WebFiles(directory=settings.web_dir), name="static")
-        log_event("app.started", engine=service.engine, git_sha=settings.resolved_git_sha, recordings=loaded)
+        log_event(
+            "app.started", engine=service.engine, git_sha=settings.resolved_git_sha, recordings=loaded,
+            store=service.db.dialect, pruned=pruned,
+        )  # fmt: skip
         try:
             yield
         finally:
