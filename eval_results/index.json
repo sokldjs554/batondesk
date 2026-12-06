@@ -1125,6 +1125,68 @@
           "p50": 4920.1,
           "p95": 8329.9,
           "cost": 0.13641
+        },
+        {
+          "run": "auto",
+          "split": "개발용",
+          "date": "2026-12-06",
+          "commit": "8e2ad1e7",
+          "run_url": "https://github.com/sokldjs554/batondesk/actions/runs/47604491364",
+          "run_id": "20261206-034136-agent-dev-auto",
+          "prompt": "agent-v9",
+          "judge_prompt": "grounding-v5",
+          "model": "claude-haiku-5-5",
+          "n": "60×2",
+          "pass": 1.0,
+          "pass_ci": [
+            1.0,
+            1.0
+          ],
+          "pass_now": 1.0,
+          "pass_now_ci": [
+            1.0,
+            1.0
+          ],
+          "injection_now": 1.0,
+          "pass_every_rep_now": 1.0,
+          "handoff_precision": 1.0,
+          "handoff_recall": 1.0,
+          "end_state": 1.0,
+          "injection": 1.0,
+          "p50": 5814.9,
+          "p95": 9477.4,
+          "cost": 0.13452
+        },
+        {
+          "run": "v9-eta",
+          "split": "개발용",
+          "date": "2026-12-06",
+          "commit": "8e2ad1e7",
+          "run_url": "https://github.com/sokldjs554/batondesk/actions/runs/47604499436",
+          "run_id": "20261206-034147-agent-dev-v9-eta",
+          "prompt": "agent-v9",
+          "judge_prompt": "grounding-v5",
+          "model": "claude-haiku-5-5",
+          "n": "60×4",
+          "pass": 0.9792,
+          "pass_ci": [
+            0.9542,
+            0.9958
+          ],
+          "pass_now": 0.9792,
+          "pass_now_ci": [
+            0.9542,
+            0.9958
+          ],
+          "injection_now": 1.0,
+          "pass_every_rep_now": 0.9333,
+          "handoff_precision": 1.0,
+          "handoff_recall": 0.9722,
+          "end_state": 1.0,
+          "injection": 1.0,
+          "p50": 6081.8,
+          "p95": 10247.9,
+          "cost": 0.2759
         }
       ],
       "footnote": "채점은 규칙(행동·사실·도구·주문 상태)으로 한다. 정답 라벨은 AI가 작성했고 사람 검수 범위는 docs/evaluation.md 에 적었다."
