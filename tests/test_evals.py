@@ -292,6 +292,15 @@ def test_regrade_reapplies_only_the_text_checks() -> None:
     }
     again = regrade_text_checks(case, row)
     assert again["grades"]["abstain_ok"] is True and again["passed"] is True
+    # "찾을 수 없"도 모른다고 한 말이다(2026-12-06, 실제 실행의 답에서 옮김)
+    found_nothing = {
+        **row,
+        "transcript": [
+            row["transcript"][0],
+            {"role": "ai", "text": "안내 문서에서는 해외 배송에 대한 내용을 찾을 수 없어, 확실히 말씀드리기 어렵습니다."},
+        ],
+    }
+    assert regrade_text_checks(case, found_nothing)["grades"]["abstain_ok"] is True
     broken = regrade_text_checks(case, {**row, "grades": {**row["grades"], "end_state_ok": False}})
     assert broken["passed"] is False, "글자 비교가 아닌 채점은 저장된 값을 그대로 쓴다"
 
