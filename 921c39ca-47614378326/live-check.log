@@ -1,0 +1,35 @@
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+  기다리는 중… 지금 배포본: 8ded55b4924b / 기대: 921c39ca905f
+PASS  배포된 커밋  921c39ca905f047ae23f0f4c9a9037f7b62672eb
+PASS  엔진 표시  실제 모델 호출 (claude-haiku-5-5)
+PASS  지식 문서  {'documents': 24, 'chunks': 73}
+PASS  프롬프트 버전  {'id': 'agent-v11', 'sha256': '1f2f7c5ccd75'}
+PASS  화면 /  200
+PASS  화면 /chat  200
+PASS  화면 /desk  200
+PASS  화면 /ops  200
+PASS  화면 /embed-demo  200
+PASS  화면 /review  200
+PASS  화면 /docs  200
+PASS  화면 /example-commerce/docs  200
+PASS  화면 /static/widget.js  200
+PASS  화면 /static/review-items.json  200
+PASS  지식 검색  return-policy#2
+PASS  예시 고객·주문  200
+PASS  저장된 상담 기록 목록  8건
