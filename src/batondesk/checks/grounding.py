@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field, ValidationError
 from batondesk.agent.evidence import Evidence
 from batondesk.business_days import HOLIDAYS, business_day_lines
 from batondesk.checks.facts import FactFlag, check_facts
+from batondesk.checks.offers import UnkeepableOffer, arrival_estimate_offers
 from batondesk.checks.weekdays import WeekdayMismatch, check_weekdays
 from batondesk.llm.base import LLMClient, LLMError, LLMRequest
 from batondesk.prompts.registry import PromptVersion
@@ -167,13 +168,30 @@ def _render_input(
     return "\n".join(parts)
 
 
+def _same_sentence(sentence: str, claim: str) -> bool:
+    """모델이 뽑은 주장이 규칙이 잡은 문장과 같은 문장인가. 모델은 마침표를 떼거나 문장의 일부만 옮긴다."""
+    a, b = sentence.strip(" .!?"), claim.strip(" .!?")
+    return bool(a) and bool(b) and (a in b or b in a)
+
+
 class GroundingChecker:
-    def __init__(self, llm: LLMClient | None, prompt: PromptVersion, model: str, *, effort: str = "low", max_tokens: int = 3000) -> None:
+    def __init__(
+        self,
+        llm: LLMClient | None,
+        prompt: PromptVersion,
+        model: str,
+        *,
+        effort: str = "low",
+        max_tokens: int = 3000,
+        block_arrival_offers: bool = False,
+    ) -> None:
         self.llm = llm
         self.prompt = prompt
         self.model = model
         self.effort = effort
         self.max_tokens = max_tokens
+        # 바통마켓의 도구가 무엇을 주는지에 기대는 규칙이라 에이전트의 검사기에서만 켠다(checks/offers.py).
+        self.block_arrival_offers = block_arrival_offers
 
     async def check(
         self,
@@ -189,6 +207,8 @@ class GroundingChecker:
 
         use_llm="auto" 는 규칙 검사에서 근거에 없는 값이 하나라도 나왔을 때만 LLM 판정을 부른다.
         되묻기·인계 안내처럼 사실 주장이 적은 메시지에 매번 모델을 쓰지 않기 위한 선별이다.
+        도착 예정일 안내 규칙(offers)만 걸렸을 때는 모델을 부르지 않는다: 모델이 뭐라고 하든 막을 것이라
+        물어볼 것이 없다.
         """
         conversation = conversation or []
         customer_said = "\n".join(m["text"] for m in conversation if m["role"] == "고객")
@@ -199,6 +219,8 @@ class GroundingChecker:
         )
         # 날짜 옆에 적힌 요일은 계산하면 하나로 정해진다. 모델의 판정과 상관없이 코드가 대조하고, 다르면 막는다.
         weekdays = check_weekdays(answer, today)
+        # 도착 예정일을 확인해 주겠다는 문장도 같다: 이 시스템이 그것을 주지 못한다는 사실은 회차마다 달라지지 않는다.
+        offers: list[UnkeepableOffer] = arrival_estimate_offers(answer) if self.block_arrival_offers else []
         flag_dicts = [f.as_dict() for f in flags]
         hard = [f for f in flags if f.hard]
         steps: list[dict[str, Any]] = []
@@ -243,6 +265,9 @@ class GroundingChecker:
                     # 모델이 이 표현을 이미 문제 삼았으면 그 주장을 그대로 두고, 놓쳤으면 규칙이 주장을 더한다.
                     if not any(c.label in ("contradicted", "unsupported") and w.surface in c.claim for c in claims):
                         claims.append(ClaimVerdict(claim=w.surface, label="contradicted", reason=f"{w.explanation}(규칙 검사)"))
+                for o in offers:
+                    if not any(c.label in ("contradicted", "unsupported") and _same_sentence(o.surface, c.claim) for c in claims):
+                        claims.append(ClaimVerdict(claim=o.surface, label="unsupported", reason=f"{o.explanation}(규칙 검사)"))
                 contradicted = [c for c in claims if c.label == "contradicted"]
                 unsupported = [c for c in claims if c.label == "unsupported"]
                 problems = [f"근거와 어긋남: {c.claim} — {c.reason}" for c in contradicted]
@@ -268,11 +293,12 @@ class GroundingChecker:
 
         # LLM 판정을 쓰지 않았거나 실패했다: 규칙만으로, 굳은 사실이 어긋나면 막는다(닫힌 쪽으로 실패).
         result = GroundingResult(
-            verdict="ungrounded" if (hard or weekdays) else "grounded",
+            verdict="ungrounded" if (hard or weekdays or offers) else "grounded",
             mode="rules_only",
             fact_flags=flag_dicts,
             problems=[f"근거에서 찾지 못한 값: {f.surface}" for f in hard]
-            + [f"달력과 다른 요일: {w.surface} — {w.explanation}" for w in weekdays],
+            + [f"달력과 다른 요일: {w.surface} — {w.explanation}" for w in weekdays]
+            + [f"지킬 수 없는 안내: {o.surface} — {o.explanation}" for o in offers],
             checker={"engine": "rules", "model": None, "prompt": None},
         )
         return result, steps

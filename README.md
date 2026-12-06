@@ -41,7 +41,7 @@
 
 | 항목 | 상태 |
 |---|---|
-| 백엔드, 에이전트(LangChain), 판정 API, 예시 주문 시스템 | 구현. 테스트 410건 통과(모델 대역 사용) |
+| 백엔드, 에이전트(LangChain), 판정 API, 예시 주문 시스템 | 구현. 테스트 439건 통과(모델 대역 사용) |
 | 화면(고객·상담원·운영·위젯) | 구현. 브라우저 점검 178항목 통과(PC 1440×900, 모바일 390×844) |
 | 실제 모델 평가 | **실행함.** `claude-haiku-5-5`, GitHub Actions. 평가 실행 25건(개발용 20, 평가용 5), 모델 호출 6,547회, 추정 비용 합계 약 2.4달러(2026-11-26 까지). 원자료가 `eval_results/runs/` 에 있음. 그 뒤의 실행 47건은 `eval-runs` 브랜치에 있고 비용은 `docs/evaluation.md` 에 실행별로 적었다 |
 | 프롬프트 버전 비교 | **실행함.** 에이전트 v1~v4, 근거 판정 v1~v5 를 같은 문항으로 비교. **평가용에서 v4 는 v1 보다 통과율이 높지 않았다**(위 표). 근거 판정 v5 는 실제 실행에서 판정기가 막은 초안 44건을 읽고 만들었고, 돌리기 전에 정한 기준 다섯 개를 채운 뒤에 올렸다(첫 측정은 하나를 못 채워 올리지 않았다) — [평가 4.4](docs/evaluation.md) |
@@ -141,7 +141,7 @@ ANTHROPIC_API_KEY=… batondesk serve             # 실제 모델
 <http://localhost:8000> → 고객 화면(`/chat`) → 상담원 화면(`/desk`) → 운영 화면(`/ops`). API 문서는 `/docs`.
 
 ```bash
-pytest                                             # 테스트 410건
+pytest                                             # 테스트 439건
 tests/e2e/run.sh                                   # 브라우저 화면 점검 178항목(서버 3종)
 python -m batondesk.evals retrieval --split test   # 검색 평가
 docker build -t batondesk . && docker run -p 8000:8000 batondesk

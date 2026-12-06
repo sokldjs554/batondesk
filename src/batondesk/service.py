@@ -155,6 +155,7 @@ class SupportService:
                 self.settings.judge_model,
                 effort=self.settings.judge_effort,
                 max_tokens=self.settings.judge_max_tokens,
+                block_arrival_offers=True,
             )
             self._graphs[key] = build_agent_graph(self.llm, self.executor, checker, config)
         return self._graphs[key], config

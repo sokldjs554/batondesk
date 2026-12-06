@@ -55,7 +55,7 @@ def test_id_must_match_the_file_name(copy: Path) -> None:
 
 def test_manifest_must_point_at_an_existing_version(copy: Path) -> None:
     (copy / "manifest.yaml").write_text(
-        "active:\n  agent: agent-v9\n  grounding: grounding-v1\n  resolution: resolution-v1\n", encoding="utf-8"
+        "active:\n  agent: agent-v999\n  grounding: grounding-v1\n  resolution: resolution-v1\n", encoding="utf-8"
     )
     with pytest.raises(PromptError, match=r"active\.agent"):
         PromptRegistry(copy)
