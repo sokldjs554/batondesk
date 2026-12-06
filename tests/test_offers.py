@@ -36,6 +36,10 @@ RESOLVED = {"resolved": True, "reason": "답함"}
         "정확한 도착 예정일이 필요하시면 주문번호를 알려 주세요.",
         "특정 주문의 도착 시점은 주문번호를 알려주시면 배송 상태를 확인해 안내해 드리겠습니다.",
         "정확한 도착 시점은 한빛택배 운송장 조회로도 확인하실 수 있습니다.",
+        # agent-v9 의 실행에서 규칙을 지나쳐 고객에게 나간 모양(6.23절)
+        "정확한 날짜는 주문 결제 후 확인해 주세요.",
+        "정확한 도착일은 주문하신 뒤 출고되면 주문번호로 배송 위치를 조회해 드릴 수 있습니다.",
+        "도착 예정일을 정확히 알고 싶으시면 말씀해 주세요.",
     ],
 )
 def test_offers_to_find_out_the_arrival_date_are_caught(sentence: str) -> None:
@@ -52,6 +56,9 @@ def test_offers_to_find_out_the_arrival_date_are_caught(sentence: str) -> None:
         "정확한 도착 예정일은 안내 문서에 명시되어 있지 않아 알려드리기 어렵습니다.",
         "정확한 도착 예정일은 기본 배송 기간에 따라 달라지므로 안내해 드리기 어렵습니다.",
         "정확한 도착 예정일은 주문 후 배송 상황에 따라 달라질 수 있습니다.",
+        # agent-v9 의 실행에서 규칙이 잘못 막은 문장(6.23절): "없고"도 못 한다는 말이다
+        "정확한 도착 예정일은 안내드릴 수 없고, 출고 후에는 주문번호로 배송 위치를 조회해 드릴 수 있습니다.",
+        "도착 예정일은 제가 정확히 확인해 드릴 수 없습니다.",
         # 문서의 기간을 말한 문장
         "출고 후 도착까지는 기본적으로 1~3영업일이 걸립니다.",
         "도착 예정은 기본 배송 기간이 출고 후 1~3영업일이라고 안내되어 있습니다.",
@@ -133,3 +140,4 @@ def test_v9_no_longer_tells_the_model_to_call_tracking_for_arrival_estimates(pro
 
     assert "도착 예정, " in description("agent-v8"), "v8 까지는 그때의 설명 그대로 나간다"
     assert "도착 예정, " not in description("agent-v9") and "도착 예정일은 없다" in description("agent-v9")
+    assert description("agent-v10") == description("agent-v9"), "v10 은 프롬프트의 한 문장만 뺐다"
