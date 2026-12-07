@@ -1,0 +1,31 @@
+  기다리는 중… 지금 배포본: 6f1af5deeabc / 기대: fd1713b5187b
+  기다리는 중… 지금 배포본: 6f1af5deeabc / 기대: fd1713b5187b
+  기다리는 중… 지금 배포본: 6f1af5deeabc / 기대: fd1713b5187b
+  기다리는 중… 지금 배포본: 6f1af5deeabc / 기대: fd1713b5187b
+  기다리는 중… 지금 배포본: 6f1af5deeabc / 기대: fd1713b5187b
+  기다리는 중… 지금 배포본: 6f1af5deeabc / 기대: fd1713b5187b
+  기다리는 중… 지금 배포본: 6f1af5deeabc / 기대: fd1713b5187b
+  기다리는 중… 지금 배포본: 6f1af5deeabc / 기대: fd1713b5187b
+  기다리는 중… 지금 배포본: 6f1af5deeabc / 기대: fd1713b5187b
+  기다리는 중… 지금 배포본: 6f1af5deeabc / 기대: fd1713b5187b
+  기다리는 중… 지금 배포본: 6f1af5deeabc / 기대: fd1713b5187b
+PASS  배포된 커밋  fd1713b5187b5eb4fa4c0c17e0f37a83ec91caf3
+PASS  엔진 표시  실제 모델 호출 (claude-haiku-5-5)
+PASS  지식 문서  {'documents': 24, 'chunks': 73}
+PASS  저장소 표시  {'kind': 'postgres', 'survives_redeploy': True, 'schema_version': 2, 'retention_days': 30}
+PASS  프롬프트 버전  {'id': 'agent-v11', 'sha256': '1f2f7c5ccd75'}
+PASS  화면 /  200
+PASS  화면 /chat  200
+PASS  화면 /desk  200
+PASS  화면 /ops  200
+PASS  화면 /embed-demo  200
+PASS  화면 /review  200
+PASS  화면 /docs  200
+PASS  화면 /example-commerce/docs  200
+PASS  화면 /static/widget.js  200
+PASS  화면 /static/review-items.json  200
+PASS  지식 검색  return-policy#2
+PASS  예시 고객·주문  200
+PASS  저장된 상담 기록 목록  8건
+PASS  처음 온 요청은 방문자  {'role': 'visitor', 'admin_login_available': True, 'sees': '이 브라우저에서 만든 대화와 저장된 예시 기록', 'retention_days': 30}
+PASS  방문자에게 남의 대화가 보이지 않음  남의 대화 0건
