@@ -1,4 +1,4 @@
-"""사람이 정답을 가린 채 매긴 라벨을, AI가 붙인 정답·판정기·채점 규칙과 견준다.
+"""사람이 정답을 가린 채 매긴 라벨을, AI가 붙인 정답·판정기·채점 규칙과 견준다. 두 사람의 라벨끼리도 견준다.
 
 라벨은 /review 화면이 내보낸 JSON 이다. 정답표는 data/human_review/key.json 이다.
 무엇을 답하는가
@@ -117,5 +117,87 @@ def text_report(result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def between_reviewers(first: dict[str, Any], second: dict[str, Any], key_doc: dict[str, Any]) -> dict[str, Any]:
+    """두 사람이 같은 표본을 따로 매긴 결과를 견준다.
+
+    사람과 AI 정답이 어긋났을 때 그것만으로는 누가 옳은지 알 수 없다. 두 번째 사람이 있으면 가를 수 있다:
+      - 두 사람이 같은 답을 했는데 기준과 다르면 → 기준(AI 정답, 채점 규칙)을 의심한다
+      - 두 사람이 서로 다른 답을 했으면 → 문항이 애매하거나 한 사람이 놓친 것이다
+    """
+    for doc in (first, second):
+        if doc.get("kit") != key_doc["kit"]:
+            raise ValueError(f"라벨의 표본({doc.get('kit')})이 정답표의 표본({key_doc['kit']})과 다릅니다.")
+    a_labels: dict[str, dict[str, Any]] = first["labels"]
+    b_labels: dict[str, dict[str, Any]] = second["labels"]
+    suites: dict[str, Any] = {}
+    for suite in SUITE_TITLE:
+        keyed = {bid: k for bid, k in key_doc["items"].items() if k["suite"] == suite}
+        both = sorted(bid for bid in keyed if (a_labels.get(bid) or {}).get("label") and (b_labels.get(bid) or {}).get("label"))
+        block: dict[str, Any] = {"sample": len(keyed), "both_labelled": len(both)}
+        if both:
+            pairs = [(a_labels[bid]["label"], b_labels[bid]["label"]) for bid in both]
+            block["between_reviewers"] = cohen_kappa(pairs)
+            if suite == "resolution":
+                block["between_reviewers_resolved_or_not"] = cohen_kappa(
+                    [("resolved" if a in RESOLVED else "not", "resolved" if b in RESOLVED else "not") for a, b in pairs]
+                )
+
+            def row(bid: str, keyed: dict[str, Any] = keyed) -> dict[str, Any]:
+                return {
+                    "id": bid,
+                    "source_id": keyed[bid]["source_id"],
+                    "kind": keyed[bid]["kind"],
+                    "first": a_labels[bid]["label"],
+                    "second": b_labels[bid]["label"],
+                    "reference": keyed[bid]["gold"],
+                }
+
+            block["reviewers_agree_against_reference"] = [
+                row(bid) for bid, (a, b) in zip(both, pairs, strict=True) if a == b and a != keyed[bid]["gold"]
+            ]
+            block["reviewers_split"] = [row(bid) for bid, (a, b) in zip(both, pairs, strict=True) if a != b]
+            agreed = [(a, keyed[bid]["gold"]) for bid, (a, b) in zip(both, pairs, strict=True) if a == b]
+            # 두 사람이 같은 답을 한 문항만 놓고 본 기준과의 일치. 표본이 줄어드니 건수를 함께 읽는다.
+            block["agreed_label_vs_reference"] = cohen_kappa(agreed) if agreed else None
+        suites[suite] = block
+    return {
+        "kit": key_doc["kit"],
+        "reviewers": [first.get("reviewer"), second.get("reviewer")],
+        "saw_answer_key": [bool(first.get("saw_answer_key")), bool(second.get("saw_answer_key"))],
+        "suites": suites,
+    }
+
+
+def pair_report(result: dict[str, Any]) -> str:
+    one, two = result["reviewers"]
+    lines = [f"검수자 {one} 대 {two} · 표본 {result['kit']}"]
+    for suite, title in SUITE_TITLE.items():
+        block = result["suites"][suite]
+        lines.append(f"\n[{title}] 표본 {block['sample']}건 중 두 사람이 모두 판정한 것 {block['both_labelled']}건")
+        if not block["both_labelled"]:
+            continue
+        reference = "채점 규칙" if suite == "agent" else "AI가 붙인 정답"
+        lines.append(_line("사람 대 사람", block["between_reviewers"]))
+        if suite == "resolution":
+            lines.append(_line("사람 대 사람(해결/미해결 둘로만)", block["between_reviewers_resolved_or_not"]))
+        lines.append(_line(f"두 사람이 같은 답을 한 문항에서, 그 답 대 {reference}", block["agreed_label_vs_reference"]))
+        for name, rows in (
+            ("둘이 같은 답, 기준과 다름", block["reviewers_agree_against_reference"]),
+            ("둘이 갈림", block["reviewers_split"]),
+        ):
+            for r in rows:
+                lines.append(f"    {name} {r['id']} ({r['source_id']}, {r['kind']}): {r['first']} / {r['second']} / 기준 {r['reference']}")
+    return "\n".join(lines)
+
+
 def run(labels_path: Path, key_path: Path) -> dict[str, Any]:
     return agreement(json.loads(labels_path.read_text(encoding="utf-8")), json.loads(key_path.read_text(encoding="utf-8")))
+
+
+def _load(path: Path) -> dict[str, Any]:
+    doc: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return doc
+
+
+def run_pair(first_path: Path, second_path: Path, key_path: Path) -> dict[str, Any]:
+    return between_reviewers(_load(first_path), _load(second_path), _load(key_path))

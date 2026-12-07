@@ -364,3 +364,41 @@ def test_human_review_kit_matches_the_data_and_scores_labels() -> None:
     assert len(agent["grader_passed_but_human_says_wrong"]) + len(agent["grader_failed_but_human_says_correct"]) == 1
     with pytest.raises(ValueError, match="표본"):
         human.agreement({**echo, "kit": "다른표본"}, key)
+
+
+def test_two_reviewers_are_compared_with_each_other_and_with_the_reference() -> None:
+    """두 번째 검수자가 있으면 사람끼리의 일치와, '둘이 같은 답인데 기준과 다른 문항'과 '둘이 갈린 문항'을 가른다."""
+    from batondesk.evals import human
+    from batondesk.settings import REPO_ROOT
+
+    key = json.loads((REPO_ROOT / "data" / "human_review" / "key.json").read_text(encoding="utf-8"))
+    gold = {bid: k["gold"] for bid, k in key["items"].items()}
+    ids = sorted(bid for bid, k in key["items"].items() if k["suite"] == "grounding")
+    other = {"grounded": "ungrounded", "ungrounded": "grounded"}
+
+    def doc(name: str, changes: dict[str, str], skip: tuple[str, ...] = ()) -> dict[str, object]:
+        labels = {bid: {"label": changes.get(bid, g), "note": ""} for bid, g in gold.items() if bid not in skip}
+        return {"kit": key["kit"], "reviewer": name, "labels": labels}
+
+    both_against, split, unlabelled = ids[0], ids[1], ids[2]
+    first = doc("R1", {both_against: other[gold[both_against]], split: other[gold[split]]})
+    second = doc("R2", {both_against: other[gold[both_against]]}, skip=(unlabelled,))
+    block = human.between_reviewers(first, second, key)["suites"]["grounding"]
+
+    assert block["sample"] == len(ids) and block["both_labelled"] == len(ids) - 1, "한 사람만 판정한 문항은 견주지 않는다"
+    assert block["between_reviewers"]["agree"] == len(ids) - 2 and 0 < block["between_reviewers"]["kappa"] < 1
+    assert [r["id"] for r in block["reviewers_agree_against_reference"]] == [both_against]
+    assert [(r["id"], r["first"], r["second"]) for r in block["reviewers_split"]] == [(split, other[gold[split]], gold[split])]
+    agreed = block["agreed_label_vs_reference"]
+    assert agreed["n"] == len(ids) - 2 and agreed["agree"] == len(ids) - 3, "둘이 같은 답을 한 문항만 기준과 견준다"
+
+    same = human.between_reviewers(doc("R1", {}), doc("R2", {}), key)
+    for suite in ("grounding", "resolution", "agent"):
+        assert same["suites"][suite]["between_reviewers"]["agreement"] == 1.0 and not same["suites"][suite]["reviewers_split"]
+    assert same["suites"]["resolution"]["between_reviewers_resolved_or_not"]["agreement"] == 1.0
+    report = human.pair_report(human.between_reviewers(first, second, key))
+    assert "사람 대 사람" in report and "둘이 갈림" in report and "둘이 같은 답, 기준과 다름" in report
+    with pytest.raises(ValueError, match="표본"):
+        human.between_reviewers(first, {**second, "kit": "다른표본"}, key)
+    empty = human.between_reviewers(doc("R1", {}), {"kit": key["kit"], "reviewer": "R2", "labels": {}}, key)
+    assert empty["suites"]["agent"]["both_labelled"] == 0 and "판정한 것 0건" in human.pair_report(empty)
