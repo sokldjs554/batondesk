@@ -58,6 +58,43 @@ function restore() {
   }
 }
 
+// 다른 사람이 같은 브라우저에서 새로 시작할 때 치운 답을 두는 곳. 화면에는 누가 몇 건 했는지만 보이고 답은 보이지 않는다.
+const archiveKey = () => `bd.review.${state.kit}.archive`;
+
+function archives() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(archiveKey()) || "[]");
+    return Array.isArray(kept) ? kept : [];
+  } catch {
+    return [];
+  }
+}
+
+// 이 브라우저에 남아 있는 답을 화면에서 치우고 빈 상태로 시작한다. 치운 답은 지우지 않고 보관한다.
+// 보관에 실패하면 치우지 않는다(남의 검수 결과를 말없이 잃지 않게).
+function startFresh() {
+  if (allDone() > 0) {
+    try {
+      localStorage.setItem(archiveKey(), JSON.stringify([...archives(), { ...exportDoc(), archived_at: new Date().toISOString() }].slice(-5)));
+    } catch {
+      toast("남아 있는 답을 보관하지 못했습니다. ‘결과 보기’에서 먼저 파일로 저장해 주세요.");
+      return;
+    }
+  }
+  Object.assign(state, { labels: {}, reviewer: "", startedAt: null, index: -1 });
+  save();
+  renderIntro();
+  toast("빈 상태로 시작합니다.");
+}
+
+function downloadDoc(doc, name) {
+  const blob = new Blob([JSON.stringify(doc, null, 1) + "\n"], { type: "application/json" });
+  const link = el("a", { href: URL.createObjectURL(blob), download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
 const suiteOf = (item) => SUITES.find((s) => s.key === item.suite);
 const done = (suite) => state.items.filter((i) => i.suite === suite && state.labels[i.id]).length;
 const total = (suite) => state.items.filter((i) => i.suite === suite).length;
@@ -83,7 +120,37 @@ function renderIntro() {
     state.reviewer = nameInput.value;
     save();
   });
+  // 이 브라우저에 누군가 하던 검수가 남아 있으면, 문항을 열기 전에 알리고 새로 시작할 길을 준다.
+  // 두 번째 검수자가 첫 검수자의 답을 보게 되면 따로 매긴 검수가 아니게 된다.
+  let previous = null;
+  if (allDone() > 0) {
+    const who = state.reviewer.trim();
+    const actions = el("div", { class: "review-actions", id: "fresh-actions" });
+    const ask = () => {
+      clear(actions).append(
+        el("span", { class: "review-fresh-ask", text: `남아 있는 답 ${allDone()}건을 화면에서 치우고 빈 상태로 시작합니다.` }),
+        el("button", { class: "btn btn-s btn-primary", type: "button", id: "btn-fresh-confirm", onclick: startFresh, text: "새로 시작" }),
+        el("button", { class: "btn btn-s btn-quiet", type: "button", id: "btn-fresh-cancel", onclick: offer, text: "취소" }),
+      );
+    };
+    const offer = () => {
+      clear(actions).append(el("button", { class: "btn btn-s", type: "button", id: "btn-fresh", onclick: ask, text: "다른 사람으로 새로 시작" }));
+    };
+    offer();
+    previous = el(
+      "div",
+      { class: "review-previous", id: "review-previous", role: "note" },
+      el(
+        "p",
+        {},
+        el("b", { text: `이 브라우저에 하던 검수가 남아 있습니다(${who ? `검수자 ‘${who}’, ` : ""}${allDone()} / ${state.items.length}건).` }),
+        " 본인이 하던 것이 아니라면 문항을 열기 전에 새로 시작해 주세요. 남아 있는 답은 지워지지 않고 이 브라우저에 따로 보관됩니다.",
+      ),
+      actions,
+    );
+  }
   root.append(
+    previous,
     el(
       "div",
       { class: "card review-intro" },
@@ -200,9 +267,25 @@ function body(item) {
   ];
 }
 
+// 이 탭에서 문항을 연 적이 있는지. 새로 고침에는 남고, 탭을 새로 열면 없다.
+const TAB_KEY = "bd.review.tab";
+
+function openedInThisTab() {
+  try {
+    return sessionStorage.getItem(TAB_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function go(index) {
   state.index = index;
   if (!state.startedAt) state.startedAt = new Date().toISOString();
+  try {
+    sessionStorage.setItem(TAB_KEY, "1");
+  } catch {
+    /* 탭 표시를 못 남겨도 검수는 된다. 다음에 열면 첫 화면부터 나온다. */
+  }
   save();
   renderItem();
   window.scrollTo(0, 0);
@@ -288,13 +371,25 @@ function renderResult() {
   const text = JSON.stringify(exportDoc());
   const area = el("textarea", { class: "review-export", id: "export", readonly: "", rows: "6", "aria-label": "검수 결과" });
   area.value = text;
-  const download = () => {
-    const blob = new Blob([JSON.stringify(exportDoc(), null, 1) + "\n"], { type: "application/json" });
-    const link = el("a", { href: URL.createObjectURL(blob), download: `human-labels-${new Date().toISOString().slice(0, 10)}.json` });
-    document.body.append(link);
-    link.click();
-    link.remove();
-  };
+  const download = () => downloadDoc(exportDoc(), `human-labels-${new Date().toISOString().slice(0, 10)}.json`);
+  // 새로 시작하면서 치운 이전 검수. 누가 몇 건 했는지만 보여 주고 답은 보여 주지 않는다(파일로만 꺼낸다).
+  const kept = archives();
+  const keptBox = kept.length
+    ? el(
+        "div",
+        { class: "review-kept", id: "review-kept" },
+        el("h3", { text: "이 브라우저에 보관된 이전 검수" }),
+        el("p", { class: "small muted", text: "‘다른 사람으로 새로 시작’을 누를 때 치운 결과입니다. 그 검수를 하신 분만 파일로 꺼내 주세요." }),
+        kept.map((doc, n) =>
+          el(
+            "div",
+            { class: "review-kept-row" },
+            el("span", {}, el("b", { text: doc.reviewer }), ` · ${Object.keys(doc.labels || {}).length}건 · ${String(doc.archived_at || "").slice(0, 10)} 보관`),
+            el("button", { class: "btn btn-s", type: "button", "data-kept": String(n), onclick: () => downloadDoc(doc, `human-labels-${String(doc.archived_at || "").slice(0, 10)}-${n + 1}.json`), text: "파일로 저장" }),
+          ),
+        ),
+      )
+    : null;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(area.value);
@@ -329,6 +424,7 @@ function renderResult() {
         { class: "small muted" },
         "결과가 전달되면 판정기·채점 규칙과의 일치율과 Cohen's kappa 를 계산해 평가 문서에 싣습니다. 일치도가 낮게 나와도 그대로 싣습니다.",
       ),
+      keptBox,
     ),
   );
 }
@@ -347,8 +443,13 @@ async function init() {
   state.kit = doc.kit;
   state.items = doc.items;
   restore();
-  if (state.index >= 0 && state.items[state.index]) renderItem();
-  else renderIntro();
+  // 하던 문항으로 바로 돌아가는 것은 같은 탭을 새로 고쳤을 때뿐이다. 탭을 새로 열었으면 다른 사람일 수 있으니
+  // 첫 화면(남아 있는 검수 알림)부터 보여 준다. 이어서 하려면 ‘이어서 하기’를 누르면 된다.
+  if (state.index >= 0 && state.items[state.index] && openedInThisTab()) renderItem();
+  else {
+    state.index = -1;
+    renderIntro();
+  }
 }
 
 init();

@@ -2867,6 +2867,46 @@ button.review-suite:hover {
   border-color: var(--ink);
 }
 
+/* 이 브라우저에 남아 있는 검수 알림과 "다른 사람으로 새로 시작" */
+.review-previous {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--butter-line);
+  border-radius: var(--r-md);
+  background: var(--butter-tint);
+  font-size: var(--fs-md);
+}
+
+.review-previous .review-actions {
+  align-items: center;
+}
+
+.review-fresh-ask {
+  font-weight: 600;
+}
+
+.review-kept {
+  display: grid;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-mid);
+}
+
+.review-kept h3 {
+  font-size: var(--fs-base);
+}
+
+.review-kept-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  font-size: var(--fs-md);
+}
+
 .review-actions,
 .review-nav {
   display: flex;

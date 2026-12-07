@@ -328,6 +328,12 @@ async function run(name, viewport) {
   await rv.reload();
   await rv.waitForSelector("#progress");
   check(L("검수: 새로 고쳐도 이어서 진행"), (await rv.textContent("#progress")).includes("2 / 30"));
+  // 같은 브라우저에서 탭을 새로 열면(다른 사람일 수 있다) 하던 문항이 아니라 첫 화면과 알림이 먼저 나온다.
+  const rv2 = await rv.context().newPage();
+  await rv2.goto(`${BASE}/review`);
+  await rv2.waitForSelector("#review-previous");
+  check(L("검수: 새 탭에서는 문항이 아니라 남아 있는 검수 알림부터"), (await rv2.locator("#choices").count()) === 0 && (await rv2.locator("#btn-fresh").count()) === 1);
+  await rv2.close();
   await rv.click("#btn-home");
   await rv.click('button.review-suite[data-suite="resolution"]');
   await rv.waitForSelector("#choices");
@@ -344,6 +350,30 @@ async function run(name, viewport) {
   check(L("검수: 결과에 표본 번호·검수자·고른 답이 들어 있음"), exported.kit.length === 12 && exported.reviewer === "점검용" && Object.keys(exported.labels).length === 1 && Object.values(exported.labels)[0].label === "grounded");
   await noHScroll(rv, L("검수 결과"));
   await shot(rv, "53-review-result");
+  // 같은 브라우저에서 다른 사람이 이어받는 경우: 남아 있는 검수를 알리고, 새로 시작하면 답을 치우되 보관한다.
+  await rv.click("#btn-back");
+  await rv.waitForSelector("#review-previous");
+  check(L("검수: 남아 있는 검수를 첫 화면에서 알림"), (await rv.textContent("#review-previous")).includes("검수자 ‘점검용’, 1 / 64건"));
+  await rv.click("#btn-fresh");
+  await rv.click("#btn-fresh-cancel");
+  check(L("검수: 새로 시작을 취소하면 그대로"), (await rv.locator("#btn-fresh").count()) === 1 && (await rv.textContent(".review-suites")).includes("1 / 30"));
+  await rv.click("#btn-fresh");
+  await smallTargets(rv, L("검수 첫 화면(새로 시작 확인)"));
+  await shot(rv, "54-review-fresh");
+  await rv.click("#btn-fresh-confirm");
+  await rv.waitForFunction(() => !document.querySelector("#review-previous"));
+  const fresh = await rv.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("bd.review.") && k.endsWith(".archive"));
+    const kept = JSON.parse(localStorage.getItem(key) || "[]");
+    return { name: document.querySelector("#reviewer").value, pills: document.querySelector(".review-suites").textContent, kept: kept.length, keptReviewer: kept[0]?.reviewer, keptLabels: Object.keys(kept[0]?.labels || {}).length };
+  });
+  check(L("검수: 다른 사람으로 새로 시작 → 빈 상태, 이전 답은 보관"), fresh.name === "" && fresh.pills.includes("0 / 30") && fresh.kept === 1 && fresh.keptReviewer === "점검용" && fresh.keptLabels === 1, JSON.stringify(fresh));
+  await rv.click("#btn-result");
+  await rv.waitForSelector("#review-kept");
+  const afterFresh = JSON.parse(await rv.inputValue("#export"));
+  const keptText = await rv.textContent("#review-kept");
+  check(L("검수: 새 결과는 비어 있고, 보관된 이전 검수는 이름·건수만 보임"), Object.keys(afterFresh.labels).length === 0 && keptText.includes("점검용") && keptText.includes("1건") && !keptText.includes("grounded"));
+  await noHScroll(rv, L("검수 결과(보관된 이전 검수)"));
   await rv.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("bd.review.")).forEach((k) => localStorage.removeItem(k)));
   await rv.close();
 
