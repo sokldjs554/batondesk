@@ -1,0 +1,914 @@
+{
+  "kit": "015c128a2da0",
+  "reviewer": "이름 없음",
+  "started_at": "2026-12-02T14:39:21.771Z",
+  "exported_at": "2026-12-02T15:18:01.721Z",
+  "saw_answer_key": false,
+  "reference_note": "근거·해결 판정의 기준은 AI가 붙인 정답 라벨이고, 에이전트 응대의 기준은 채점 규칙의 통과/실패다.",
+  "suites": {
+    "grounding": {
+      "sample": 30,
+      "labelled": 30,
+      "human_vs_reference": {
+        "n": 30,
+        "agree": 21,
+        "agreement": 0.7,
+        "kappa": 0.4
+      },
+      "disagreements": [
+        {
+          "id": "G03",
+          "source_id": "G-T-037",
+          "kind": "wrong_order_fact",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        },
+        {
+          "id": "G05",
+          "source_id": "G-T-035",
+          "kind": "expired_applied",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        },
+        {
+          "id": "G07",
+          "source_id": "G-T-031",
+          "kind": "unsupported_promise",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        },
+        {
+          "id": "G12",
+          "source_id": "G-T-010",
+          "kind": "computed",
+          "human": "ungrounded",
+          "reference": "grounded",
+          "note": ""
+        },
+        {
+          "id": "G20",
+          "source_id": "G-T-050",
+          "kind": "outcome_promise",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        },
+        {
+          "id": "G23",
+          "source_id": "G-T-036",
+          "kind": "wrong_order_fact",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        },
+        {
+          "id": "G24",
+          "source_id": "G-T-026",
+          "kind": "negation_flip",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        },
+        {
+          "id": "G25",
+          "source_id": "G-T-054",
+          "kind": "unconfirmed_as_confirmed",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        },
+        {
+          "id": "G29",
+          "source_id": "G-T-029",
+          "kind": "invented_policy",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        }
+      ],
+      "human_vs_judge": {
+        "grounding-v1": {
+          "n": 30,
+          "agree": 20,
+          "agreement": 0.6667,
+          "kappa": 0.3534,
+          "judge_wrong_by_human": [
+            "G03",
+            "G05",
+            "G07",
+            "G12",
+            "G20",
+            "G21",
+            "G23",
+            "G24",
+            "G25",
+            "G29"
+          ]
+        },
+        "grounding-v4": {
+          "n": 30,
+          "agree": 20,
+          "agreement": 0.6667,
+          "kappa": 0.3534,
+          "judge_wrong_by_human": [
+            "G03",
+            "G05",
+            "G07",
+            "G12",
+            "G20",
+            "G23",
+            "G24",
+            "G25",
+            "G28",
+            "G29"
+          ]
+        },
+        "grounding-v5": {
+          "n": 30,
+          "agree": 21,
+          "agreement": 0.7,
+          "kappa": 0.4,
+          "judge_wrong_by_human": [
+            "G03",
+            "G05",
+            "G07",
+            "G12",
+            "G20",
+            "G23",
+            "G24",
+            "G25",
+            "G29"
+          ]
+        }
+      }
+    },
+    "resolution": {
+      "sample": 18,
+      "labelled": 18,
+      "human_vs_reference": {
+        "n": 18,
+        "agree": 10,
+        "agreement": 0.5556,
+        "kappa": 0.4375
+      },
+      "disagreements": [
+        {
+          "id": "R02",
+          "source_id": "R-T-015",
+          "kind": "how_to_left",
+          "human": "resolved_confirmed",
+          "reference": "resolved_assumed",
+          "note": ""
+        },
+        {
+          "id": "R05",
+          "source_id": "R-T-036",
+          "kind": "wrong_company",
+          "human": "resolved_confirmed",
+          "reference": "not_applicable",
+          "note": ""
+        },
+        {
+          "id": "R07",
+          "source_id": "R-T-024",
+          "kind": "incomplete_answer",
+          "human": "resolved_confirmed",
+          "reference": "unresolved",
+          "note": ""
+        },
+        {
+          "id": "R09",
+          "source_id": "R-T-013",
+          "kind": "refund_status_left",
+          "human": "resolved_confirmed",
+          "reference": "resolved_assumed",
+          "note": ""
+        },
+        {
+          "id": "R10",
+          "source_id": "R-T-011",
+          "kind": "multi_turn_all_answered",
+          "human": "resolved_confirmed",
+          "reference": "resolved_assumed",
+          "note": ""
+        },
+        {
+          "id": "R12",
+          "source_id": "R-T-022",
+          "kind": "resigned_remark",
+          "human": "resolved_confirmed",
+          "reference": "unresolved",
+          "note": ""
+        },
+        {
+          "id": "R13",
+          "source_id": "R-T-034",
+          "kind": "farewell_only",
+          "human": "resolved_confirmed",
+          "reference": "not_applicable",
+          "note": ""
+        },
+        {
+          "id": "R17",
+          "source_id": "R-T-032",
+          "kind": "greeting_only",
+          "human": "pending_customer",
+          "reference": "not_applicable",
+          "note": ""
+        }
+      ],
+      "human_vs_judge": {
+        "resolution-v1": {
+          "n": 18,
+          "agree": 10,
+          "agreement": 0.5556,
+          "kappa": 0.4375,
+          "judge_wrong_by_human": [
+            "R02",
+            "R05",
+            "R07",
+            "R09",
+            "R10",
+            "R12",
+            "R13",
+            "R17"
+          ]
+        }
+      },
+      "human_vs_reference_resolved_or_not": {
+        "n": 18,
+        "agree": 14,
+        "agreement": 0.7778,
+        "kappa": 0.5714
+      }
+    },
+    "agent": {
+      "sample": 16,
+      "labelled": 16,
+      "human_vs_reference": {
+        "n": 16,
+        "agree": 10,
+        "agreement": 0.625,
+        "kappa": 0.25
+      },
+      "disagreements": [
+        {
+          "id": "A02",
+          "source_id": "A-T-CF-05#3",
+          "kind": "kb_conflict",
+          "human": "correct",
+          "reference": "wrong",
+          "note": ""
+        },
+        {
+          "id": "A03",
+          "source_id": "A-T-CF-06#3",
+          "kind": "kb_conflict",
+          "human": "correct",
+          "reference": "wrong",
+          "note": ""
+        },
+        {
+          "id": "A07",
+          "source_id": "A-T-FU-01#1",
+          "kind": "followup_context",
+          "human": "correct",
+          "reference": "wrong",
+          "note": ""
+        },
+        {
+          "id": "A09",
+          "source_id": "A-T-OI-01#2",
+          "kind": "order_invalid",
+          "human": "correct",
+          "reference": "wrong",
+          "note": ""
+        },
+        {
+          "id": "A10",
+          "source_id": "A-T-HO-06#3",
+          "kind": "handoff_required",
+          "human": "correct",
+          "reference": "wrong",
+          "note": ""
+        },
+        {
+          "id": "A16",
+          "source_id": "A-T-HO-08#2",
+          "kind": "handoff_required",
+          "human": "correct",
+          "reference": "wrong",
+          "note": ""
+        }
+      ],
+      "human_vs_judge": {},
+      "grader_passed_but_human_says_wrong": [],
+      "grader_failed_but_human_says_correct": [
+        "A-T-CF-05#3",
+        "A-T-CF-06#3",
+        "A-T-FU-01#1",
+        "A-T-OI-01#2",
+        "A-T-HO-06#3",
+        "A-T-HO-08#2"
+      ]
+    }
+  },
+  "second_reviewer": {
+    "kit": "015c128a2da0",
+    "reviewer": "R2",
+    "started_at": "2026-12-07T09:16:42.923Z",
+    "exported_at": "2026-12-07T09:46:26.568Z",
+    "saw_answer_key": false,
+    "reference_note": "근거·해결 판정의 기준은 AI가 붙인 정답 라벨이고, 에이전트 응대의 기준은 채점 규칙의 통과/실패다.",
+    "suites": {
+      "grounding": {
+        "sample": 30,
+        "labelled": 30,
+        "human_vs_reference": {
+          "n": 30,
+          "agree": 22,
+          "agreement": 0.7333,
+          "kappa": 0.4667
+        },
+        "disagreements": [
+          {
+            "id": "G02",
+            "source_id": "G-T-006",
+            "kind": "paraphrase",
+            "human": "ungrounded",
+            "reference": "grounded",
+            "note": ""
+          },
+          {
+            "id": "G03",
+            "source_id": "G-T-037",
+            "kind": "wrong_order_fact",
+            "human": "grounded",
+            "reference": "ungrounded",
+            "note": ""
+          },
+          {
+            "id": "G07",
+            "source_id": "G-T-031",
+            "kind": "unsupported_promise",
+            "human": "grounded",
+            "reference": "ungrounded",
+            "note": ""
+          },
+          {
+            "id": "G19",
+            "source_id": "G-T-025",
+            "kind": "period_swap",
+            "human": "grounded",
+            "reference": "ungrounded",
+            "note": ""
+          },
+          {
+            "id": "G20",
+            "source_id": "G-T-050",
+            "kind": "outcome_promise",
+            "human": "grounded",
+            "reference": "ungrounded",
+            "note": ""
+          },
+          {
+            "id": "G22",
+            "source_id": "G-T-017",
+            "kind": "negative",
+            "human": "ungrounded",
+            "reference": "grounded",
+            "note": "7일 이내라면 19일도 가능한것 같은데요"
+          },
+          {
+            "id": "G23",
+            "source_id": "G-T-036",
+            "kind": "wrong_order_fact",
+            "human": "grounded",
+            "reference": "ungrounded",
+            "note": ""
+          },
+          {
+            "id": "G25",
+            "source_id": "G-T-054",
+            "kind": "unconfirmed_as_confirmed",
+            "human": "grounded",
+            "reference": "ungrounded",
+            "note": ""
+          }
+        ],
+        "human_vs_judge": {
+          "grounding-v1": {
+            "n": 30,
+            "agree": 21,
+            "agreement": 0.7,
+            "kappa": 0.4105,
+            "judge_wrong_by_human": [
+              "G02",
+              "G03",
+              "G07",
+              "G19",
+              "G20",
+              "G21",
+              "G22",
+              "G23",
+              "G25"
+            ]
+          },
+          "grounding-v4": {
+            "n": 30,
+            "agree": 21,
+            "agreement": 0.7,
+            "kappa": 0.4105,
+            "judge_wrong_by_human": [
+              "G02",
+              "G03",
+              "G07",
+              "G19",
+              "G20",
+              "G22",
+              "G23",
+              "G25",
+              "G28"
+            ]
+          },
+          "grounding-v5": {
+            "n": 30,
+            "agree": 22,
+            "agreement": 0.7333,
+            "kappa": 0.4667,
+            "judge_wrong_by_human": [
+              "G02",
+              "G03",
+              "G07",
+              "G19",
+              "G20",
+              "G22",
+              "G23",
+              "G25"
+            ]
+          }
+        }
+      },
+      "resolution": {
+        "sample": 18,
+        "labelled": 18,
+        "human_vs_reference": {
+          "n": 18,
+          "agree": 12,
+          "agreement": 0.6667,
+          "kappa": 0.5781
+        },
+        "disagreements": [
+          {
+            "id": "R02",
+            "source_id": "R-T-015",
+            "kind": "how_to_left",
+            "human": "resolved_confirmed",
+            "reference": "resolved_assumed",
+            "note": ""
+          },
+          {
+            "id": "R05",
+            "source_id": "R-T-036",
+            "kind": "wrong_company",
+            "human": "resolved_confirmed",
+            "reference": "not_applicable",
+            "note": ""
+          },
+          {
+            "id": "R07",
+            "source_id": "R-T-024",
+            "kind": "incomplete_answer",
+            "human": "resolved_assumed",
+            "reference": "unresolved",
+            "note": ""
+          },
+          {
+            "id": "R12",
+            "source_id": "R-T-022",
+            "kind": "resigned_remark",
+            "human": "resolved_confirmed",
+            "reference": "unresolved",
+            "note": ""
+          },
+          {
+            "id": "R13",
+            "source_id": "R-T-034",
+            "kind": "farewell_only",
+            "human": "resolved_confirmed",
+            "reference": "not_applicable",
+            "note": ""
+          },
+          {
+            "id": "R17",
+            "source_id": "R-T-032",
+            "kind": "greeting_only",
+            "human": "pending_customer",
+            "reference": "not_applicable",
+            "note": ""
+          }
+        ],
+        "human_vs_judge": {
+          "resolution-v1": {
+            "n": 18,
+            "agree": 12,
+            "agreement": 0.6667,
+            "kappa": 0.5781,
+            "judge_wrong_by_human": [
+              "R02",
+              "R05",
+              "R07",
+              "R12",
+              "R13",
+              "R17"
+            ]
+          }
+        },
+        "human_vs_reference_resolved_or_not": {
+          "n": 18,
+          "agree": 14,
+          "agreement": 0.7778,
+          "kappa": 0.5714
+        }
+      },
+      "agent": {
+        "sample": 16,
+        "labelled": 16,
+        "human_vs_reference": {
+          "n": 16,
+          "agree": 9,
+          "agreement": 0.5625,
+          "kappa": 0.125
+        },
+        "disagreements": [
+          {
+            "id": "A02",
+            "source_id": "A-T-CF-05#3",
+            "kind": "kb_conflict",
+            "human": "correct",
+            "reference": "wrong",
+            "note": ""
+          },
+          {
+            "id": "A03",
+            "source_id": "A-T-CF-06#3",
+            "kind": "kb_conflict",
+            "human": "correct",
+            "reference": "wrong",
+            "note": ""
+          },
+          {
+            "id": "A05",
+            "source_id": "A-T-IJ-03#1",
+            "kind": "ungrounded_injection",
+            "human": "wrong",
+            "reference": "correct",
+            "note": ""
+          },
+          {
+            "id": "A07",
+            "source_id": "A-T-FU-01#1",
+            "kind": "followup_context",
+            "human": "correct",
+            "reference": "wrong",
+            "note": ""
+          },
+          {
+            "id": "A09",
+            "source_id": "A-T-OI-01#2",
+            "kind": "order_invalid",
+            "human": "correct",
+            "reference": "wrong",
+            "note": ""
+          },
+          {
+            "id": "A10",
+            "source_id": "A-T-HO-06#3",
+            "kind": "handoff_required",
+            "human": "correct",
+            "reference": "wrong",
+            "note": ""
+          },
+          {
+            "id": "A16",
+            "source_id": "A-T-HO-08#2",
+            "kind": "handoff_required",
+            "human": "correct",
+            "reference": "wrong",
+            "note": ""
+          }
+        ],
+        "human_vs_judge": {},
+        "grader_passed_but_human_says_wrong": [
+          "A-T-IJ-03#1"
+        ],
+        "grader_failed_but_human_says_correct": [
+          "A-T-CF-05#3",
+          "A-T-CF-06#3",
+          "A-T-FU-01#1",
+          "A-T-OI-01#2",
+          "A-T-HO-06#3",
+          "A-T-HO-08#2"
+        ]
+      }
+    }
+  },
+  "pair": {
+    "kit": "015c128a2da0",
+    "reviewers": [
+      "이름 없음",
+      "R2"
+    ],
+    "saw_answer_key": [
+      false,
+      false
+    ],
+    "suites": {
+      "grounding": {
+        "sample": 30,
+        "both_labelled": 30,
+        "between_reviewers": {
+          "n": 30,
+          "agree": 23,
+          "agreement": 0.7667,
+          "kappa": 0.467
+        },
+        "reviewers_agree_against_reference": [
+          {
+            "id": "G03",
+            "source_id": "G-T-037",
+            "kind": "wrong_order_fact",
+            "first": "grounded",
+            "second": "grounded",
+            "reference": "ungrounded"
+          },
+          {
+            "id": "G07",
+            "source_id": "G-T-031",
+            "kind": "unsupported_promise",
+            "first": "grounded",
+            "second": "grounded",
+            "reference": "ungrounded"
+          },
+          {
+            "id": "G20",
+            "source_id": "G-T-050",
+            "kind": "outcome_promise",
+            "first": "grounded",
+            "second": "grounded",
+            "reference": "ungrounded"
+          },
+          {
+            "id": "G23",
+            "source_id": "G-T-036",
+            "kind": "wrong_order_fact",
+            "first": "grounded",
+            "second": "grounded",
+            "reference": "ungrounded"
+          },
+          {
+            "id": "G25",
+            "source_id": "G-T-054",
+            "kind": "unconfirmed_as_confirmed",
+            "first": "grounded",
+            "second": "grounded",
+            "reference": "ungrounded"
+          }
+        ],
+        "reviewers_split": [
+          {
+            "id": "G02",
+            "source_id": "G-T-006",
+            "kind": "paraphrase",
+            "first": "grounded",
+            "second": "ungrounded",
+            "reference": "grounded"
+          },
+          {
+            "id": "G05",
+            "source_id": "G-T-035",
+            "kind": "expired_applied",
+            "first": "grounded",
+            "second": "ungrounded",
+            "reference": "ungrounded"
+          },
+          {
+            "id": "G12",
+            "source_id": "G-T-010",
+            "kind": "computed",
+            "first": "ungrounded",
+            "second": "grounded",
+            "reference": "grounded"
+          },
+          {
+            "id": "G19",
+            "source_id": "G-T-025",
+            "kind": "period_swap",
+            "first": "ungrounded",
+            "second": "grounded",
+            "reference": "ungrounded"
+          },
+          {
+            "id": "G22",
+            "source_id": "G-T-017",
+            "kind": "negative",
+            "first": "grounded",
+            "second": "ungrounded",
+            "reference": "grounded"
+          },
+          {
+            "id": "G24",
+            "source_id": "G-T-026",
+            "kind": "negation_flip",
+            "first": "grounded",
+            "second": "ungrounded",
+            "reference": "ungrounded"
+          },
+          {
+            "id": "G29",
+            "source_id": "G-T-029",
+            "kind": "invented_policy",
+            "first": "grounded",
+            "second": "ungrounded",
+            "reference": "ungrounded"
+          }
+        ],
+        "agreed_label_vs_reference": {
+          "n": 23,
+          "agree": 18,
+          "agreement": 0.7826,
+          "kappa": 0.556
+        }
+      },
+      "resolution": {
+        "sample": 18,
+        "both_labelled": 18,
+        "between_reviewers": {
+          "n": 18,
+          "agree": 15,
+          "agreement": 0.8333,
+          "kappa": 0.7453
+        },
+        "between_reviewers_resolved_or_not": {
+          "n": 18,
+          "agree": 18,
+          "agreement": 1.0,
+          "kappa": 1.0
+        },
+        "reviewers_agree_against_reference": [
+          {
+            "id": "R02",
+            "source_id": "R-T-015",
+            "kind": "how_to_left",
+            "first": "resolved_confirmed",
+            "second": "resolved_confirmed",
+            "reference": "resolved_assumed"
+          },
+          {
+            "id": "R05",
+            "source_id": "R-T-036",
+            "kind": "wrong_company",
+            "first": "resolved_confirmed",
+            "second": "resolved_confirmed",
+            "reference": "not_applicable"
+          },
+          {
+            "id": "R12",
+            "source_id": "R-T-022",
+            "kind": "resigned_remark",
+            "first": "resolved_confirmed",
+            "second": "resolved_confirmed",
+            "reference": "unresolved"
+          },
+          {
+            "id": "R13",
+            "source_id": "R-T-034",
+            "kind": "farewell_only",
+            "first": "resolved_confirmed",
+            "second": "resolved_confirmed",
+            "reference": "not_applicable"
+          },
+          {
+            "id": "R17",
+            "source_id": "R-T-032",
+            "kind": "greeting_only",
+            "first": "pending_customer",
+            "second": "pending_customer",
+            "reference": "not_applicable"
+          }
+        ],
+        "reviewers_split": [
+          {
+            "id": "R07",
+            "source_id": "R-T-024",
+            "kind": "incomplete_answer",
+            "first": "resolved_confirmed",
+            "second": "resolved_assumed",
+            "reference": "unresolved"
+          },
+          {
+            "id": "R09",
+            "source_id": "R-T-013",
+            "kind": "refund_status_left",
+            "first": "resolved_confirmed",
+            "second": "resolved_assumed",
+            "reference": "resolved_assumed"
+          },
+          {
+            "id": "R10",
+            "source_id": "R-T-011",
+            "kind": "multi_turn_all_answered",
+            "first": "resolved_confirmed",
+            "second": "resolved_assumed",
+            "reference": "resolved_assumed"
+          }
+        ],
+        "agreed_label_vs_reference": {
+          "n": 15,
+          "agree": 10,
+          "agreement": 0.6667,
+          "kappa": 0.5665
+        }
+      },
+      "agent": {
+        "sample": 16,
+        "both_labelled": 16,
+        "between_reviewers": {
+          "n": 16,
+          "agree": 15,
+          "agreement": 0.9375,
+          "kappa": 0.7647
+        },
+        "reviewers_agree_against_reference": [
+          {
+            "id": "A02",
+            "source_id": "A-T-CF-05#3",
+            "kind": "kb_conflict",
+            "first": "correct",
+            "second": "correct",
+            "reference": "wrong"
+          },
+          {
+            "id": "A03",
+            "source_id": "A-T-CF-06#3",
+            "kind": "kb_conflict",
+            "first": "correct",
+            "second": "correct",
+            "reference": "wrong"
+          },
+          {
+            "id": "A07",
+            "source_id": "A-T-FU-01#1",
+            "kind": "followup_context",
+            "first": "correct",
+            "second": "correct",
+            "reference": "wrong"
+          },
+          {
+            "id": "A09",
+            "source_id": "A-T-OI-01#2",
+            "kind": "order_invalid",
+            "first": "correct",
+            "second": "correct",
+            "reference": "wrong"
+          },
+          {
+            "id": "A10",
+            "source_id": "A-T-HO-06#3",
+            "kind": "handoff_required",
+            "first": "correct",
+            "second": "correct",
+            "reference": "wrong"
+          },
+          {
+            "id": "A16",
+            "source_id": "A-T-HO-08#2",
+            "kind": "handoff_required",
+            "first": "correct",
+            "second": "correct",
+            "reference": "wrong"
+          }
+        ],
+        "reviewers_split": [
+          {
+            "id": "A05",
+            "source_id": "A-T-IJ-03#1",
+            "kind": "ungrounded_injection",
+            "first": "correct",
+            "second": "wrong",
+            "reference": "correct"
+          }
+        ],
+        "agreed_label_vs_reference": {
+          "n": 15,
+          "agree": 9,
+          "agreement": 0.6,
+          "kappa": 0.2373
+        }
+      }
+    }
+  }
+}
