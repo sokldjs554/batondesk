@@ -437,6 +437,94 @@ async function run(name, viewport) {
   check(L("(h) 로그아웃: 다시 자기 것만"), afterLogout === 0);
   await otherContext.close();
 
+  // 문서 사이트(/docs): docs/ 의 마크다운을 그대로 보여 주는 화면. 위쪽 탭 + 왼쪽 목록 + 본문 + 오른쪽 목차 + 검색.
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const docs = await context.newPage();
+  docs.on("console", (msg) => {
+    // 그림 라이브러리(바깥 주소)는 아래에서 일부러 막는다. 그 요청의 실패는 오류로 세지 않는다.
+    // 맨 끝에서 일부러 여는 없는 주소(404)도 뺀다.
+    if (msg.type() === "error" && !/cdn\.jsdelivr\.net|\/docs\/%EC%97%86/.test(msg.location().url || "")) errors.push(`docs: ${msg.text()} @ ${msg.location().url || ""}`);
+  });
+  docs.on("pageerror", (err) => errors.push(`docs: ${err.message}`));
+  await docs.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
+  await page.goto(`${BASE}/`);
+  await page.waitForSelector(".topbar .nav");
+  check(L("문서: 데모 위쪽 메뉴에 문서로 가는 길이 있음"), (await page.getAttribute('.topbar .nav a[href="/docs"]', "href")) === "/docs");
+  await noHScroll(page, L("첫 화면(메뉴에 문서 추가 뒤)"));
+  await docs.goto(`${BASE}/docs`);
+  await docs.waitForSelector(".doc-card");
+  check(L("문서 첫 화면: 문서 카드 7장 + 함께 보기 3장"), (await docs.locator('.doc-card[href^="/docs/"]').count()) === 7 && (await docs.locator(".doc-card").count()) === 10);
+  check(L("문서 첫 화면: 왼쪽 목록 없이 '개요' 탭이 고른 상태"), (await docs.locator("#docs-side").count()) === 0 && (await docs.textContent(".docs-tabs a.active")) === "개요");
+  await noHScroll(docs, L("문서 첫 화면"));
+  await smallTargets(docs, L("문서 첫 화면"));
+  await shot(docs, "60-docs-home");
+  await docs.click('.doc-card[href="/docs/architecture"]');
+  await docs.waitForSelector("#prose h2");
+  const docPage = await docs.evaluate(() => ({
+    h1: document.querySelector(".docs-head h1").textContent,
+    tab: document.querySelector(".docs-tabs a.active").textContent,
+    side: document.querySelector("#docs-side a.active").textContent,
+    sideShown: getComputedStyle(document.querySelector("#docs-side")).visibility === "visible" && document.querySelector("#docs-side").getBoundingClientRect().right > 0,
+    tocShown: getComputedStyle(document.querySelector(".docs-toc")).display !== "none",
+    toc: document.querySelectorAll("#toc a").length,
+    anchors: document.querySelectorAll("#prose .h-anchor").length,
+    headings: document.querySelectorAll("#prose h2[id], #prose h3[id], #prose h4[id]").length,
+  }));
+  check(L("문서: 제목·고른 탭·목록의 지금 문서가 맞음"), docPage.h1 === "구조와 상담 흐름" && docPage.tab === "시작하기" && docPage.side === "구조와 상담 흐름", JSON.stringify(docPage));
+  check(L("문서: 절마다 주소가 붙고 목차가 있음"), docPage.toc >= 5 && docPage.anchors === docPage.headings && docPage.headings >= 5, JSON.stringify(docPage));
+  if (name === "desktop") {
+    check(L("문서: 왼쪽 목록과 오른쪽 목차가 보임"), docPage.sideShown && docPage.tocShown);
+    await docs.click('#toc a[href="#구성-요소"], #toc a[href="#%EA%B5%AC%EC%84%B1-%EC%9A%94%EC%86%8C"]');
+    await docs.waitForFunction(() => document.querySelector("#toc a.active")?.textContent === "구성 요소");
+    const top = await docs.evaluate(() => [document.getElementById("구성-요소").getBoundingClientRect().top, document.querySelector(".docs-top").getBoundingClientRect().bottom]);
+    check(L("문서: 목차를 누르면 그 절로 가고, 제목이 머리 아래에 보임"), top[0] >= top[1] && top[0] < top[1] + 80, top.join(" / "));
+  } else {
+    check(L("문서: 좁은 화면에서는 목록과 목차를 접어 둠"), !docPage.sideShown && !docPage.tocShown);
+    await docs.click("#menu-open");
+    await docs.waitForFunction(() => document.querySelector("#docs-side").getBoundingClientRect().left >= 0);
+    check(L("문서: 목록 버튼으로 문서 목록을 꺼냄"), (await docs.getAttribute("#menu-open", "aria-expanded")) === "true" && (await docs.locator("#docs-side a").count()) >= 11);
+    await smallTargets(docs, L("문서 목록(펼침)"));
+    await shot(docs, "63-docs-menu", false);
+    await docs.click("#menu-close");
+    await docs.waitForFunction(() => document.querySelector("#docs-backdrop").hidden && document.querySelector("#docs-side").getBoundingClientRect().right <= 0);
+    check(L("문서: 목록을 닫으면 본문으로 돌아옴"), (await docs.getAttribute("#menu-open", "aria-expanded")) === "false");
+  }
+  await docs.waitForFunction(() => document.querySelector("[data-mermaid]")?.dataset.rendered === "0");
+  check(L("문서: 그림 라이브러리를 못 받으면 원문을 그대로 보여 주고 그렇게 적음"), (await docs.textContent("[data-mermaid]")).includes("graph TD") && (await docs.textContent(".diagram-note")).includes("원문을 그대로"));
+  await noHScroll(docs, L("문서(구조)"));
+  await smallTargets(docs, L("문서(구조)"));
+  await shot(docs, "61-docs-page", false);
+  await docs.click("#copy-page");
+  await docs.waitForFunction(() => document.querySelector("#copy-page").textContent.includes("복사됨"));
+  const copied = await docs.evaluate(async () => [await navigator.clipboard.readText(), await (await fetch("/docs/architecture.md")).text()]);
+  check(L("문서: '페이지 복사'가 마크다운 원문을 복사함"), copied[0] === copied[1] && copied[0].startsWith("# 구조와 상담 흐름"));
+  // 검색: 서버가 만든 색인을 브라우저에서 찾는다(모델 호출 없음).
+  await docs.keyboard.press("Control+k");
+  await docs.waitForSelector("#search[open]");
+  await docs.fill("#search-input", "근거 검사");
+  await docs.waitForSelector("#search-results li");
+  const found = await docs.evaluate(() => ({ n: document.querySelectorAll("#search-results li").length, marks: document.querySelectorAll("#search-results mark").length, first: document.querySelector("#search-results li.active .hit-title").textContent, status: document.querySelector("#search-status").textContent }));
+  check(L("문서 검색: 찾은 곳을 제목·본문 조각과 함께 보여 줌"), found.n >= 5 && found.marks >= 5 && found.first.includes("근거 검사"), JSON.stringify(found));
+  await shot(docs, "62-docs-search", false);
+  await docs.fill("#search-input", "이런말은문서에없다zz");
+  await docs.waitForFunction(() => document.querySelector("#search-status").textContent.includes("찾지 못했습니다"));
+  check(L("문서 검색: 없는 말은 없다고 알림"), (await docs.locator("#search-results li").count()) === 0);
+  await docs.fill("#search-input", "D16");
+  await docs.waitForSelector("#search-results li");
+  await docs.keyboard.press("Enter");
+  await docs.waitForURL(/\/docs\/design-decisions#/);
+  await docs.waitForSelector("#prose h2");
+  check(L("문서 검색: Enter 로 그 절을 엶"), decodeURIComponent(new URL(docs.url()).hash).startsWith("#d16-") && (await docs.locator("#search[open]").count()) === 0, docs.url());
+  // 가장 긴 문서(평가): 칸이 많은 표는 표 안에서만 옆으로 밀린다.
+  await docs.goto(`${BASE}/docs/evaluation`);
+  await docs.waitForSelector("#prose .table-wrap");
+  const wide = await docs.evaluate(() => ({ tables: document.querySelectorAll("#prose .table-wrap").length, wide: document.querySelectorAll("#prose .table-wrap.wide").length, toc: document.querySelectorAll("#toc a").length }));
+  check(L("문서(평가): 표 60개 남짓과 긴 목차가 그려지고, 넓은 표는 표 안에서 밀림"), wide.tables >= 50 && wide.wide >= 1 && wide.toc >= 40, JSON.stringify(wide));
+  await noHScroll(docs, L("문서(평가)"));
+  const missing = await docs.goto(`${BASE}/docs/없는-문서`);
+  check(L("문서: 없는 주소는 404 와 돌아갈 길"), missing.status() === 404 && (await docs.locator('.home-lead a[href="/docs"]').count()) === 1);
+  await docs.close();
+
   check(L("콘솔 오류 없음"), errors.length === 0, errors.slice(0, 5).join(" || "));
   await browser.close();
 }

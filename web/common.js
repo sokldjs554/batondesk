@@ -156,6 +156,7 @@ const NAV = [
   { href: "/chat", key: "chat", label: "고객", wide: " 화면" },
   { href: "/desk", key: "desk", label: "상담원", wide: " 화면" },
   { href: "/ops", key: "ops", label: "운영", wide: " 화면" },
+  { href: "/docs", key: "docs", label: "문서" }, // 문서 사이트(구조·평가·설계·한계). 화면 틀이 따로 있다(docs.css).
 ];
 
 export async function mountChrome(active, { nav = true } = {}) {
@@ -201,7 +202,8 @@ export async function mountChrome(active, { nav = true } = {}) {
       el("span", {}, "에이전트 프롬프트 ", el("span", { class: "mono", id: "footer-prompt", text: release.prompts.agent.id })),
       el("span", { text: `지식 문서 ${release.knowledge_base.documents}건` }),
       el("a", { href: "/review", text: "사람 검수" }),
-      el("a", { href: "/docs", text: "API 문서" }),
+      el("a", { href: "/docs", text: "문서" }),
+      el("a", { href: "/api-docs", text: "API 직접 호출" }),
       el("a", { href: REPO_URL, text: "GitHub" }),
     );
   } else {

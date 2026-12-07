@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     data_dir: Path = REPO_ROOT / "data"
     prompts_dir: Path = REPO_ROOT / "prompts"
     web_dir: Path = REPO_ROOT / "web"
+    docs_dir: Path = REPO_ROOT / "docs"  # 문서 사이트(/docs)가 읽는 마크다운
     db_path: Path = REPO_ROOT / "var" / "batondesk.sqlite3"
     # Postgres 주소(postgresql://사용자:비밀번호@호스트/DB). 있으면 db_path 대신 쓴다. 비밀번호가 들어 있으니 저장소에 두지 않는다.
     database_url: SecretStr | None = None

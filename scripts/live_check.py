@@ -82,8 +82,12 @@ def main() -> int:
         "/embed-demo",
         "/review",
         "/docs",
+        "/docs/evaluation",
+        "/docs/search.json",
+        "/api-docs",
         "/example-commerce/docs",
         "/static/widget.js",
+        "/static/docs.js",
         "/static/review-items.json",
     ):
         status, _ = call(base, page)

@@ -108,8 +108,8 @@
 
 | 항목 | 상태 |
 |---|---|
-| 백엔드, 에이전트(LangChain), 판정 API, 예시 주문 시스템 | 구현. 테스트 478건 통과(모델 대역 사용). 저장소를 쓰는 37건은 Postgres 에서도 한 번 더 돈다 |
-| 화면(고객·상담원·운영·위젯) | 구현. 브라우저 점검 212항목 통과(PC 1440×900, 모바일 390×844) |
+| 백엔드, 에이전트(LangChain), 판정 API, 예시 주문 시스템 | 구현. 테스트 497건 통과(모델 대역 사용). 저장소를 쓰는 37건은 Postgres 에서도 한 번 더 돈다 |
+| 화면(고객·상담원·운영·위젯) | 구현. 브라우저 점검 254항목 통과(PC 1440×900, 모바일 390×844) |
 | 실제 모델 평가 | **실행함.** `claude-haiku-5-5`, GitHub Actions. 평가 실행 88건(2026-12-06 까지, `eval-runs` 브랜치). 그중 문서에 인용한 58건의 원자료가 `eval_results/runs/` 에 있음. 2026-11-26 까지의 25건은 모델 호출 6,547회, 추정 비용 합계 약 2.4달러였고, 그 뒤의 비용은 `docs/evaluation.md` 에 실행별로 적었다 |
 | 프롬프트 버전 비교 | **실행함.** 에이전트 v1\~v4, 근거 판정 v1\~v5 를 같은 문항으로 비교. **평가용에서 v4 는 v1 보다 통과율이 높지 않았다**(위 표). 에이전트 v5\~v11 은 고칠 문제마다 기준을 먼저 적고 개발용으로 쟀고(`docs/evaluation.md` 6.14\~6.28), 지금 서비스인 v11 을 평가용으로 한 번 쟀다(6.29). 근거 판정 v5 는 실제 실행에서 판정기가 막은 초안 44건을 읽고 만들었고, 돌리기 전에 정한 기준 다섯 개를 채운 뒤에 올렸다(첫 측정은 하나를 못 채워 올리지 않았다) — [평가 4.4](docs/evaluation.md) |
 | CI | GitHub Actions 에서 실행 중: 단위 테스트·화면 점검·이미지 빌드, 프롬프트·에이전트가 바뀌면 실제 모델 평가와 회귀 게이트 |
@@ -159,11 +159,11 @@ batondesk serve                                 # 키 없음: 모델 호출 꺼�
 ANTHROPIC_API_KEY=… batondesk serve             # 실제 모델
 ```
 
-<http://localhost:8000> → 고객 화면(`/chat`) → 상담원 화면(`/desk`) → 운영 화면(`/ops`). API 문서는 `/docs`.
+<http://localhost:8000> → 고객 화면(`/chat`) → 상담원 화면(`/desk`) → 운영 화면(`/ops`). 문서 사이트는 `/docs`, API 를 직접 불러 보는 화면(Swagger)은 `/api-docs`.
 
 ```bash
-pytest                                             # 테스트 478건 (BATONDESK_TEST_DATABASE_URL 이 있으면 Postgres 에서 37건 더)
-tests/e2e/run.sh                                   # 브라우저 화면 점검 212항목(서버 3종)
+pytest                                             # 테스트 497건 (BATONDESK_TEST_DATABASE_URL 이 있으면 Postgres 에서 37건 더)
+tests/e2e/run.sh                                   # 브라우저 화면 점검 254항목(서버 3종)
 python -m batondesk.evals retrieval --split test   # 검색 평가
 docker build -t batondesk . && docker run -p 8000:8000 batondesk
 ```
@@ -205,6 +205,7 @@ data/recordings/  실제 모델로 만든 상담 기록 8건     eval_results/  
 
 | 문서 | 내용 |
 |---|---|
+| [문서 사이트](https://batondesk.onrender.com/docs) | 아래 문서 가운데 7개(구조, API, 평가, 사람 검수, 사용자 평가, 설계 결정, 한계)를 데모에서 읽는 화면. 같은 마크다운 파일을 그대로 보여 준다(검색, 절 목차) |
 | [공고 대조표](docs/job-posting-map.md) | 공고의 업무·자격·우대 항목별 구현 여부와 근거 |
 | [구조와 상담 흐름](docs/architecture.md) | 7단계 흐름, 턴 상태 루프, 핵심 코드 위치, 데이터 구분 |
 | [설계 결정](docs/design-decisions.md) | 고른 것과 버린 것, 쓴 기술과 검토만 한 기술 |

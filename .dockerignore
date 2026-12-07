@@ -2,7 +2,8 @@
 .venv
 var
 tests
-docs
+docs/*
+!docs/*.md
 **/__pycache__
 *.sqlite3*
 node_modules

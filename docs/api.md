@@ -2,7 +2,7 @@
 
 > 모든 주문·고객·정책 데이터는 가상의 예시 쇼핑몰 "바통마켓"의 **예시 데이터**입니다. 데모 서버라 인증이 없습니다.
 
-- 대화형 문서(Swagger): 서버의 `/docs`, 예시 주문 시스템은 `/example-commerce/docs`
+- 대화형 문서(Swagger): 서버의 `/api-docs`, 예시 주문 시스템은 `/example-commerce/docs`. 서버의 `/docs` 는 이 글을 포함한 문서 사이트다
 - 아래 표는 `python scripts/gen_api_doc.py` 가 앱의 OpenAPI 스키마에서 만들어 넣는다. CI가 표와 코드가 같은지 확인한다.
 
 ## 엔드포인트

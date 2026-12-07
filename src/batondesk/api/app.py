@@ -12,6 +12,7 @@ from starlette.responses import Response
 
 from batondesk import __version__
 from batondesk.api import auth
+from batondesk.api.docsite import create_docs_router
 from batondesk.api.routers import conversations, handoffs, knowledge, ops
 from batondesk.llm.base import LLMClient
 from batondesk.obs.logging import configure_logging, log_event
@@ -24,6 +25,7 @@ DESCRIPTION = """
 
 - 주문·고객·정책은 가상의 예시 쇼핑몰 "바통마켓"의 **예시 데이터**입니다.
 - `/example-commerce` 아래는 에이전트의 도구가 호출하는 **예시 주문 시스템**입니다(별도 문서: `/example-commerce/docs`).
+- 이 화면은 API 를 직접 불러 보는 곳입니다. 구조·평가·설계를 적은 글은 `/docs` 에 있습니다.
 - 데모 서버라 인증이 없습니다.
 """
 
@@ -72,7 +74,15 @@ def create_app(settings: Settings | None = None, *, llm: LLMClient | None = None
         finally:
             await service.aclose()
 
-    app = FastAPI(title="BatonDesk API", version=__version__, description=DESCRIPTION, lifespan=lifespan)
+    # /docs 는 문서 사이트가 쓴다. API 를 직접 불러 보는 화면(Swagger)은 /api-docs 로 옮겼다.
+    app = FastAPI(
+        title="BatonDesk API",
+        version=__version__,
+        description=DESCRIPTION,
+        lifespan=lifespan,
+        docs_url="/api-docs",
+        swagger_ui_oauth2_redirect_url="/api-docs/oauth2-redirect",
+    )
 
     @app.exception_handler(ServiceError)
     async def service_error(_: Request, exc: ServiceError) -> JSONResponse:
@@ -85,6 +95,7 @@ def create_app(settings: Settings | None = None, *, llm: LLMClient | None = None
     app.include_router(ops.router)
     app.include_router(ops.demo)
     app.include_router(ops.channels)
+    app.include_router(create_docs_router(settings))
 
     def page(filename: str):  # type: ignore[no-untyped-def]
         async def serve() -> FileResponse:
