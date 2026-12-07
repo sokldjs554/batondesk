@@ -108,8 +108,8 @@
 
 | 항목 | 상태 |
 |---|---|
-| 백엔드, 에이전트(LangChain), 판정 API, 예시 주문 시스템 | 구현. 테스트 466건 통과(모델 대역 사용). 저장소를 쓰는 26건은 Postgres 에서도 한 번 더 돈다 |
-| 화면(고객·상담원·운영·위젯) | 구현. 브라우저 점검 178항목 통과(PC 1440×900, 모바일 390×844) |
+| 백엔드, 에이전트(LangChain), 판정 API, 예시 주문 시스템 | 구현. 테스트 478건 통과(모델 대역 사용). 저장소를 쓰는 37건은 Postgres 에서도 한 번 더 돈다 |
+| 화면(고객·상담원·운영·위젯) | 구현. 브라우저 점검 198항목 통과(PC 1440×900, 모바일 390×844) |
 | 실제 모델 평가 | **실행함.** `claude-haiku-5-5`, GitHub Actions. 평가 실행 88건(2026-12-06 까지, `eval-runs` 브랜치). 그중 문서에 인용한 58건의 원자료가 `eval_results/runs/` 에 있음. 2026-11-26 까지의 25건은 모델 호출 6,547회, 추정 비용 합계 약 2.4달러였고, 그 뒤의 비용은 `docs/evaluation.md` 에 실행별로 적었다 |
 | 프롬프트 버전 비교 | **실행함.** 에이전트 v1\~v4, 근거 판정 v1\~v5 를 같은 문항으로 비교. **평가용에서 v4 는 v1 보다 통과율이 높지 않았다**(위 표). 에이전트 v5\~v11 은 고칠 문제마다 기준을 먼저 적고 개발용으로 쟀고(`docs/evaluation.md` 6.14\~6.28), 지금 서비스인 v11 을 평가용으로 한 번 쟀다(6.29). 근거 판정 v5 는 실제 실행에서 판정기가 막은 초안 44건을 읽고 만들었고, 돌리기 전에 정한 기준 다섯 개를 채운 뒤에 올렸다(첫 측정은 하나를 못 채워 올리지 않았다) — [평가 4.4](docs/evaluation.md) |
 | CI | GitHub Actions 에서 실행 중: 단위 테스트·화면 점검·이미지 빌드, 프롬프트·에이전트가 바뀌면 실제 모델 평가와 회귀 게이트 |
@@ -162,8 +162,8 @@ ANTHROPIC_API_KEY=… batondesk serve             # 실제 모델
 <http://localhost:8000> → 고객 화면(`/chat`) → 상담원 화면(`/desk`) → 운영 화면(`/ops`). API 문서는 `/docs`.
 
 ```bash
-pytest                                             # 테스트 466건 (BATONDESK_TEST_DATABASE_URL 이 있으면 Postgres 에서 26건 더)
-tests/e2e/run.sh                                   # 브라우저 화면 점검 178항목(서버 3종)
+pytest                                             # 테스트 478건 (BATONDESK_TEST_DATABASE_URL 이 있으면 Postgres 에서 37건 더)
+tests/e2e/run.sh                                   # 브라우저 화면 점검 198항목(서버 3종)
 python -m batondesk.evals retrieval --split test   # 검색 평가
 docker build -t batondesk . && docker run -p 8000:8000 batondesk
 ```
@@ -175,6 +175,7 @@ docker build -t batondesk . && docker run -p 8000:8000 batondesk
 - **지금 상태**: 실제 모델 호출이 켜져 있다(2026-11-27 확인). 하루 추정 비용 상한(기본 1.5달러)과 시간당 요청 수 상한이 걸려 있고, 넘으면 새 문의를 받지 않는다. 서버에 `ANTHROPIC_API_KEY` 가 없으면 "모델 호출 꺼짐"으로 뜨고 첫 화면이 저장된 상담 기록으로 안내한다.
 - **배포 검사**: push 마다 `live-gate` 워크플로가 (1) 공개 주소의 `/v1/release` 가 그 커밋을 서빙할 때까지 기다린 뒤 API 를 검사하고, (2) 실제 브라우저로 PC·모바일 화면을 열어 보고, (3) 결과와 캡처를 `live-checks` 브랜치의 `<커밋>-<실행 번호>/` 에 남긴다. 수동 실행에서 `with_model` 을 켜면 실제 모델에 문의 한 건을 보낸다.
 - **판정 API(Vercel Functions)**: <https://batondesk-judge.vercel.app> (문서 `/docs`). 근거 일치·해결 여부 판정 API 두 개만 서버리스로 따로 올렸다(`api/`, `vercel.json`). 대화 DB가 없는 판정 API만 서버리스에 맞기 때문이다. 배포 순서와 비용 보호: [docs/deploy-vercel.md](docs/deploy-vercel.md).
+- **누가 무엇을 보나**: 상담원·운영 화면에는 그 브라우저에서 만든 대화와 저장된 예시 기록만 나온다. 관리자 비밀번호(`BATONDESK_ADMIN_PASSWORD`)로 로그인하면 전부 보인다. 사용자 계정은 없다 — [docs/limitations.md](docs/limitations.md)
 - **대화 기록**: 기본은 컨테이너 안의 SQLite 라 재배포하면 지워진다. `BATONDESK_DATABASE_URL` 을 넣으면 Postgres 에 두어 남는다(스키마 버전 관리, 30일 보관). 공개 데모에는 아직 연결하지 않았다 — [docs/deploy-postgres.md](docs/deploy-postgres.md)
 - 다른 곳에 직접 올리려면: <https://render.com/deploy?repo=https://github.com/sokldjs554/batondesk> 에서 Blueprint 로 연결한다.
 

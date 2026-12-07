@@ -19,7 +19,7 @@ from collections import Counter
 from typing import Any
 
 from batondesk.agent.protocol import HANDOFF_REASON_LABEL
-from batondesk.store.repo import Repo
+from batondesk.store.repo import VISIBLE_TO_OWNER, Repo
 
 
 def percentile(values: list[float], q: float) -> float | None:
@@ -42,9 +42,18 @@ def _dist(values: list[float]) -> dict[str, Any]:
     }
 
 
-def compute_metrics(repo: Repo, source: str | None = None) -> dict[str, Any]:
-    params: tuple[Any, ...] = (source,) if source else ()
-    where = "WHERE c.source = ?" if source else ""
+def compute_metrics(repo: Repo, source: str | None = None, owner_key: str | None = None) -> dict[str, Any]:
+    """`owner_key` 를 주면 그 방문자가 만든 대화와 저장된 예시 기록만으로 계산한다."""
+    conditions: list[str] = []
+    values: list[Any] = []
+    if source:
+        conditions.append("c.source = ?")
+        values.append(source)
+    if owner_key is not None:
+        conditions.append(VISIBLE_TO_OWNER.format(c="c"))
+        values.append(owner_key)
+    params = tuple(values)
+    where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     conversations = repo.db.all(f"SELECT c.* FROM conversations c {where}", params)
     turns = repo.db.all(f"SELECT t.* FROM turns t JOIN conversations c ON c.id = t.conversation_id {where} ORDER BY t.id", params)
     handoffs = repo.db.all(
@@ -56,7 +65,7 @@ def compute_metrics(repo: Repo, source: str | None = None) -> dict[str, Any]:
         f"""SELECT COUNT(m.id) AS total, COUNT(DISTINCT c.id) AS conversations
             FROM conversations c
             LEFT JOIN messages m ON m.conversation_id = c.id AND m.role = 'ai'
-            {where} {"AND" if source else "WHERE"}
+            {where} {"AND" if conditions else "WHERE"}
                 (c.turn_count >= 1 OR EXISTS (
                     SELECT 1 FROM handoffs h WHERE h.conversation_id = c.id
                 ))""",

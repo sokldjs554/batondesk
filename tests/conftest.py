@@ -117,5 +117,7 @@ def client(settings: Settings, llm: QueueLLM, db: Store) -> Iterator[TestClient]
     app = create_app(settings, llm=llm, db=db)
     with TestClient(app) as test_client:
         app.state.service.resolution_inline = True
+        # API 로 만든 대화는 방문자마다 따로인 샌드박스를 쓴다. 그 샌드박스들의 "오늘"도 고정한다.
+        app.state.service.commerce_store.default_fixed_now = FIXED_NOW
         app.state.service.commerce_store.reset("demo", fixed_now=FIXED_NOW)
         yield test_client

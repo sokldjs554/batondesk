@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
 
 from batondesk import __version__
+from batondesk.api import auth
 from batondesk.api.routers import conversations, handoffs, knowledge, ops
 from batondesk.llm.base import LLMClient
 from batondesk.obs.logging import configure_logging, log_event
@@ -77,6 +78,7 @@ def create_app(settings: Settings | None = None, *, llm: LLMClient | None = None
     async def service_error(_: Request, exc: ServiceError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content={"error": {"code": exc.code, "message": exc.message}})
 
+    app.include_router(auth.router)
     app.include_router(conversations.router)
     app.include_router(handoffs.router)
     app.include_router(knowledge.router)

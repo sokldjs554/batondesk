@@ -211,12 +211,14 @@ class CommerceStore:
         self._seed = json.loads(seed_path.read_text(encoding="utf-8"))
         self._sandboxes: OrderedDict[str, Sandbox] = OrderedDict()
         self._lock = threading.Lock()
+        # 새로 만드는 샌드박스의 시계. 테스트가 "오늘"을 고정할 때 쓴다(방문자마다 샌드박스가 따로 생기므로).
+        self.default_fixed_now: datetime | None = None
 
     def sandbox(self, sandbox_id: str = "demo") -> Sandbox:
         with self._lock:
             sb = self._sandboxes.get(sandbox_id)
             if sb is None:
-                sb = Sandbox(self._seed)
+                sb = Sandbox(self._seed, fixed_now=self.default_fixed_now)
                 self._sandboxes[sandbox_id] = sb
                 while len(self._sandboxes) > MAX_SANDBOXES:
                     oldest = next(iter(self._sandboxes))

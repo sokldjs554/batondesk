@@ -1645,6 +1645,13 @@ button.source-chip.tool:hover {
   font-size: var(--fs-xs);
 }
 
+/* 입력창 아래 한 줄: 대화가 저장되고 언제 지워지는지 */
+.chat-keep {
+  padding: 0 16px 12px;
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+}
+
 .composer-meta .err {
   color: var(--coral-deep);
   font-weight: 600;
@@ -2021,6 +2028,55 @@ button.source-chip.tool:hover {
   box-shadow: var(--float);
 }
 
+/* 가운데 뜨는 작은 창(관리자 로그인) */
+.sheet-back.center {
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.sheet-narrow {
+  width: min(400px, 100%);
+  height: auto;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+
+.sheet-narrow .sheet-head h3 {
+  margin-top: 0;
+}
+
+.login-form {
+  display: grid;
+  gap: 10px;
+}
+
+.login-form label {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.login-input {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--ink);
+}
+
+.login-input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.login-error {
+  min-height: 1.4em;
+  color: var(--coral-deep);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
 .sheet-head {
   display: flex;
   align-items: flex-start;
@@ -2090,6 +2146,37 @@ button.source-chip.tool:hover {
   justify-content: space-between;
   gap: 14px;
   padding-top: 12px;
+}
+
+/* 지금 누구의 대화가 보이는지(방문자 / 관리자) */
+.viewer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 14px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--line-mid);
+  border-radius: var(--r-md);
+  background: var(--white);
+  font-size: var(--fs-md);
+}
+
+.viewer-bar[data-role="admin"] {
+  border-color: var(--butter-line);
+  background: var(--butter-tint);
+}
+
+.viewer-bar .viewer-text {
+  flex: 1;
+  min-width: 220px;
+  padding: 6px 0;
+  color: var(--ink-soft);
+}
+
+.viewer-bar[data-role="admin"] .viewer-text {
+  color: var(--ink);
+  font-weight: 500;
 }
 
 .desk-head h1,
@@ -2546,7 +2633,7 @@ button.source-chip.tool:hover {
 
 .log-row {
   display: grid;
-  grid-template-columns: 84px 170px 1fr;
+  grid-template-columns: 104px 170px 1fr;
   gap: 10px;
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);

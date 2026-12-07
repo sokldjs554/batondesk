@@ -131,7 +131,17 @@ class Migration:
         return [s.strip() for s in rendered.split(";") if s.strip()]
 
 
+# 대화를 만든 방문자를 가리키는 열. 값은 방문자 쿠키의 해시다(쿠키 자체를 두지 않는다).
+# 비어 있으면(웹훅·Sendbird 로 들어온 대화, 이 열이 생기기 전의 대화) 관리자만 목록에서 본다.
+OWNER_KEY = """
+ALTER TABLE conversations ADD COLUMN owner_key TEXT;
+CREATE INDEX IF NOT EXISTS idx_conversations_owner ON conversations (owner_key, updated_at)
+"""
+
 # 1 은 버전 관리를 넣기 전부터 있던 스키마다. IF NOT EXISTS 라서, 버전 표 없이 만들어진 SQLite 파일에도 그대로 얹힌다.
-MIGRATIONS: tuple[Migration, ...] = (Migration(1, "baseline", BASELINE),)
+MIGRATIONS: tuple[Migration, ...] = (
+    Migration(1, "baseline", BASELINE),
+    Migration(2, "conversation_owner", OWNER_KEY),
+)
 
 SCHEMA_VERSION = MIGRATIONS[-1].version

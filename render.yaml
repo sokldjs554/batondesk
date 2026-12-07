@@ -21,6 +21,10 @@ services:
       # Postgres 주소(비밀번호가 들어 있다). 대시보드에서 직접 넣는다. 비워 두면 SQLite.
       - key: BATONDESK_DATABASE_URL
         sync: false
+      # 관리자 비밀번호. 대시보드에서 직접 넣는다. 넣으면 상담원·운영 화면에 관리자 로그인이 생기고,
+      # 로그인한 사람은 모든 방문자의 대화를 본다. 비워 두면 로그인이 없고 누구도 전체를 볼 수 없다.
+      - key: BATONDESK_ADMIN_PASSWORD
+        sync: false
       - key: BATONDESK_AGENT_MODEL
         value: claude-haiku-5-5
       - key: BATONDESK_JUDGE_MODEL

@@ -34,6 +34,7 @@ from batondesk.tools.client import CommerceClient
 from batondesk.tools.executor import PendingAction, ToolExecutor
 
 ROLE_LABEL = {"customer": "고객", "ai": "AI", "agent": "상담원"}
+PRUNE_EVERY_S = 6 * 3600  # 보관 기간이 지난 대화를 지우는 간격(서버가 뜰 때 한 번, 그 뒤로는 새 대화가 생길 때 확인)
 STANDBY_NOTICE = "상담원이 대화를 이어받았습니다. 보내신 메시지는 상담원에게 전달되며, AI는 답하지 않습니다."
 
 
@@ -65,6 +66,7 @@ class SupportService:
         self.settings = settings
         self.db = db or open_database(settings)
         self.repo = Repo(self.db)
+        self._pruned_at = time.monotonic()
         self.kb = KnowledgeBase.from_dir(settings.kb_dir)
         self.prompts = PromptRegistry(settings.prompts_dir)
         self.commerce_store = CommerceStore(settings.data_dir / "commerce" / "orders.json")
@@ -123,7 +125,12 @@ class SupportService:
         }
 
     def prune_old(self) -> dict[str, int]:
-        """보관 기간이 지난 대화와 지난 시간대의 요청 수를 지운다. 서버가 뜰 때 한 번 부른다."""
+        """보관 기간이 지난 대화와 지난 시간대의 요청 수를 지운다.
+
+        서버가 뜰 때 한 번, 그 뒤로는 새 대화가 만들어질 때 여섯 시간에 한 번꼴로 부른다. 서버가 오래 떠 있어도
+        화면에 적은 보관 기간을 넘겨 남지 않게 하려는 것이다.
+        """
+        self._pruned_at = time.monotonic()
         now = datetime.now(tz=UTC)
         days = self.settings.retention_days
         return self.repo.prune(
@@ -205,13 +212,21 @@ class SupportService:
         return self.commerce_store.customers
 
     def create_conversation(
-        self, customer_id: str, *, channel: str = "web", sandbox_id: str = "demo", meta: dict[str, Any] | None = None
+        self,
+        customer_id: str,
+        *,
+        channel: str = "web",
+        sandbox_id: str = "demo",
+        meta: dict[str, Any] | None = None,
+        owner_key: str | None = None,
     ) -> dict[str, Any]:
         customer = next((c for c in self.customers() if c["customer_id"] == customer_id), None)
         if customer is None:
             raise ServiceError(404, "customer_not_found", "예시 고객을 찾을 수 없습니다.")
         if self.engine == "off":
             raise ServiceError(503, "llm_unavailable", "이 서버에는 모델 호출이 꺼져 있습니다. 저장된 상담 기록을 확인해 주세요.")
+        if time.monotonic() - self._pruned_at > PRUNE_EVERY_S:
+            self.prune_old()
         conv = self.repo.create_conversation(
             customer_id=customer_id,
             customer_name=customer["name"],
@@ -219,6 +234,7 @@ class SupportService:
             sandbox_id=sandbox_id,
             source=self.engine,
             meta=meta,
+            owner_key=owner_key,
         )
         self.repo.add_event("conversation.created", conv["id"], {"channel": channel, "source": self.engine})
         return self.conversation_view(conv["id"])
@@ -612,9 +628,11 @@ class SupportService:
             view["evidence"] = conv["evidence"]
         return view
 
-    def conversation_list(self, *, status: str | None = None, source: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+    def conversation_list(
+        self, *, status: str | None = None, source: str | None = None, limit: int = 50, owner_key: str | None = None
+    ) -> list[dict[str, Any]]:
         out = []
-        for conv in self.repo.list_conversations(status=status, source=source, limit=limit):
+        for conv in self.repo.list_conversations(status=status, source=source, limit=limit, owner_key=owner_key):
             messages = self.repo.messages(conv["id"])
             first = next((m["text"] for m in messages if m["role"] == "customer"), "")
             out.append(
@@ -646,9 +664,9 @@ class SupportService:
             "conversation": self.conversation_view(conv["id"], with_trace=True),
         }
 
-    def handoff_list(self, status: str | None = None) -> list[dict[str, Any]]:
+    def handoff_list(self, status: str | None = None, owner_key: str | None = None) -> list[dict[str, Any]]:
         out = []
-        for handoff in self.repo.list_handoffs(status):
+        for handoff in self.repo.list_handoffs(status, owner_key=owner_key):
             conv = self.repo.get_conversation(handoff["conversation_id"])
             if conv is None:
                 continue

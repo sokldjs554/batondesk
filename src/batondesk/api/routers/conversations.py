@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 
+from batondesk.api.auth import Viewer, get_viewer
 from batondesk.api.deps import client_key, get_service
 from batondesk.api.schemas import ConversationCreate, FeedbackCreate, MessageCreate
 from batondesk.service import ServiceError, SupportService
@@ -18,18 +19,25 @@ router = APIRouter(prefix="/v1/conversations", tags=["대화"])
 
 
 @router.post("", summary="대화 시작")
-async def create_conversation(body: ConversationCreate, service: SupportService = Depends(get_service)) -> dict[str, Any]:
-    return service.create_conversation(body.customer_id, channel=body.channel)
+async def create_conversation(
+    body: ConversationCreate, viewer: Viewer = Depends(get_viewer), service: SupportService = Depends(get_service)
+) -> dict[str, Any]:
+    return service.create_conversation(body.customer_id, channel=body.channel, sandbox_id=viewer.sandbox_id, owner_key=viewer.owner_key)
 
 
-@router.get("", summary="대화 목록")
+@router.get(
+    "",
+    summary="대화 목록",
+    description="방문자는 이 브라우저에서 만든 대화와 저장된 예시 기록만 받는다. 관리자로 로그인하면 전부 받는다.",
+)
 async def list_conversations(
     status: str | None = Query(default=None, description="open | handed_off | closed"),
     source: str | None = Query(default=None, description="live | recorded | rule-engine"),
     limit: int = Query(default=50, ge=1, le=200),
+    viewer: Viewer = Depends(get_viewer),
     service: SupportService = Depends(get_service),
 ) -> dict[str, Any]:
-    return {"conversations": service.conversation_list(status=status, source=source, limit=limit)}
+    return {"conversations": service.conversation_list(status=status, source=source, limit=limit, owner_key=viewer.scope)}
 
 
 @router.get("/{conversation_id}", summary="대화 조회")

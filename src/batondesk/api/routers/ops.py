@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 
 from batondesk import __version__
+from batondesk.api.auth import Viewer, get_viewer
 from batondesk.api.deps import get_service
 from batondesk.api.schemas import FaultSet, WebhookMessage
 from batondesk.channels import sendbird
@@ -84,18 +85,22 @@ async def evals(service: SupportService = Depends(get_service)) -> dict[str, Any
 @router.get("/v1/metrics/summary", summary="운영 지표")
 async def metrics_summary(
     source: str | None = Query(default=None, description="live | recorded | rule-engine. 비우면 전체"),
+    viewer: Viewer = Depends(get_viewer),
     service: SupportService = Depends(get_service),
 ) -> dict[str, Any]:
-    return {**compute_metrics(service.repo, source), "engine": service.engine_info()}
+    # 방문자에게는 자기가 만든 대화와 저장된 예시 기록만으로 계산한 값을 준다.
+    return {**compute_metrics(service.repo, source, owner_key=viewer.scope), "engine": service.engine_info(), "viewer": viewer.role}
 
 
 @router.get("/v1/events", summary="최근 운영 이벤트(로그)")
 async def events(
     type: str | None = Query(default=None, description="llm.call | tool.call | kb.search | handoff.created | turn.completed …"),
     limit: int = Query(default=100, ge=1, le=500),
+    viewer: Viewer = Depends(get_viewer),
     service: SupportService = Depends(get_service),
 ) -> dict[str, Any]:
-    return {"events": service.repo.events(type, limit)}
+    # 방문자에게는 자기 대화의 이벤트만 준다. 대화에 묶이지 않은 이벤트(서버 시작, 로그인)는 관리자만 본다.
+    return {"events": service.repo.events(type, limit, owner_key=viewer.scope)}
 
 
 # ---- 데모 제어 -------------------------------------------------------------------
@@ -104,8 +109,8 @@ demo = APIRouter(prefix="/v1/demo", tags=["데모 제어"])
 
 
 @demo.get("/customers", summary="예시 고객과 주문")
-async def demo_customers(service: SupportService = Depends(get_service)) -> dict[str, Any]:
-    sandbox = service.commerce_store.sandbox("demo")
+async def demo_customers(viewer: Viewer = Depends(get_viewer), service: SupportService = Depends(get_service)) -> dict[str, Any]:
+    sandbox = service.commerce_store.sandbox(viewer.read_sandbox_id)
     out = []
     for customer in service.customers():
         orders = [sandbox.view(o) for o in sandbox.orders.values() if o["customer_id"] == customer["customer_id"]]
@@ -128,14 +133,16 @@ async def demo_customers(service: SupportService = Depends(get_service)) -> dict
 
 
 @demo.get("/sandbox", summary="예시 주문 시스템 상태")
-async def demo_sandbox(service: SupportService = Depends(get_service)) -> dict[str, Any]:
-    sandbox = service.commerce_store.sandbox("demo")
+async def demo_sandbox(viewer: Viewer = Depends(get_viewer), service: SupportService = Depends(get_service)) -> dict[str, Any]:
+    sandbox = service.commerce_store.sandbox(viewer.read_sandbox_id)
     return {"fault": sandbox.fault, "now": sandbox.now().isoformat(timespec="seconds"), "audit": list(sandbox.audit)}
 
 
 @demo.put("/fault", summary="예시 주문 시스템 장애 재현 켜기/끄기")
-async def demo_fault(body: FaultSet, service: SupportService = Depends(get_service)) -> dict[str, Any]:
-    sandbox = service.commerce_store.sandbox("demo")
+async def demo_fault(
+    body: FaultSet, viewer: Viewer = Depends(get_viewer), service: SupportService = Depends(get_service)
+) -> dict[str, Any]:
+    sandbox = service.commerce_store.sandbox(viewer.sandbox_id)
     with sandbox.lock:
         sandbox.fault = body.mode
         sandbox.flaky_failures_left = 1
@@ -144,9 +151,11 @@ async def demo_fault(body: FaultSet, service: SupportService = Depends(get_servi
 
 
 @demo.post("/reset", summary="예시 주문 데이터 초기화")
-async def demo_reset(request: Request, service: SupportService = Depends(get_service)) -> dict[str, Any]:
+async def demo_reset(
+    request: Request, viewer: Viewer = Depends(get_viewer), service: SupportService = Depends(get_service)
+) -> dict[str, Any]:
     fixed = parse_now(request.query_params.get("fixed_now"))
-    service.commerce_store.reset("demo", fixed_now=fixed)
+    service.commerce_store.reset(viewer.sandbox_id, fixed_now=fixed)
     return {"reset": True}
 
 

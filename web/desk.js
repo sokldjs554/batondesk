@@ -1,6 +1,6 @@
 // 상담원 화면: 인계 목록(가로 레일) → 선택한 건의 요약·대화·근거·도구 결과 → 답변·종료.
 
-import { $, ago, api, clear, dateTime, el, evidenceValidity, exampleBadge, keyValueView, messageView, mountChrome, sourceBadge, toast, toolStatusPill, traceView } from "/static/common.js";
+import { $, ago, api, clear, dateTime, el, evidenceValidity, exampleBadge, keyValueView, messageView, mountChrome, mountViewerBar, sourceBadge, toast, toolStatusPill, traceView } from "/static/common.js";
 
 const FILTERS = [
   { key: "waiting", label: "대기" },
@@ -29,6 +29,12 @@ async function init() {
   nameInput.value = localStorage.getItem("bd.agent") || "데모 상담원";
   nameInput.addEventListener("change", () => localStorage.setItem("bd.agent", agentName()));
   state.selectedId = new URLSearchParams(location.search).get("handoff");
+  // 관리자로 들어오거나 나가면 보이는 인계 건이 달라진다. 고른 건을 풀고 목록부터 다시 받는다.
+  await mountViewerBar($(".desk-head"), async () => {
+    state.selectedId = null;
+    state.detail = null;
+    await refresh(true);
+  });
   await refresh(true);
   setInterval(() => refresh(false), 3000);
 }

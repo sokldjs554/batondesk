@@ -81,6 +81,8 @@ FastAPI 앱 (src/batondesk/api)
 | 지식 검색 | `src/batondesk/kb/retriever.py`, `bm25.py`, `charngram.py`, `tokenizer.py` |
 | 예시 주문 시스템 | `src/batondesk/commerce/app.py`, `store.py`, `policy.py` |
 | 대화·인계·피드백 처리 | `src/batondesk/service.py` |
+| 누가 무엇을 보는가(방문자 쿠키, 관리자 로그인) | `src/batondesk/api/auth.py` |
+| 저장소(SQL 한 벌, SQLite·Postgres, 스키마 버전) | `src/batondesk/store/repo.py`, `db.py`, `postgres.py`, `schema.py` |
 | 운영 지표 | `src/batondesk/obs/metrics.py` |
 | 프롬프트 버전 저장소 | `src/batondesk/prompts/registry.py`, `prompts/` |
 | 평가 실행기·채점·통계 | `src/batondesk/evals/` |

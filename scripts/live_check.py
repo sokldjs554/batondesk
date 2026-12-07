@@ -98,6 +98,12 @@ def main() -> int:
     check("예시 고객·주문", status == 200 and len(order["customers"]) == 3, status)
     status, recorded = call(base, "/v1/conversations?source=recorded")
     check("저장된 상담 기록 목록", status == 200, f"{len(recorded.get('conversations', []))}건" if status == 200 else status)
+    # 쿠키 없이 온 요청(처음 온 방문자)에게는 남이 만든 대화가 보이지 않아야 한다. 저장된 예시 기록만 나온다.
+    status, me = call(base, "/v1/auth/me")
+    check("처음 온 요청은 방문자", status == 200 and me.get("role") == "visitor", me if status == 200 else status)
+    status, listed = call(base, "/v1/conversations?limit=200")
+    others = [c["id"] for c in listed["conversations"] if c["source"] != "recorded"] if status == 200 else []
+    check("방문자에게 남의 대화가 보이지 않음", status == 200 and not others, f"남의 대화 {len(others)}건" if status == 200 else status)
 
     if args.with_model and release["engine"]["engine"] == "live":
         status, conversation = call(base, "/v1/conversations", {"customer_id": "C-1001", "channel": "api"})

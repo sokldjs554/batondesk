@@ -113,6 +113,8 @@ async function init() {
   if (state.embed) document.body.classList.add("embed");
   const release = await mountChrome("chat", { nav: !state.embed });
   state.engine = release && release.engine ? release.engine.engine : "off";
+  const keepDays = release && release.store ? release.store.retention_days : null;
+  $("#chat-keep").textContent = `대화는 서버에 저장됩니다${keepDays ? `(${keepDays}일이 지나면 지워집니다)` : ""}. 실제 개인정보는 적지 마세요.`;
 
   try {
     state.customers = (await api("/v1/demo/customers")).customers;
@@ -478,6 +480,7 @@ function updateChrome() {
   }
   // 읽기 전용 보기에서는 입력 영역과 상담원 연결 버튼을 아예 감춘다.
   $("#composer").classList.toggle("hidden", state.readOnly);
+  $("#chat-keep").classList.toggle("hidden", state.readOnly || state.engine === "off");
   document.querySelector(".composer-meta").classList.toggle("hidden", state.readOnly);
   $("#btn-handoff").classList.toggle("hidden", state.readOnly);
   input.disabled = !canType;

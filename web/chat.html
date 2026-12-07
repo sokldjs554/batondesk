@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>고객 화면 — BatonDesk</title>
     <link rel="stylesheet" href="/static/fonts/pretendard/pretendard.css" />
-    <link rel="stylesheet" href="/static/app.css?v=4" />
+    <link rel="stylesheet" href="/static/app.css?v=5" />
   </head>
   <body>
     <main class="page">
@@ -29,6 +29,7 @@
             <button class="btn btn-primary" type="submit" id="btn-send">보내기</button>
           </form>
           <div class="composer-meta"><span id="composer-msg"></span><span class="num" id="composer-count">0 / 600</span></div>
+          <p class="chat-keep hidden" id="chat-keep"></p>
         </section>
 
         <aside class="demo-col" id="demo-col" aria-label="데모 도구">
@@ -49,7 +50,7 @@
 
             <section class="panel demo-box">
               <h2>예시 주문 시스템 장애 재현</h2>
-              <p class="hint">주문 조회 API를 일부러 늦추거나 실패시켜, 에이전트가 추측하지 않고 멈추는지 봅니다. 이 서버의 모든 방문자에게 함께 적용됩니다.</p>
+              <p class="hint">주문 조회 API를 일부러 늦추거나 실패시켜, 에이전트가 추측하지 않고 멈추는지 봅니다. 이 브라우저에서 만든 대화에만 적용됩니다.</p>
               <div class="seg" id="fault-seg" role="group" aria-label="장애 모드"></div>
               <div class="msg-actions">
                 <span class="small muted" id="fault-note"></span>

@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     max_customer_turns: int = 16
     max_message_chars: int = 600
     rate_limit_per_hour: int = 40
+    # 관리자 비밀번호. 로그인하면 상담원·운영 화면에서 모든 대화를 본다. 비우면 관리자 로그인이 꺼진다(방문자는 자기 대화만 본다).
+    admin_password: SecretStr | None = None
     # 판정 API만 따로 띄운 배포(batondesk.judge_app)에서 모델을 부르는 요청에 요구하는 토큰. 비우면 묻지 않는다.
     judge_api_token: str | None = None
     # Sendbird Chat 봇 연동(src/batondesk/channels/sendbird.py). 앱 ID는 비밀이 아니고, 두 토큰은 비밀이다.

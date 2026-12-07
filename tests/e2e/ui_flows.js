@@ -2,7 +2,8 @@
 //
 // 서버는 규칙 엔진(LLM 아님)으로 띄운다. 그래서 여기서 보는 것은 화면의 동작이지 답변 품질이 아니다.
 //   대화와 출처 열기 · 주문 조회 · 주문 시스템 장애 → 인계 카드 · 상담원 화면에서 맡기/답장/종료 ·
-//   운영 지표와 검토 대기 · 임베드 위젯 · 오류 상태(600자 초과, 종료된 대화, 끊긴 연결과 재시도)
+//   운영 지표와 검토 대기 · 임베드 위젯 · 오류 상태(600자 초과, 종료된 대화, 끊긴 연결과 재시도) ·
+//   보는 범위(다른 방문자에게는 안 보임 → 관리자 로그인 → 보임 → 로그아웃)
 //   + 모든 화면에서 가로 스크롤 없음, 누르는 대상 높이 ≥ 40px, 콘솔 오류 없음
 //
 //   tests/e2e/run.sh            # 서버를 띄우고 이 스크립트를 실행
@@ -14,6 +15,8 @@ const BASE = process.env.BASE || "http://localhost:8811";
 const OUT = path.resolve(process.env.SHOTS_DIR || path.join(__dirname, "..", "..", "var", "ui-shots"));
 require("fs").mkdirSync(OUT, { recursive: true });
 const SCALE = Number(process.env.SCALE || 1);
+// run.sh 가 서버에 넣는 관리자 비밀번호와 같은 값(점검용).
+const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD || "e2e-admin-pass";
 let ACTIVE_AGENT = null;
 const VIEWPORTS = { desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } };
 const only = process.argv[2];
@@ -59,8 +62,8 @@ async function run(name, viewport) {
     page.on("console", (msg) => {
       if (msg.type() !== "error") return;
       const where = msg.location().url || "";
-      // 일부러 만든 두 가지는 뺀다: 끊어 본 스트림 요청, 아직 없는 /v1/evals(404).
-      if (where.includes("/messages/stream") || where.includes("/v1/evals")) return;
+      // 일부러 만든 세 가지는 뺀다: 끊어 본 스트림 요청, 아직 없는 /v1/evals(404), 틀린 비밀번호로 해 본 로그인(401).
+      if (where.includes("/messages/stream") || where.includes("/v1/evals") || where.includes("/v1/auth/login")) return;
       errors.push(`${tag}: ${msg.text()} @ ${where}`);
     });
     page.on("pageerror", (err) => errors.push(`${tag}: ${err.message}`));
@@ -363,6 +366,46 @@ async function run(name, viewport) {
   await noHScroll(emb, L("임베드 예시"));
   await emb.click(".bd-close");
   check(L("(f) 임베드: 닫기"), await emb.locator(".bd-panel").isHidden());
+
+  // 9. 보는 범위: 다른 브라우저(쿠키가 다른 방문자)에게는 위에서 만든 대화가 보이지 않고, 관리자로 들어오면 보인다.
+  check(L("(h) 만든 사람의 상담원 화면: 방문자 표시와 자기 인계 건"), (await desk.textContent("#viewer-role")) === "방문자" && (await desk.locator("#rail .ticket").count()) >= 1);
+  const otherContext = await browser.newContext({ viewport, deviceScaleFactor: SCALE, locale: "ko-KR" });
+  const other = await otherContext.newPage();
+  watch(other, "other");
+  await other.goto(`${BASE}/desk`);
+  await other.waitForSelector("#viewer-role");
+  await other.waitForSelector("#rail .empty");
+  check(L("(h) 다른 방문자: 남의 인계 건이 보이지 않음"), (await other.locator("#rail .ticket").count()) === 0 && (await other.textContent("#viewer-bar")).includes("이 브라우저에서 만든 대화"));
+  const seen = await other.evaluate(async () => {
+    const [conversations, metrics] = await Promise.all([fetch("/v1/conversations").then((r) => r.json()), fetch("/v1/metrics/summary").then((r) => r.json())]);
+    return { conversations: conversations.conversations.length, total: metrics.conversations.total };
+  });
+  check(L("(h) 다른 방문자: 대화 목록·지표도 비어 있음"), seen.conversations === 0 && seen.total === 0, JSON.stringify(seen));
+  await shot(other, "22-desk-other-visitor", false);
+  await other.click("#btn-login");
+  await other.fill("#login-password", "wrong-password");
+  await other.click("#login-submit");
+  await other.waitForFunction(() => document.querySelector("#login-error")?.textContent.length > 0);
+  // 틀린 비밀번호의 401 은 일부러 만든 것이라 콘솔 오류에서 뺀다(아래 errors 거르기).
+  check(L("(h) 틀린 비밀번호: 이유를 알리고 들여보내지 않음"), (await other.textContent("#login-error")).includes("비밀번호가 맞지 않습니다") && (await other.locator("#rail .ticket").count()) === 0);
+  await smallTargets(other, L("관리자 로그인 창"));
+  await shot(other, "23-desk-login", false);
+  await other.fill("#login-password", ADMIN_PASSWORD);
+  await other.click("#login-submit");
+  await other.waitForFunction(() => document.querySelector("#viewer-role")?.textContent === "관리자" && document.querySelectorAll("#rail .ticket").length > 0, null, { timeout: 8000 });
+  check(L("(h) 관리자 로그인: 모든 방문자의 인계 건이 보임"), (await other.locator("#sheet-back").count()) === 0 && (await other.textContent("#viewer-bar")).includes("모든 방문자의 대화"));
+  await shot(other, "24-desk-admin", false);
+  await noHScroll(other, L("상담원 화면(관리자)"));
+  await other.goto(`${BASE}/ops`);
+  await other.waitForFunction(() => document.querySelector("#viewer-role")?.textContent === "관리자" && document.querySelector("#tab-overview .kpi"));
+  const adminTotal = await other.evaluate(async () => (await fetch("/v1/metrics/summary").then((r) => r.json())).conversations.total);
+  check(L("(h) 관리자: 운영 지표가 모든 대화로 계산됨"), adminTotal >= 1, `대화 ${adminTotal}건`);
+  await noHScroll(other, L("운영 화면(관리자)"));
+  await other.click("#btn-logout");
+  await other.waitForFunction(() => document.querySelector("#viewer-role")?.textContent === "방문자");
+  const afterLogout = await other.evaluate(async () => (await fetch("/v1/handoffs").then((r) => r.json())).handoffs.length);
+  check(L("(h) 로그아웃: 다시 자기 것만"), afterLogout === 0);
+  await otherContext.close();
 
   check(L("콘솔 오류 없음"), errors.length === 0, errors.slice(0, 5).join(" || "));
   await browser.close();

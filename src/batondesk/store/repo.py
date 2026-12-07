@@ -8,6 +8,9 @@ from typing import Any
 
 from batondesk.store.db import Store, dumps, utcnow
 
+# 방문자에게 보이는 대화: 자기가 만든 것과 저장된 예시 기록. `{c}` 는 conversations 표의 이름이나 별칭이다.
+VISIBLE_TO_OWNER = "({c}.owner_key = ? OR {c}.source = 'recorded')"
+
 
 def new_id(prefix: str) -> str:
     return f"{prefix}_{secrets.token_hex(6)}"
@@ -30,13 +33,15 @@ class Repo:
         meta: dict[str, Any] | None = None,
         conversation_id: str | None = None,
         created_at: str | None = None,
+        owner_key: str | None = None,
     ) -> dict[str, Any]:
         cid = conversation_id or new_id("conv")
         now = created_at or utcnow()
         self.db.execute(
-            "INSERT INTO conversations (id, customer_id, customer_name, channel, sandbox_id, status, source, created_at, updated_at, meta_json)"
-            " VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)",
-            (cid, customer_id, customer_name, channel, sandbox_id, source, now, now, dumps(meta or {})),
+            "INSERT INTO conversations"
+            " (id, customer_id, customer_name, channel, sandbox_id, status, source, created_at, updated_at, meta_json, owner_key)"
+            " VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)",
+            (cid, customer_id, customer_name, channel, sandbox_id, source, now, now, dumps(meta or {}), owner_key),
         )
         conv = self.get_conversation(cid)
         assert conv is not None
@@ -52,8 +57,14 @@ class Repo:
             (channel, external_key),
         )
 
-    def list_conversations(self, *, status: str | None = None, source: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+    def list_conversations(
+        self, *, status: str | None = None, source: str | None = None, limit: int = 50, owner_key: str | None = None
+    ) -> list[dict[str, Any]]:
+        """`owner_key` 를 주면 그 방문자가 만든 대화와 저장된 예시 기록만 돌려준다. 안 주면 전부다."""
         where, params = [], []
+        if owner_key is not None:
+            where.append(VISIBLE_TO_OWNER.format(c="conversations"))
+            params.append(owner_key)
         if status:
             where.append("status = ?")
             params.append(status)
@@ -159,10 +170,19 @@ class Repo:
     def latest_handoff_for(self, conversation_id: str) -> dict[str, Any] | None:
         return self.db.one("SELECT * FROM handoffs WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1", (conversation_id,))
 
-    def list_handoffs(self, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+    def list_handoffs(self, status: str | None = None, limit: int = 100, owner_key: str | None = None) -> list[dict[str, Any]]:
+        where, params = [], []
+        if owner_key is not None:
+            where.append(VISIBLE_TO_OWNER.format(c="c"))
+            params.append(owner_key)
         if status:
-            return self.db.all("SELECT * FROM handoffs WHERE status = ? ORDER BY created_at DESC LIMIT ?", (status, limit))
-        return self.db.all("SELECT * FROM handoffs ORDER BY created_at DESC LIMIT ?", (limit,))
+            where.append("h.status = ?")
+            params.append(status)
+        clause = f"WHERE {' AND '.join(where)}" if where else ""
+        return self.db.all(
+            f"SELECT h.* FROM handoffs h JOIN conversations c ON c.id = h.conversation_id {clause} ORDER BY h.created_at DESC LIMIT ?",
+            (*params, limit),
+        )
 
     def claim_handoff(self, handoff_id: str, agent_name: str) -> bool:
         """기다리는 인계 건을 맡는다. 확인과 변경을 한 문장으로 해서, 두 상담원이 동시에 눌러도 한 명만 맡는다."""
@@ -184,10 +204,19 @@ class Repo:
             (ts or utcnow(), type_, conversation_id, dumps(data)),
         )
 
-    def events(self, type_: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+    def events(self, type_: str | None = None, limit: int = 200, owner_key: str | None = None) -> list[dict[str, Any]]:
+        """`owner_key` 를 주면 그 방문자가 만든 대화의 이벤트만 돌려준다(대화에 묶이지 않은 이벤트는 빠진다)."""
+        where, params = [], []
+        join = ""
+        if owner_key is not None:
+            join = "JOIN conversations c ON c.id = e.conversation_id"
+            where.append("c.owner_key = ?")
+            params.append(owner_key)
         if type_:
-            return self.db.all("SELECT * FROM events WHERE type = ? ORDER BY id DESC LIMIT ?", (type_, limit))
-        return self.db.all("SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,))
+            where.append("e.type = ?")
+            params.append(type_)
+        clause = f"WHERE {' AND '.join(where)}" if where else ""
+        return self.db.all(f"SELECT e.* FROM events e {join} {clause} ORDER BY e.id DESC LIMIT ?", (*params, limit))
 
     def spend_today(self) -> dict[str, Any]:
         day = datetime.now(tz=UTC).strftime("%Y-%m-%d")

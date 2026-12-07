@@ -1,6 +1,6 @@
 // 운영 화면: 개요(지표) / 검토 대기 / 프롬프트·평가 / 로그.
 
-import { $, api, clear, dateTime, el, int, mountChrome, ms, pct, toast, usd } from "/static/common.js";
+import { $, api, clear, dateTime, el, int, mountChrome, mountViewerBar, ms, pct, toast, usd } from "/static/common.js";
 
 const TABS = [
   { key: "overview", label: "개요" },
@@ -26,6 +26,7 @@ async function init() {
   renderTabs();
   renderFilters();
   $("#btn-refresh").addEventListener("click", () => load(true));
+  await mountViewerBar($(".ops-head"), () => load(false));
   await load(false);
   setInterval(() => {
     if (state.tab === "overview" || state.tab === "review") load(false);
@@ -510,6 +511,14 @@ function hms(iso) {
   return [date.getHours(), date.getMinutes(), date.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
+// 오늘 일은 시각만, 지난 날의 일은 날짜도 적는다.
+function logStamp(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return hms(iso);
+  const sameDay = date.toDateString() === new Date().toDateString();
+  return sameDay ? hms(iso) : `${date.getMonth() + 1}.${date.getDate()}. ${hms(iso)}`;
+}
+
 async function loadLogs() {
   const list = $("#log-list");
   if (!list) return;
@@ -526,9 +535,15 @@ async function loadLogs() {
         el(
           "div",
           { class: "log-row" },
-          el("span", { class: "num muted", text: hms(event.ts) }),
+          el("span", { class: "num muted", text: logStamp(event.ts) }),
           el("span", { class: "l-type", text: event.type }),
-          el("span", { class: "l-data", text: `${event.conversation_id ? `${event.conversation_id} ` : ""}${JSON.stringify(data)}` }),
+          // 대화 번호를 누르면 그 대화를 읽기 전용으로 연다(관리자가 지난 대화를 찾아 확인하는 길).
+          el(
+            "span",
+            { class: "l-data" },
+            event.conversation_id ? el("a", { href: `/chat?conversation=${encodeURIComponent(event.conversation_id)}`, target: "_blank", rel: "noopener", text: event.conversation_id }) : null,
+            `${event.conversation_id ? " " : ""}${JSON.stringify(data)}`,
+          ),
         ),
       );
     }
