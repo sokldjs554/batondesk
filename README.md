@@ -176,7 +176,7 @@ docker build -t batondesk . && docker run -p 8000:8000 batondesk
 - **배포 검사**: push 마다 `live-gate` 워크플로가 (1) 공개 주소의 `/v1/release` 가 그 커밋을 서빙할 때까지 기다린 뒤 API 를 검사하고, (2) 실제 브라우저로 PC·모바일 화면을 열어 보고, (3) 결과와 캡처를 `live-checks` 브랜치의 `<커밋>-<실행 번호>/` 에 남긴다. 수동 실행에서 `with_model` 을 켜면 실제 모델에 문의 한 건을 보낸다.
 - **판정 API(Vercel Functions)**: <https://batondesk-judge.vercel.app> (문서 `/docs`). 근거 일치·해결 여부 판정 API 두 개만 서버리스로 따로 올렸다(`api/`, `vercel.json`). 대화 DB가 없는 판정 API만 서버리스에 맞기 때문이다. 배포 순서와 비용 보호: [docs/deploy-vercel.md](docs/deploy-vercel.md).
 - **누가 무엇을 보나**: 상담원·운영 화면에는 그 브라우저에서 만든 대화와 저장된 예시 기록만 나온다. 관리자 비밀번호(`BATONDESK_ADMIN_PASSWORD`)로 로그인하면 전부 보인다. 사용자 계정은 없다 — [docs/limitations.md](docs/limitations.md)
-- **대화 기록**: 기본은 컨테이너 안의 SQLite 라 재배포하면 지워진다. `BATONDESK_DATABASE_URL` 을 넣으면 Postgres 에 두어 남는다(스키마 버전 관리, 30일 보관). 공개 데모에는 아직 연결하지 않았다 — [docs/deploy-postgres.md](docs/deploy-postgres.md)
+- **대화 기록**: 기본은 컨테이너 안의 SQLite 라 재배포하면 지워진다. `BATONDESK_DATABASE_URL` 을 넣으면 Postgres 에 두어 남는다(스키마 버전 관리, 30일 보관). 공개 데모는 2026-12-07 부터 Postgres 다 — [docs/deploy-postgres.md](docs/deploy-postgres.md)
 - 다른 곳에 직접 올리려면: <https://render.com/deploy?repo=https://github.com/sokldjs554/batondesk> 에서 Blueprint 로 연결한다.
 
 ## 구성
