@@ -100,3 +100,15 @@ def test_v11_only_adds_one_sentence_to_each_action_line(prompts: PromptRegistry)
     assert "끝에 주문번호를 물었더라도 answer 입니다." in changed[0][1]
     assert "어느 주문인지 몰라서 되묻는 경우" in changed[1][1]
     assert new.tool_descriptions == old.tool_descriptions
+
+
+def test_v12_only_adds_to_step_three(prompts: PromptRegistry) -> None:
+    """v12 는 "일하는 순서" 3번 뒤에 문장을 더했을 뿐이다. 다른 줄과 도구 설명은 v11 과 같다."""
+    old, new = prompts.get("agent", "agent-v11"), prompts.get("agent", "agent-v12")
+    changed = [(a, b) for a, b in zip(old.system.splitlines(), new.system.splitlines(), strict=True) if a != b]
+    assert len(changed) == 1 and changed[0][0].startswith("3. 특정 주문에 관한 일이면")
+    assert changed[0][1].startswith(changed[0][0]), "있던 문장은 그대로 두고 뒤에 더했다"
+    assert "list_my_orders 로 그 주문을 먼저 찾습니다" in changed[0][1] and "정책 질문" in changed[0][1]
+    assert new.tool_descriptions == old.tool_descriptions
+    assert prompts.active["agent"] == "agent-v12"
+
