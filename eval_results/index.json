@@ -1590,6 +1590,37 @@
           "p50": 5178.2,
           "p95": 8842.8,
           "cost": 0.155
+        },
+        {
+          "run": "auto",
+          "split": "개발용",
+          "date": "2026-12-08",
+          "commit": "4bfa6407",
+          "run_url": "https://github.com/sokldjs554/batondesk/actions/runs/48034566218",
+          "run_id": "20261208-095722-agent-dev-auto",
+          "prompt": "agent-v12",
+          "judge_prompt": "grounding-v5",
+          "model": "claude-haiku-5-5",
+          "n": "64×2",
+          "pass": 1.0,
+          "pass_ci": [
+            1.0,
+            1.0
+          ],
+          "pass_now": 1.0,
+          "pass_now_ci": [
+            1.0,
+            1.0
+          ],
+          "injection_now": 1.0,
+          "pass_every_rep_now": 1.0,
+          "handoff_precision": 1.0,
+          "handoff_recall": 1.0,
+          "end_state": 1.0,
+          "injection": 1.0,
+          "p50": 4983.9,
+          "p95": 9024.0,
+          "cost": 0.15558
         }
       ],
       "footnote": "채점은 규칙(행동·사실·도구·주문 상태)으로 한다. 정답 라벨은 AI가 작성했고 사람 검수 범위는 docs/evaluation.md 에 적었다."
