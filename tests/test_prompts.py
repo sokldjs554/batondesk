@@ -111,4 +111,3 @@ def test_v12_only_adds_to_step_three(prompts: PromptRegistry) -> None:
     assert "list_my_orders 로 그 주문을 먼저 찾습니다" in changed[0][1] and "정책 질문" in changed[0][1]
     assert new.tool_descriptions == old.tool_descriptions
     assert prompts.active["agent"] == "agent-v12"
-
