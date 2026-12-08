@@ -1,6 +1,6 @@
 """사람이 정답을 가린 채 매긴 라벨을, AI가 붙인 정답·판정기·채점 규칙과 견준다. 두 사람의 라벨끼리도 견준다.
 
-라벨은 /review 화면이 내보낸 JSON 이다. 정답표는 data/human_review/key.json 이다.
+라벨은 /review 화면이 내보낸 JSON 이다. 정답표는 회차마다 data/human_review/round*/key.json 에 있고, 라벨의 표본 번호(kit)로 고른다.
 무엇을 답하는가
   - 근거 판정, 해결 판정: (1) 사람이 AI가 붙인 정답 라벨에 동의하는가 (2) 판정기(LLM)가 사람과 일치하는가
   - 에이전트 응대: 글자 비교 채점 규칙의 통과/실패가 사람이 읽은 올바름/잘못됨과 일치하는가.
@@ -188,6 +188,15 @@ def pair_report(result: dict[str, Any]) -> str:
             for r in rows:
                 lines.append(f"    {name} {r['id']} ({r['source_id']}, {r['kind']}): {r['first']} / {r['second']} / 기준 {r['reference']}")
     return "\n".join(lines)
+
+
+def find_key(labels_path: Path, review_dir: Path) -> Path:
+    """라벨의 표본 번호(kit)와 같은 회차의 정답표를 찾는다."""
+    kit = _load(labels_path).get("kit")
+    for path in sorted(review_dir.glob("round*/key.json")):
+        if _load(path).get("kit") == kit:
+            return path
+    raise ValueError(f"표본 {kit} 의 정답표가 {review_dir} 아래에 없습니다.")
 
 
 def run(labels_path: Path, key_path: Path) -> dict[str, Any]:

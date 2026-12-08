@@ -94,8 +94,14 @@ def parse(payload: dict[str, Any]) -> BotMessage | None:
         text=text,
         bot_userid=str(bot.get("bot_userid") or ""),
         app_id=str(payload.get("app_id") or ""),
-        channel_type=str((payload.get("channel") or {}).get("channel_type") or "group"),
+        channel_type=_channel_kind((payload.get("channel") or {}).get("channel_type")),
     )
+
+
+def _channel_kind(raw: Any) -> str:
+    """봇 콜백의 channel_type 은 "group_messaging"·"open_messaging" 꼴이다(Platform API 의 다른 응답은 "group").
+    이 모듈은 "group"/"open" 둘로만 다룬다. 2026-12-08 실제 앱에 보내 보고서야 알았다(입력 중 표시가 꺼져 있었다)."""
+    return "open" if str(raw or "").startswith("open") else "group"
 
 
 def stream_chunks(text: str, size: int = 40) -> list[str]:

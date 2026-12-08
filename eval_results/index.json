@@ -2038,6 +2038,21 @@
           "unresolved_recall": 1.0,
           "resolved_recall": 1.0,
           "cost": 0.00561
+        },
+        {
+          "run": "r2-test-review2",
+          "split": "평가용",
+          "date": "2026-12-08",
+          "commit": "1e1c811b",
+          "run_url": "https://github.com/sokldjs554/batondesk/actions/runs/48068621881",
+          "run_id": "20261208-131841-resolution-test-r2-test-review2",
+          "prompt": "resolution-v2",
+          "model": "claude-haiku-5-5",
+          "n": "36×3",
+          "accuracy": 0.9074,
+          "unresolved_recall": 1.0,
+          "resolved_recall": 0.8,
+          "cost": 0.01003
         }
       ],
       "footnote": "LLM 판정은 '해결됐다'고 쉽게 말하는 경향이 있어 미해결 쪽 수치를 따로 본다."

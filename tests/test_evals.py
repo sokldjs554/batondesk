@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -342,8 +343,8 @@ def test_human_review_kit_matches_the_data_and_scores_labels() -> None:
     check = subprocess.run([sys.executable, "scripts/build_human_review.py", "--check"], cwd=REPO_ROOT, capture_output=True, text=True)
     assert check.returncode == 0, check.stderr
 
-    items = json.loads((REPO_ROOT / "web" / "review-items.json").read_text(encoding="utf-8"))
-    key = json.loads((REPO_ROOT / "data" / "human_review" / "key.json").read_text(encoding="utf-8"))
+    items = json.loads((REPO_ROOT / "data" / "human_review" / "round1" / "review-items.json").read_text(encoding="utf-8"))
+    key = json.loads((REPO_ROOT / "data" / "human_review" / "round1" / "key.json").read_text(encoding="utf-8"))
     assert items["kit"] == key["kit"] and {i["id"] for i in items["items"]} == set(key["items"])
     blob = json.dumps(items, ensure_ascii=False)
     leaked = [k["source_id"] for k in key["items"].values() if k["source_id"].split("#")[0] in blob]
@@ -371,7 +372,7 @@ def test_two_reviewers_are_compared_with_each_other_and_with_the_reference() -> 
     from batondesk.evals import human
     from batondesk.settings import REPO_ROOT
 
-    key = json.loads((REPO_ROOT / "data" / "human_review" / "key.json").read_text(encoding="utf-8"))
+    key = json.loads((REPO_ROOT / "data" / "human_review" / "round1" / "key.json").read_text(encoding="utf-8"))
     gold = {bid: k["gold"] for bid, k in key["items"].items()}
     ids = sorted(bid for bid, k in key["items"].items() if k["suite"] == "grounding")
     other = {"grounded": "ungrounded", "ungrounded": "grounded"}
@@ -402,3 +403,30 @@ def test_two_reviewers_are_compared_with_each_other_and_with_the_reference() -> 
         human.between_reviewers(first, {**second, "kit": "다른표본"}, key)
     empty = human.between_reviewers(doc("R1", {}), {"kit": key["kit"], "reviewer": "R2", "labels": {}}, key)
     assert empty["suites"]["agent"]["both_labelled"] == 0 and "판정한 것 0건" in human.pair_report(empty)
+
+
+def test_round_two_kit_is_blind_new_and_found_by_its_kit() -> None:
+    """2회차 표본: 검수 화면이 읽는 파일이고, 정답이 보이지 않으며, 1회차에 쓴 근거·해결 문항과 겹치지 않는다."""
+    from batondesk.evals import human
+    from batondesk.settings import REPO_ROOT
+
+    review = REPO_ROOT / "data" / "human_review"
+    items = json.loads((REPO_ROOT / "web" / "review-items.json").read_text(encoding="utf-8"))
+    key = json.loads((review / "round2" / "key.json").read_text(encoding="utf-8"))
+    first = json.loads((review / "round1" / "key.json").read_text(encoding="utf-8"))
+    assert items["kit"] == key["kit"] != first["kit"] and {i["id"] for i in items["items"]} == set(key["items"])
+    blob = json.dumps(items, ensure_ascii=False)
+    assert not [k["source_id"] for k in key["items"].values() if k["source_id"].split("#")[0] in blob]
+    assert '"gold"' not in blob and '"label"' not in blob
+    used = {k["source_id"] for k in first["items"].values() if k["suite"] != "agent"}
+    assert not used & {k["source_id"] for k in key["items"].values() if k["suite"] != "agent"}
+    assert {k["gold"] for k in key["items"].values() if k["suite"] == "agent"} == {"correct", "wrong"}
+
+    labels = Path(tempfile.mkdtemp()) / "labels.json"
+    labels.write_text(json.dumps({"kit": key["kit"], "labels": {}}), encoding="utf-8")
+    assert human.find_key(labels, review) == review / "round2" / "key.json"
+    labels.write_text(json.dumps({"kit": first["kit"], "labels": {}}), encoding="utf-8")
+    assert human.find_key(labels, review) == review / "round1" / "key.json"
+    labels.write_text(json.dumps({"kit": "없는표본", "labels": {}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="정답표"):
+        human.find_key(labels, review)

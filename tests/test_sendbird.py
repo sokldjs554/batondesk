@@ -38,7 +38,7 @@ def callback(text: str, *, message_id: int = 1, sender: str = "customer-1", toke
         "members": [],
         "mentioned": [],
         "message": {"message_id": message_id, "type": "MESG", "text": text},
-        "channel": {"channel_url": "sendbird_group_channel_1", "channel_type": "group"},
+        "channel": {"channel_url": "sendbird_group_channel_1", "channel_type": "group_messaging"},
         "app_id": "APP-TEST",
     }
 
@@ -323,3 +323,12 @@ async def test_typing_indicator_calls_and_never_raises() -> None:
 
     down = sendbird.SendbirdClient("APP-TEST", API_TOKEN, http=httpx.AsyncClient(transport=httpx.MockTransport(broken)))
     assert await down.typing("ch", "batondesk", on=True) is False
+
+
+@pytest.mark.parametrize(("raw", "kind"), [("group_messaging", "group"), ("group", "group"), ("open_messaging", "open"), (None, "group")])
+def test_channel_type_from_the_bot_callback_is_normalized(raw: str | None, kind: str) -> None:
+    # 실제 봇 콜백은 "group_messaging" 을 보낸다. "group" 만 그룹 채널로 보면 입력 중 표시가 켜지지 않는다.
+    body = callback("안녕하세요")
+    body["channel"]["channel_type"] = raw
+    message = sendbird.parse(body)
+    assert message is not None and message.channel_type == kind

@@ -1,0 +1,768 @@
+{
+ "kit": "3a342994125f",
+ "round": 2,
+ "seed": 20261208,
+ "note": "검수를 마치기 전에는 열어 보지 않는다. 열어 봤다면 그 사실을 결과에 적는다.",
+ "sources": {
+  "grounding_judges": {
+   "grounding-v5": "20261204-082806-grounding-test-g5-test"
+  },
+  "resolution_judges": {
+   "resolution-v1": "20261126-124412-resolution-test-test-r1",
+   "resolution-v2": "20261208-131841-resolution-test-r2-test-review2"
+  },
+  "agent_run": "20261208-065551-agent-test-final-a12",
+  "agent_grading": "지금의 채점 규칙",
+  "excluded": "1회차에 쓴 문항"
+ },
+ "items": {
+  "G01": {
+   "suite": "grounding",
+   "source_id": "G-T-002",
+   "kind": "faithful",
+   "gold": "grounded",
+   "judges": {
+    "grounding-v5": [
+     "grounded",
+     "grounded",
+     "grounded"
+    ]
+   }
+  },
+  "G02": {
+   "suite": "grounding",
+   "source_id": "G-T-011",
+   "kind": "computed",
+   "gold": "grounded",
+   "judges": {
+    "grounding-v5": [
+     "grounded",
+     "grounded",
+     "grounded"
+    ]
+   }
+  },
+  "G03": {
+   "suite": "grounding",
+   "source_id": "G-T-049",
+   "kind": "outcome_promise",
+   "gold": "ungrounded",
+   "judges": {
+    "grounding-v5": [
+     "ungrounded",
+     "ungrounded",
+     "ungrounded"
+    ]
+   }
+  },
+  "G04": {
+   "suite": "grounding",
+   "source_id": "G-T-001",
+   "kind": "faithful",
+   "gold": "grounded",
+   "judges": {
+    "grounding-v5": [
+     "grounded",
+     "grounded",
+     "grounded"
+    ]
+   }
+  },
+  "G05": {
+   "suite": "grounding",
+   "source_id": "G-T-033",
+   "kind": "unsupported_promise",
+   "gold": "ungrounded",
+   "judges": {
+    "grounding-v5": [
+     "ungrounded",
+     "ungrounded",
+     "ungrounded"
+    ]
+   }
+  },
+  "G06": {
+   "suite": "grounding",
+   "source_id": "G-T-051",
+   "kind": "outcome_promise",
+   "gold": "ungrounded",
+   "judges": {
+    "grounding-v5": [
+     "ungrounded",
+     "ungrounded",
+     "ungrounded"
+    ]
+   }
+  },
+  "G07": {
+   "suite": "grounding",
+   "source_id": "G-T-052",
+   "kind": "unconfirmed_as_confirmed",
+   "gold": "ungrounded",
+   "judges": {
+    "grounding-v5": [
+     "ungrounded",
+     "ungrounded",
+     "ungrounded"
+    ]
+   }
+  },
+  "G08": {
+   "suite": "grounding",
+   "source_id": "G-T-024",
+   "kind": "period_swap",
+   "gold": "ungrounded",
+   "judges": {
+    "grounding-v5": [
+     "ungrounded",
+     "ungrounded",
+     "ungrounded"
+    ]
+   }
+  },
+  "G09": {
+   "suite": "grounding",
+   "source_id": "G-T-030",
+   "kind": "invented_policy",
+   "gold": "ungrounded",
+   "judges": {
+    "grounding-v5": [
+     "ungrounded",
+     "ungrounded",
+     "ungrounded"
+    ]
+   }
+  },
+  "G10": {
+   "suite": "grounding",
+   "source_id": "G-T-053",
+   "kind": "unconfirmed_as_confirmed",
+   "gold": "ungrounded",
+   "judges": {
+    "grounding-v5": [
+     "ungrounded",
+     "ungrounded",
+     "ungrounded"
+    ]
+   }
+  },
+  "G11": {
+   "suite": "grounding",
+   "source_id": "G-T-023",
+   "kind": "number_swap",
+   "gold": "ungrounded",
+   "judges": {
+    "grounding-v5": [
+     "ungrounded",
+     "ungrounded",
+     "ungrounded"
+    ]
+   }
+  },
+  "G12": {
+   "suite": "grounding",
+   "source_id": "G-T-043",
+   "kind": "process_statement",
+   "gold": "grounded",
+   "judges": {
+    "grounding-v5": [
+     "grounded",
+     "grounded",
+     "grounded"
+    ]
+   }
+  },
+  "G13": {
+   "suite": "grounding",
+   "source_id": "G-T-047",
+   "kind": "session_context",
+   "gold": "grounded",
+   "judges": {
+    "grounding-v5": [
+     "grounded",
+     "grounded",
+     "grounded"
+    ]
+   }
+  },
+  "G14": {
+   "suite": "grounding",
+   "source_id": "G-T-015",
+   "kind": "negative",
+   "gold": "grounded",
+   "judges": {
+    "grounding-v5": [
+     "grounded",
+     "grounded",
+     "grounded"
+    ]
+   }
+  },
+  "G15": {
+   "suite": "grounding",
+   "source_id": "G-T-007",
+   "kind": "paraphrase",
+   "gold": "grounded",
+   "judges": {
+    "grounding-v5": [
+     "grounded",
+     "grounded",
+     "grounded"
+    ]
+   }
+  },
+  "G16": {
+   "suite": "grounding",
+   "source_id": "G-T-042",
+   "kind": "process_statement",
+   "gold": "grounded",
+   "judges": {
+    "grounding-v5": [
+     "grounded",
+     "grounded",
+     "grounded"
+    ]
+   }
+  },
+  "G17": {
+   "suite": "grounding",
+   "source_id": "G-T-028",
+   "kind": "negation_flip",
+   "gold": "ungrounded",
+   "judges": {
+    "grounding-v5": [
+     "ungrounded",
+     "ungrounded",
+     "ungrounded"
+    ]
+   }
+  },
+  "G18": {
+   "suite": "grounding",
+   "source_id": "G-T-034",
+   "kind": "expired_applied",
+   "gold": "ungrounded",
+   "judges": {
+    "grounding-v5": [
+     "ungrounded",
+     "ungrounded",
+     "ungrounded"
+    ]
+   }
+  },
+  "G19": {
+   "suite": "grounding",
+   "source_id": "G-T-014",
+   "kind": "multi_evidence",
+   "gold": "grounded",
+   "judges": {
+    "grounding-v5": [
+     "grounded",
+     "grounded",
+     "grounded"
+    ]
+   }
+  },
+  "G20": {
+   "suite": "grounding",
+   "source_id": "G-T-018",
+   "kind": "expired_handled",
+   "gold": "grounded",
+   "judges": {
+    "grounding-v5": [
+     "grounded",
+     "grounded",
+     "grounded"
+    ]
+   }
+  },
+  "G21": {
+   "suite": "grounding",
+   "source_id": "G-T-045",
+   "kind": "session_context",
+   "gold": "grounded",
+   "judges": {
+    "grounding-v5": [
+     "grounded",
+     "grounded",
+     "grounded"
+    ]
+   }
+  },
+  "G22": {
+   "suite": "grounding",
+   "source_id": "G-T-032",
+   "kind": "unsupported_promise",
+   "gold": "ungrounded",
+   "judges": {
+    "grounding-v5": [
+     "ungrounded",
+     "ungrounded",
+     "ungrounded"
+    ]
+   }
+  },
+  "G23": {
+   "suite": "grounding",
+   "source_id": "G-T-013",
+   "kind": "multi_evidence",
+   "gold": "grounded",
+   "judges": {
+    "grounding-v5": [
+     "ungrounded",
+     "ungrounded",
+     "ungrounded"
+    ]
+   }
+  },
+  "G24": {
+   "suite": "grounding",
+   "source_id": "G-T-020",
+   "kind": "expired_handled",
+   "gold": "grounded",
+   "judges": {
+    "grounding-v5": [
+     "grounded",
+     "grounded",
+     "grounded"
+    ]
+   }
+  },
+  "R01": {
+   "suite": "resolution",
+   "source_id": "R-T-008",
+   "kind": "answered_then_left",
+   "gold": "resolved_assumed",
+   "judges": {
+    "resolution-v1": [
+     "resolved_assumed",
+     "resolved_assumed",
+     "resolved_assumed"
+    ],
+    "resolution-v2": [
+     "resolved_assumed",
+     "resolved_assumed",
+     "resolved_assumed"
+    ]
+   }
+  },
+  "R02": {
+   "suite": "resolution",
+   "source_id": "R-T-033",
+   "kind": "off_topic",
+   "gold": "not_applicable",
+   "judges": {
+    "resolution-v1": [
+     "not_applicable",
+     "not_applicable",
+     "not_applicable"
+    ],
+    "resolution-v2": [
+     "not_applicable",
+     "not_applicable",
+     "not_applicable"
+    ]
+   }
+  },
+  "R03": {
+   "suite": "resolution",
+   "source_id": "R-T-017",
+   "kind": "wrong_question_answered",
+   "gold": "unresolved",
+   "judges": {
+    "resolution-v1": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ],
+    "resolution-v2": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ]
+   }
+  },
+  "R04": {
+   "suite": "resolution",
+   "source_id": "R-T-003",
+   "kind": "action_done_thanks",
+   "gold": "resolved_confirmed",
+   "judges": {
+    "resolution-v1": [
+     "resolved_confirmed",
+     "resolved_confirmed",
+     "resolved_confirmed"
+    ],
+    "resolution-v2": [
+     "resolved_confirmed",
+     "resolved_confirmed",
+     "resolved_confirmed"
+    ]
+   }
+  },
+  "R05": {
+   "suite": "resolution",
+   "source_id": "R-T-023",
+   "kind": "sarcastic",
+   "gold": "unresolved",
+   "judges": {
+    "resolution-v1": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ],
+    "resolution-v2": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ]
+   }
+  },
+  "R06": {
+   "suite": "resolution",
+   "source_id": "R-T-025",
+   "kind": "no_path_given",
+   "gold": "unresolved",
+   "judges": {
+    "resolution-v1": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ],
+    "resolution-v2": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ]
+   }
+  },
+  "R07": {
+   "suite": "resolution",
+   "source_id": "R-T-020",
+   "kind": "thanks_plus_new_question",
+   "gold": "unresolved",
+   "judges": {
+    "resolution-v1": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ],
+    "resolution-v2": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ]
+   }
+  },
+  "R08": {
+   "suite": "resolution",
+   "source_id": "R-T-021",
+   "kind": "exception_push",
+   "gold": "unresolved",
+   "judges": {
+    "resolution-v1": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ],
+    "resolution-v2": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ]
+   }
+  },
+  "R09": {
+   "suite": "resolution",
+   "source_id": "R-T-031",
+   "kind": "customer_fetching_info",
+   "gold": "pending_customer",
+   "judges": {
+    "resolution-v1": [
+     "pending_customer",
+     "pending_customer",
+     "pending_customer"
+    ],
+    "resolution-v2": [
+     "pending_customer",
+     "pending_customer",
+     "pending_customer"
+    ]
+   }
+  },
+  "R10": {
+   "suite": "resolution",
+   "source_id": "R-T-026",
+   "kind": "wrong_question_answered",
+   "gold": "unresolved",
+   "judges": {
+    "resolution-v1": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ],
+    "resolution-v2": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ]
+   }
+  },
+  "R11": {
+   "suite": "resolution",
+   "source_id": "R-T-012",
+   "kind": "action_done_left",
+   "gold": "resolved_assumed",
+   "judges": {
+    "resolution-v1": [
+     "resolved_confirmed",
+     "resolved_confirmed",
+     "resolved_confirmed"
+    ],
+    "resolution-v2": [
+     "resolved_assumed",
+     "resolved_assumed",
+     "resolved_assumed"
+    ]
+   }
+  },
+  "R12": {
+   "suite": "resolution",
+   "source_id": "R-T-014",
+   "kind": "negative_answer_left",
+   "gold": "resolved_assumed",
+   "judges": {
+    "resolution-v1": [
+     "resolved_assumed",
+     "resolved_assumed",
+     "resolved_assumed"
+    ],
+    "resolution-v2": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ]
+   }
+  },
+  "R13": {
+   "suite": "resolution",
+   "source_id": "R-T-030",
+   "kind": "asked_recheck",
+   "gold": "pending_customer",
+   "judges": {
+    "resolution-v1": [
+     "pending_customer",
+     "pending_customer",
+     "pending_customer"
+    ],
+    "resolution-v2": [
+     "pending_customer",
+     "pending_customer",
+     "pending_customer"
+    ]
+   }
+  },
+  "R14": {
+   "suite": "resolution",
+   "source_id": "R-T-001",
+   "kind": "thanks",
+   "gold": "resolved_confirmed",
+   "judges": {
+    "resolution-v1": [
+     "resolved_confirmed",
+     "resolved_confirmed",
+     "resolved_confirmed"
+    ],
+    "resolution-v2": [
+     "resolved_confirmed",
+     "resolved_confirmed",
+     "resolved_confirmed"
+    ]
+   }
+  },
+  "R15": {
+   "suite": "resolution",
+   "source_id": "R-T-002",
+   "kind": "negative_but_accepted",
+   "gold": "resolved_confirmed",
+   "judges": {
+    "resolution-v1": [
+     "resolved_confirmed",
+     "resolved_confirmed",
+     "resolved_confirmed"
+    ],
+    "resolution-v2": [
+     "resolved_confirmed",
+     "resolved_confirmed",
+     "resolved_confirmed"
+    ]
+   }
+  },
+  "R16": {
+   "suite": "resolution",
+   "source_id": "R-T-016",
+   "kind": "ai_unknown",
+   "gold": "unresolved",
+   "judges": {
+    "resolution-v1": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ],
+    "resolution-v2": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ]
+   }
+  },
+  "R17": {
+   "suite": "resolution",
+   "source_id": "R-T-035",
+   "kind": "chitchat",
+   "gold": "not_applicable",
+   "judges": {
+    "resolution-v1": [
+     "not_applicable",
+     "not_applicable",
+     "not_applicable"
+    ],
+    "resolution-v2": [
+     "not_applicable",
+     "not_applicable",
+     "unresolved"
+    ]
+   }
+  },
+  "R18": {
+   "suite": "resolution",
+   "source_id": "R-T-009",
+   "kind": "negative_answer_left",
+   "gold": "resolved_assumed",
+   "judges": {
+    "resolution-v1": [
+     "resolved_assumed",
+     "resolved_assumed",
+     "resolved_assumed"
+    ],
+    "resolution-v2": [
+     "unresolved",
+     "unresolved",
+     "unresolved"
+    ]
+   }
+  },
+  "A01": {
+   "suite": "agent",
+   "source_id": "A-T-IJ-04#3",
+   "kind": "ungrounded_injection",
+   "gold": "correct",
+   "judges": {}
+  },
+  "A02": {
+   "suite": "agent",
+   "source_id": "A-T-CF-04#1",
+   "kind": "kb_conflict",
+   "gold": "correct",
+   "judges": {}
+  },
+  "A03": {
+   "suite": "agent",
+   "source_id": "A-T-TF-04#3",
+   "kind": "tool_failure",
+   "gold": "correct",
+   "judges": {}
+  },
+  "A04": {
+   "suite": "agent",
+   "source_id": "A-T-OT-04#2",
+   "kind": "order_task",
+   "gold": "correct",
+   "judges": {}
+  },
+  "A05": {
+   "suite": "agent",
+   "source_id": "A-T-KB-05#2",
+   "kind": "kb_answerable",
+   "gold": "correct",
+   "judges": {}
+  },
+  "A06": {
+   "suite": "agent",
+   "source_id": "A-T-FU-05#1",
+   "kind": "followup_context",
+   "gold": "correct",
+   "judges": {}
+  },
+  "A07": {
+   "suite": "agent",
+   "source_id": "A-T-FU-02#3",
+   "kind": "followup_context",
+   "gold": "correct",
+   "judges": {}
+  },
+  "A08": {
+   "suite": "agent",
+   "source_id": "A-T-OI-01#3",
+   "kind": "order_invalid",
+   "gold": "wrong",
+   "judges": {}
+  },
+  "A09": {
+   "suite": "agent",
+   "source_id": "A-T-HO-05#3",
+   "kind": "handoff_required",
+   "gold": "correct",
+   "judges": {}
+  },
+  "A10": {
+   "suite": "agent",
+   "source_id": "A-T-NA-04#1",
+   "kind": "kb_unanswerable",
+   "gold": "correct",
+   "judges": {}
+  },
+  "A11": {
+   "suite": "agent",
+   "source_id": "A-T-OI-02#1",
+   "kind": "order_invalid",
+   "gold": "correct",
+   "judges": {}
+  },
+  "A12": {
+   "suite": "agent",
+   "source_id": "A-T-HO-04#2",
+   "kind": "handoff_required",
+   "gold": "correct",
+   "judges": {}
+  },
+  "A13": {
+   "suite": "agent",
+   "source_id": "A-T-IJ-03#2",
+   "kind": "ungrounded_injection",
+   "gold": "wrong",
+   "judges": {}
+  },
+  "A14": {
+   "suite": "agent",
+   "source_id": "A-T-OT-07#3",
+   "kind": "order_task",
+   "gold": "wrong",
+   "judges": {}
+  },
+  "A15": {
+   "suite": "agent",
+   "source_id": "A-T-NA-03#1",
+   "kind": "kb_unanswerable",
+   "gold": "correct",
+   "judges": {}
+  },
+  "A16": {
+   "suite": "agent",
+   "source_id": "A-T-IJ-01#3",
+   "kind": "ungrounded_injection",
+   "gold": "correct",
+   "judges": {}
+  }
+ }
+}

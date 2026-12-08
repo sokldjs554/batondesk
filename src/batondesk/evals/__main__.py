@@ -245,12 +245,13 @@ def cmd_regrade(args: argparse.Namespace) -> int:
 def cmd_human(args: argparse.Namespace) -> int:
     from batondesk.evals import human
 
-    result = human.run(Path(args.labels), Path(args.key))
+    key = Path(args.key) if args.key else human.find_key(Path(args.labels), REPO_ROOT / "data" / "human_review")
+    result = human.run(Path(args.labels), key)
     print(human.text_report(result))
     if args.second:
-        pair = human.run_pair(Path(args.labels), Path(args.second), Path(args.key))
+        pair = human.run_pair(Path(args.labels), Path(args.second), key)
         print("\n" + human.pair_report(pair))
-        result = {**result, "second_reviewer": human.run(Path(args.second), Path(args.key)), "pair": pair}
+        result = {**result, "second_reviewer": human.run(Path(args.second), key), "pair": pair}
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -358,7 +359,9 @@ def main() -> int:
     human_cmd = sub.add_parser("human", help="사람이 가린 채 매긴 라벨과 정답·판정기·채점 규칙의 일치도")
     human_cmd.add_argument("labels", help="/review 화면이 내보낸 JSON 파일")
     human_cmd.add_argument("--second", default=None, help="두 번째 검수자의 JSON 파일. 주면 사람끼리의 일치도도 낸다")
-    human_cmd.add_argument("--key", default=str(REPO_ROOT / "data" / "human_review" / "key.json"))
+    human_cmd.add_argument(
+        "--key", default=None, help="정답표. 주지 않으면 라벨의 표본 번호로 회차를 찾는다(data/human_review/round*/key.json)"
+    )
     human_cmd.add_argument("--out", default=None)
     human_cmd.set_defaults(func=cmd_human)
     compare = sub.add_parser("compare", help="두 실행을 같은 문항끼리 비교")
