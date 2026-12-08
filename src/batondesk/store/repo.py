@@ -218,6 +218,14 @@ class Repo:
         clause = f"WHERE {' AND '.join(where)}" if where else ""
         return self.db.all(f"SELECT e.* FROM events e {join} {clause} ORDER BY e.id DESC LIMIT ?", (*params, limit))
 
+    def claim_channel_message(self, channel: str, message_id: str) -> bool:
+        """처음 받은 메시지면 기록하고 True. 이미 받은 메시지면 False(채널이 같은 콜백을 다시 보낸 것)."""
+        inserted = self.db.execute(
+            "INSERT INTO channel_receipts (channel, message_id, received_at) VALUES (?, ?, ?) ON CONFLICT (channel, message_id) DO NOTHING",
+            (channel, message_id, utcnow()),
+        )
+        return inserted == 1
+
     def spend_today(self) -> dict[str, Any]:
         day = datetime.now(tz=UTC).strftime("%Y-%m-%d")
         row = self.db.one("SELECT usd, calls FROM budget WHERE day = ?", (day,))
@@ -259,4 +267,5 @@ class Repo:
         for row in old:
             self.delete_conversation(row["id"])
         rate = self.db.execute("DELETE FROM rate WHERE hour < ?", (rate_before_hour,))
+        self.db.execute("DELETE FROM channel_receipts WHERE received_at < ?", (conversations_before,))
         return {"conversations": len(old), "rate_rows": rate}

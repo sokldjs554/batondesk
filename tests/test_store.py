@@ -117,6 +117,19 @@ def test_spend_and_rate_counters_add_up_under_concurrent_writers(db: Store) -> N
     assert repo.hit_rate("5.6.7.8") == 1, "다른 키는 따로 센다"
 
 
+def test_a_channel_message_is_claimed_once_under_concurrent_resends(db: Store) -> None:
+    """Sendbird 가 같은 콜백을 겹쳐 보내도 한 요청만 답한다(서버 여러 대, 다시 뜬 서버에서도 같은 저장소를 본다)."""
+    repo = Repo(db)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        claims = list(pool.map(lambda _: repo.claim_channel_message("sendbird", "777"), range(10)))
+    assert claims.count(True) == 1
+    assert repo.claim_channel_message("other", "777"), "채널이 다르면 다른 메시지다"
+    old = (datetime.now(tz=UTC) - timedelta(days=40)).isoformat(timespec="milliseconds")
+    db.execute("INSERT INTO channel_receipts (channel, message_id, received_at) VALUES ('sendbird', 'old', ?)", (old,))
+    repo.prune(conversations_before=(datetime.now(tz=UTC) - timedelta(days=30)).isoformat(timespec="milliseconds"), rate_before_hour="")
+    assert repo.claim_channel_message("sendbird", "old") and not repo.claim_channel_message("sendbird", "777")
+
+
 def test_a_failed_transaction_leaves_nothing_behind(db: Store) -> None:
     repo = Repo(db)
     cid = _conv(repo)

@@ -193,46 +193,66 @@ async def webhook(body: WebhookMessage, service: SupportService = Depends(get_se
 
 # ---- Sendbird Chat 봇 ----------------------------------------------------------
 
-_seen = sendbird.SeenMessages()
 _tasks: set[asyncio.Task[None]] = set()
 
 
-async def _reply_to_sendbird(service: SupportService, message: sendbird.BotMessage, *, confirm: bool = False) -> None:
+async def _reply_to_sendbird(service: SupportService, message: sendbird.BotMessage, *, verified_by: sendbird.VerifiedBy) -> None:
     settings = service.settings
     assert settings.sendbird_api_token
     client = sendbird.SendbirdClient(settings.sendbird_app_id or message.app_id, settings.sendbird_api_token)
     key = f"sendbird:{message.channel_url}:{message.sender_id}"
+    typing = settings.sendbird_typing and message.channel_type == "group"
     try:
-        if confirm and not await client.confirm_message(message):
-            log.warning("sendbird callback not confirmed", extra={"message_id": message.message_id})
-            return
+        if verified_by == "refetch":
+            if not await client.confirm_message(message):
+                log.warning("sendbird callback not confirmed", extra={"message_id": message.message_id})
+                service.repo.add_event("channel.sendbird.rejected", None, {"message_id": message.message_id, "verified_by": verified_by})
+                return
+            # 다시 읽어 확인한 메시지만 받은 것으로 적는다. 꾸민 요청이 앞으로 올 번호를 먼저 차지하지 못하게.
+            if not service.repo.claim_channel_message("sendbird", message.message_id):
+                return
+        if typing:
+            await client.typing(message.channel_url, message.bot_userid, on=True)
         conv = service.repo.find_conversation_by_meta("sendbird", key)
         if conv is None:
             view = service.create_conversation(settings.sendbird_customer_id, channel="sendbird", meta={"external_key": key})
             conversation_id = view["id"]
         else:
             conversation_id = conv["id"]
+        service.repo.add_event("channel.sendbird.received", conversation_id, {"message_id": message.message_id, "verified_by": verified_by})
         result = await service.handle_customer_message(conversation_id, message.text, client_key=key)
+        if typing:
+            await client.typing(message.channel_url, message.bot_userid, on=False)
+            typing = False
         if result["standby"]:
             return  # 상담원이 이어받은 대화: 봇은 답하지 않는다
         reply = result["message"]
         payload = reply["payload"]
-        data = json.dumps(
-            {
-                "conversation_id": conversation_id,
-                "action": payload["action"],
-                "sources": [c["title"] for c in payload["citations"]],
-                "handoff": bool(result["handoff"]),
-            },
-            ensure_ascii=False,
+        if settings.sendbird_stream:
+            await client.send_bot_stream(message.bot_userid, message.channel_url, reply["text"], target_message_id=message.message_id)
+        else:
+            data = json.dumps(
+                {
+                    "conversation_id": conversation_id,
+                    "action": payload["action"],
+                    "sources": [c["title"] for c in payload["citations"]],
+                    "handoff": bool(result["handoff"]),
+                },
+                ensure_ascii=False,
+            )
+            await client.send_bot_message(message.bot_userid, message.channel_url, reply["text"], data=data)
+        service.repo.add_event(
+            "channel.sendbird.replied",
+            conversation_id,
+            {"message_id": message.message_id, "verified_by": verified_by, "streamed": settings.sendbird_stream},
         )
-        await client.send_bot_message(message.bot_userid, message.channel_url, reply["text"], data=data)
-        service.repo.add_event("channel.sendbird.replied", conversation_id, {"message_id": message.message_id})
     except ServiceError as exc:
         await client.send_bot_message(message.bot_userid, message.channel_url, exc.message)
     except Exception:  # 콜백은 이미 200 으로 끝났다. 실패는 로그로만 남긴다.
         log.exception("sendbird reply failed", extra={"message_id": message.message_id})
     finally:
+        if typing:
+            await client.typing(message.channel_url, message.bot_userid, on=False)
         await client.http.aclose()
 
 
@@ -241,7 +261,7 @@ async def _reply_to_sendbird(service: SupportService, message: sendbird.BotMessa
     summary="Sendbird Chat 봇 콜백",
     description="Sendbird 봇의 콜백 주소. 서명(x-sendbird-signature, 마스터 API 토큰의 HMAC-SHA256) 또는 "
     "봇 토큰을 확인한 뒤 바로 200을 돌려주고, 답변은 Sendbird Platform API로 채널에 올린다. "
-    "같은 메시지가 다시 와도 한 번만 답한다. 설정 방법: docs/sendbird.md",
+    "같은 메시지가 다시 와도 한 번만 답한다(받은 메시지 번호를 저장소에 남긴다). 설정 방법: docs/sendbird.md",
 )
 async def sendbird_bot(request: Request, service: SupportService = Depends(get_service)) -> JSONResponse:
     settings = service.settings
@@ -255,18 +275,21 @@ async def sendbird_bot(request: Request, service: SupportService = Depends(get_s
     except ValueError:
         return JSONResponse(status_code=400, content={"error": {"code": "bad_json", "message": "JSON 본문이 아닙니다."}})
     signature = request.headers.get("x-sendbird-signature")
-    verified = bool(signature or settings.sendbird_bot_token)
-    if verified and not sendbird.verify(
+    verified_by = sendbird.verification_path(signature=signature, bot_token=settings.sendbird_bot_token)
+    if verified_by != "refetch" and not sendbird.verify(
         raw, payload, signature=signature, api_token=settings.sendbird_api_token, bot_token=settings.sendbird_bot_token
     ):
         return JSONResponse(
             status_code=401, content={"error": {"code": "bad_signature", "message": "Sendbird 요청으로 확인되지 않았습니다."}}
         )
     message = sendbird.parse(payload)
-    if message is None or not _seen.first_time(message.message_id):
+    if message is None:
         return JSONResponse({"ok": True, "queued": False})
-    # 서명도 봇 토큰도 없으면, 답을 만들기 전에 그 메시지가 Sendbird 에 실제로 있는지 다시 읽어 확인한다.
-    task = asyncio.create_task(_reply_to_sendbird(service, message, confirm=not verified))
+    # 서명이나 봇 토큰으로 확인한 메시지는 여기서 받은 것으로 적는다. 같은 번호가 다시 오면 답하지 않는다(재전송).
+    # 둘 다 없으면 답을 만들기 전에 그 메시지가 Sendbird 에 실제로 있는지 다시 읽어 보고, 그 뒤에 적는다.
+    if verified_by != "refetch" and not service.repo.claim_channel_message("sendbird", message.message_id):
+        return JSONResponse({"ok": True, "queued": False})
+    task = asyncio.create_task(_reply_to_sendbird(service, message, verified_by=verified_by))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
     return JSONResponse({"ok": True, "queued": True})

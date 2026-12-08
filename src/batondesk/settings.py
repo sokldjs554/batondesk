@@ -78,6 +78,8 @@ class Settings(BaseSettings):
     sendbird_api_token: str | None = None  # 마스터 API 토큰: 답장 전송과 x-sendbird-signature 검증
     sendbird_bot_token: str | None = None  # 봇을 만들 때 받은 토큰: 서명 헤더가 없는 콜백 검증
     sendbird_customer_id: str = "C-1001"  # Sendbird 사용자가 쓰는 예시 고객(로그인 연동은 하지 않았다)
+    sendbird_typing: bool = True  # 답을 만드는 동안 봇의 "입력 중" 표시(그룹 채널)
+    sendbird_stream: bool = False  # 검사를 마친 답을 send_stream 으로 나눠 보내기. 켜면 data(근거 제목 등)는 실리지 않는다
 
     git_sha: str | None = None
 

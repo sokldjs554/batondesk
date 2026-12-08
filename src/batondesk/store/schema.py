@@ -138,10 +138,21 @@ ALTER TABLE conversations ADD COLUMN owner_key TEXT;
 CREATE INDEX IF NOT EXISTS idx_conversations_owner ON conversations (owner_key, updated_at)
 """
 
+# 외부 채널(Sendbird)이 같은 메시지를 다시 보냈는지 알아보는 표. 서버가 다시 떠도, 여러 대가 떠도 한 번만 답한다.
+CHANNEL_RECEIPTS = """
+CREATE TABLE IF NOT EXISTS channel_receipts (
+    channel TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    PRIMARY KEY (channel, message_id)
+)
+"""
+
 # 1 은 버전 관리를 넣기 전부터 있던 스키마다. IF NOT EXISTS 라서, 버전 표 없이 만들어진 SQLite 파일에도 그대로 얹힌다.
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "baseline", BASELINE),
     Migration(2, "conversation_owner", OWNER_KEY),
+    Migration(3, "channel_receipts", CHANNEL_RECEIPTS),
 )
 
 SCHEMA_VERSION = MIGRATIONS[-1].version
