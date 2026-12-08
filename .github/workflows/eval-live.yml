@@ -42,7 +42,7 @@ on:
       suite:
         description: "어떤 평가를 돌릴지"
         type: choice
-        options: [agent, grounding, resolution, judges, all, smoke-only, record-demo]
+        options: [agent, grounding, resolution, judges, all, simulate, smoke-only, record-demo]
         default: agent
       split:
         description: "자료 (holdout 은 에이전트만, 한 번만 잰다)"
@@ -172,6 +172,7 @@ jobs:
               agent)      python -m batondesk.evals agent --split "$split" --reps "$REPS" --label "$LABEL" ;;
               grounding)  python -m batondesk.evals grounding --split "$split" --reps "$REPS" --label "$LABEL" ;;
               resolution) python -m batondesk.evals resolution --split "$split" --reps "$REPS" --label "$LABEL" ;;
+              simulate)   python -m batondesk.evals simulate --reps "$REPS" --label "$LABEL" ;;
               judges)     python -m batondesk.evals grounding --split "$split" --reps "$REPS" --label "$LABEL"
                           python -m batondesk.evals resolution --split "$split" --reps "$REPS" --label "$LABEL" ;;
               all)        python -m batondesk.evals agent --split "$split" --reps "$REPS" --label "$LABEL"

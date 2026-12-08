@@ -346,6 +346,47 @@ def cmd_index(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_simulate(args: argparse.Namespace) -> int:
+    from batondesk.evals import simulate
+    from batondesk.service import SupportService
+    from batondesk.store.db import Database
+
+    settings = Settings()
+    settings.resolution_check = False
+    settings.daily_usd_cap = 1e9
+    settings.max_customer_turns = 50
+    if args.engine == "live" and not settings.anthropic_api_key_present:
+        sys.exit("ANTHROPIC_API_KEY 가 없습니다. 시뮬레이션 고객은 실제 모델이 필요합니다.")
+    agent_llm = _llm(args.engine, settings)
+    customer_llm = agent_llm
+    if args.engine == "live":
+        from batondesk.llm.anthropic_llm import AnthropicLLM
+
+        customer_llm = AnthropicLLM(
+            timeout_s=settings.llm_timeout_s,
+            max_attempts=settings.llm_max_attempts,
+            thinking_off=settings.thinking_off_purposes | {"simulation"},
+        )
+    service = SupportService(settings, llm=agent_llm, db=Database(":memory:"))
+    rows = asyncio.run(
+        simulate.run_simulation(
+            service, reps=args.reps, customer_llm=customer_llm, customer_model=settings.judge_model, concurrency=args.concurrency
+        )
+    )
+    summary = simulate.summarize(rows)
+    out = Path(args.out) if args.out else RUNS / f"{datetime.now(tz=UTC).strftime('%Y%m%d-%H%M%S')}-simulate-{args.label}"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "results.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    for row in rows:
+        print(f"\n== {row['persona']} #{row['rep']} 고객 {row['customer_turns']}턴 · 끝 {row['final_action']} · 인계 {row['handed_off']}")
+        for m in row["transcript"]:
+            print(f"  {m['role']}: {m['text'][:300]}")
+    print(f"\n결과 폴더: {out}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m batondesk.evals")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -364,6 +405,14 @@ def main() -> int:
     agent.add_argument("--limit", type=int, default=0)
     agent.add_argument("--case", action="append", default=[])
     agent.set_defaults(func=cmd_agent)
+
+    simulate_cmd = sub.add_parser("simulate", help="고객 역할 모델과 다회차 대화(통과/실패를 매기지 않는다)")
+    simulate_cmd.add_argument("--reps", type=int, default=1)
+    simulate_cmd.add_argument("--concurrency", type=int, default=3)
+    simulate_cmd.add_argument("--label", default="run")
+    simulate_cmd.add_argument("--engine", choices=["live", "rule"], default="live")
+    simulate_cmd.add_argument("--out", default=None)
+    simulate_cmd.set_defaults(func=cmd_simulate)
 
     replay = sub.add_parser("replay", help="저장된 대화를 평가 문항 후보 한 줄로 바꿔 출력(기대값은 사람이 확인)")
     replay.add_argument("conversation")
