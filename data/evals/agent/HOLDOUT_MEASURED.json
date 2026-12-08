@@ -1,0 +1,9 @@
+{
+  "measured_at": "2026-12-08",
+  "run": "agent/holdout/holdout-first",
+  "github_actions_run": 48115978825,
+  "code_sha": "bd2667554d08c1a7e25e584832813c6ca2bc5b47",
+  "config": {"agent_prompt": "agent-v12", "model": "claude-haiku-5-5", "effort": "low", "reps": 3},
+  "result": {"cases": 18, "runs": 54, "passed_runs": 48, "pass_rate": 0.889, "ci95_cases": [0.722, 1.0]},
+  "note": "한 번만 잰다. 이 파일이 있으면 실제 모델로 holdout 을 다시 돌리지 않는다. 결과는 docs/evaluation.md 6.36절."
+}
