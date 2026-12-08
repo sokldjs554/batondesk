@@ -34,16 +34,49 @@ const SCALE = Number(process.env.SCALE || 1);
       check(L(`${label}: 가로 스크롤 없음`), sw[0] <= sw[1] + 1, `${sw[0]} > ${sw[1]}`);
     };
 
-    // 0. 첫 화면: 모델이 꺼진 서버에서는 "문의해 보기"가 아니라 저장된 기록으로 안내한다
+    // 0. 첫 화면: 첫 버튼은 저장된 사례로, 모델이 꺼진 서버에서는 둘째 버튼이 "문의해 보기"가 아니라 저장된 기록으로 안내한다
     await page.goto(`${BASE}/`);
-    await page.waitForFunction(() => document.querySelector("#cta-primary").textContent.includes("상담 기록"));
-    const cta = page.locator("#cta-primary");
-    check(L("첫 화면: 첫 버튼이 저장된 기록으로 안내"), (await cta.textContent()).includes(`${listed.length}건`) && (await cta.getAttribute("href")) === "/chat?pane=recordings");
+    await page.waitForFunction(() => document.querySelector("#cta-chat").textContent.includes("상담 기록"));
+    const first = page.locator("#cta-case");
+    check(L("첫 화면: 첫 버튼이 저장된 사례로 안내"), (await first.textContent()).includes("근거가 없는 답변을 어떻게 막는지 보기") && (await first.getAttribute("href")) === "/cases" && (await page.locator(".hero .btn").first().getAttribute("id")) === "cta-case");
+    const cta = page.locator("#cta-chat");
+    check(L("첫 화면: 둘째 버튼이 저장된 기록으로 안내"), (await cta.textContent()).includes(`${listed.length}건`) && (await cta.getAttribute("href")) === "/chat?pane=recordings");
     check(L("첫 화면: 사용 순서가 꺼진 상태에 맞게 바뀜"), (await page.textContent("#try-steps")).includes("새 문의는 받지 않습니다") && (await page.locator("#try-steps li").count()) === 3);
     await page.screenshot({ path: path.join(OUT, `${name}-39-rec-landing.png`), fullPage: false });
     await cta.click();
     await page.waitForSelector("#rec-list li a");
     check(L("첫 버튼을 누르면 저장된 기록 구역이 열려 있음"), await page.locator("#pane-recordings").isVisible());
+
+    // 0-1. 저장된 사례 화면: 첫 버튼을 누르면 한 건의 질문 → 정책 원문 → 보내지 않은 초안 → 최종 답변이 한 화면에 나온다
+    await page.goto(`${BASE}/`);
+    await page.click("#cta-case");
+    await page.waitForSelector("#case-body .case-step");
+    const steps = page.locator("#case-body .case-step");
+    const titles = (await page.locator("#case-body .case-step h2").allTextContents()).map((t) => t.trim());
+    check(L("사례: 네 칸이 순서대로(질문·정책 원문·보내지 않은 초안·최종 답변)"), (await steps.count()) === 4 && ["고객 질문", "찾은 정책 원문", "고객에게 보내지 않은 초안", "최종 답변"].every((t, i) => titles[i].includes(t)), titles.join(" | "));
+    check(L("사례: 고객 질문이 기록의 글 그대로"), (await steps.nth(0).textContent()).includes("해외로도 배송해 주시나요?"));
+    check(L("사례: 정책 원문에 문서 제목과 본문"), (await steps.nth(1).locator(".case-quote").count()) >= 1 && (await steps.nth(1).textContent()).includes("배송 정책") && (await steps.nth(1).textContent()).includes("영업일"));
+    const heldStep = page.locator("#case-body .case-step.held");
+    const marked = (await heldStep.locator("mark").first().textContent()).trim();
+    check(L("사례: 보내지 않은 초안에서 걸린 문장이 표시되고 이유가 붙음"), marked.length > 5 && (await heldStep.textContent()).includes("근거에 없음") && (await heldStep.textContent()).includes("보류"), marked);
+    check(L("사례: 최종 답변에는 걸린 문장이 없고 근거 표시가 붙음"), !(await steps.nth(3).locator(".bubble, .case-final").first().textContent()).includes(marked) && (await steps.nth(3).textContent()).includes("근거와 맞음") && (await steps.nth(3).textContent()).includes("K3"));
+    const originText = await page.textContent("#case-origin");
+    check(L("사례: 저장된 기록이라는 표시(날짜·모델·프롬프트 버전·새로 답한 것이 아님)"), ["저장된 상담 기록", "2026-11-26", "claude-", "agent-v4", "새로 답한 것이 아닙니다"].every((t) => originText.includes(t)), originText.replace(/\s+/g, " ").slice(0, 160));
+    const liveText = await page.textContent("#case-live");
+    check(L("사례: 실시간 구역이 따로 있고 이 서버 상태를 말함"), liveText.includes("여기부터는 실시간입니다") && liveText.includes("모델 호출이 꺼져 있어") && (await page.getAttribute("#case-live-chat", "href")) === "/chat?pane=recordings");
+    check(L("사례: 전체 기록으로 가는 링크"), (await page.getAttribute("#case-open-record", "href")) === "/chat?conversation=rec_05-no-answer-in-documents");
+    await noHScroll("사례");
+    await page.screenshot({ path: path.join(OUT, `${name}-39-case-blocked.png`), fullPage: true });
+    await page.click('#case-tabs [data-case="handoff"]');
+    await page.waitForFunction(() => document.querySelector("#case-body").textContent.includes("상담원에게 전달된 요약"));
+    const handoffText = await page.textContent("#case-body");
+    check(L("사례 2: 상담원 인계(질문·근거·AI 답·전달된 요약)"), (await steps.count()) === 4 && ["BM-24031", "반품 신청 기간", "get_order", "상담원에게 전달된 요약", "스크립트"].every((t) => handoffText.includes(t)) && (await page.locator("#case-body .case-step.held").count()) === 0);
+    check(L("사례 2: 주소에 사례가 남고 탭 상태가 바뀜"), page.url().endsWith("/cases?case=handoff") && (await page.getAttribute('#case-tabs [data-case="handoff"]', "aria-selected")) === "true" && (await page.getAttribute('#case-tabs [data-case="blocked"]', "aria-selected")) === "false");
+    await noHScroll("사례 2");
+    await page.screenshot({ path: path.join(OUT, `${name}-39-case-handoff.png`), fullPage: true });
+    await page.goto(`${BASE}/cases?case=handoff`);
+    await page.waitForSelector("#case-body .case-step");
+    check(L("사례 2: 주소로 바로 열림"), (await page.textContent("#case-title")).includes("넘기는가"));
 
     // 1. 기록 목록
     await page.goto(`${BASE}/chat`);

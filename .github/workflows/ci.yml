@@ -118,7 +118,7 @@ jobs:
           assert release["knowledge_base"]["documents"] >= 20
           PY
           # /docs/evaluation 은 문서 파일(docs/*.md)이 이미지에 실렸는지도 함께 확인한다.
-          for page in / /chat /desk /ops /embed-demo /review /docs /docs/evaluation /docs/search.json /api-docs /example-commerce/docs; do
+          for page in / /chat /cases /desk /ops /embed-demo /review /docs /docs/evaluation /docs/search.json /api-docs /example-commerce/docs; do
             curl -fsS -o /dev/null -w "%{http_code} $page\n" "localhost:8000$page"
           done
           curl -fsS -X POST localhost:8000/v1/kb/search -H 'content-type: application/json' -d '{"query":"반품 배송비"}' | head -c 300

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>저장된 사례 — BatonDesk</title>
+    <meta name="description" content="근거가 없는 문장이 고객에게 가기 전에 어떻게 걸러지는지, 실제 모델로 돌려 저장해 둔 상담 기록 한 건으로 보여 줍니다. 고객 질문, 찾은 정책 원문, 보내지 않은 초안, 최종 답변을 한 화면에 둡니다." />
+    <link rel="stylesheet" href="/static/fonts/pretendard/pretendard.css" />
+    <link rel="stylesheet" href="/static/app.css?v=6" />
+    <link rel="stylesheet" href="/static/cases.css?v=1" />
+  </head>
+  <body>
+    <main class="page case-page">
+      <header class="case-head">
+        <span class="eyebrow">저장된 상담 기록에서 고른 사례</span>
+        <h1 id="case-title">근거가 없는 답변을 어떻게 막는가</h1>
+        <p class="muted" id="case-lead">실제 모델로 돌려 저장해 둔 상담 기록을 불러오는 중입니다.</p>
+      </header>
+
+      <div class="tabs" id="case-tabs" role="tablist" aria-label="사례 고르기"></div>
+
+      <div class="case-origin" id="case-origin" aria-label="이 기록이 만들어진 조건"></div>
+
+      <section id="case-body" aria-live="polite"></section>
+
+      <section class="case-live" id="case-live" aria-labelledby="case-live-title"></section>
+    </main>
+    <script type="module" src="/static/cases.js"></script>
+  </body>
+</html>

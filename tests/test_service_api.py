@@ -238,8 +238,9 @@ def test_knowledge_and_ops_endpoints(client: TestClient) -> None:
     assert customers[0]["orders"][0]["order_id"].startswith("BM-")
     assert client.get("/healthz").json() == {"status": "ok"}
     assert client.get("/example-commerce/orders/BM-24011", headers={"X-Customer-Id": "C-1001"}).headers["x-example-system"] == "true"
-    for page in ("/", "/chat", "/desk", "/ops"):
+    for page in ("/", "/chat", "/cases", "/desk", "/ops"):
         assert client.get(page).status_code == 200
+    assert 'id="cta-case"' in client.get("/").text and 'id="case-body"' in client.get("/cases").text
 
 
 def test_webhook_channel_keeps_one_conversation_per_user(client: TestClient, llm: QueueLLM) -> None:

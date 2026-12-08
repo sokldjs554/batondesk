@@ -77,6 +77,7 @@ def main() -> int:
     for page in (
         "/",
         "/chat",
+        "/cases",
         "/desk",
         "/ops",
         "/embed-demo",
@@ -89,6 +90,7 @@ def main() -> int:
         "/example-commerce/docs",
         "/static/widget.js",
         "/static/docs.js",
+        "/static/cases.js",
         "/static/review-items.json",
     ):
         status, _ = call(base, page)

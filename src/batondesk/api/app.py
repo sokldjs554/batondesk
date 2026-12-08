@@ -44,6 +44,7 @@ class WebFiles(StaticFiles):
 PAGES = {
     "/": "index.html",
     "/chat": "chat.html",
+    "/cases": "cases.html",  # 저장된 기록에서 고른 사례 두 건: 근거 없는 문장을 막은 기록, 상담원에게 넘긴 기록
     "/desk": "desk.html",
     "/ops": "ops.html",
     "/embed-demo": "embed-demo.html",

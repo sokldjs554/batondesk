@@ -1,0 +1,299 @@
+/* 저장된 사례 화면(/cases). 색과 글자 크기는 app.css 의 것을 그대로 쓴다.
+   한 건의 기록을 위에서 아래로 네 칸에 놓는다: 고객 질문 → 찾은 정책 원문 → 보내지 않은 초안 → 최종 답변.
+   옆 메뉴와 한쪽 색 띠는 쓰지 않는다(D16). 순서는 칸 머리의 번호로 보인다. */
+
+.case-page {
+  max-width: 920px;
+}
+
+.case-head {
+  margin-top: 20px;
+}
+
+.case-head h1 {
+  margin: 8px 0 8px;
+  font-size: var(--fs-3xl);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.case-head p {
+  margin: 0;
+  max-width: 68ch;
+}
+
+.case-page .tabs {
+  margin-top: 22px;
+}
+
+/* 이 기록이 만들어진 조건: 저장된 기록임을 맨 위에서 밝힌다 */
+.case-origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-mid);
+  border-radius: var(--r-md);
+  background: var(--white);
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+}
+
+.case-origin:empty {
+  display: none;
+}
+
+.case-origin .origin-note {
+  flex-basis: 100%;
+  color: var(--ink);
+}
+
+.case-steps {
+  display: grid;
+  gap: 14px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.case-step {
+  padding: 16px 18px 18px;
+  border: 1px solid var(--line-mid);
+  border-radius: var(--r-lg);
+  background: var(--white);
+}
+
+.case-step.held {
+  border-style: dashed;
+  border-color: var(--coral-deep);
+  background: var(--coral-tint);
+}
+
+.case-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0 0 12px;
+}
+
+.case-step-head h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  line-height: 1.35;
+}
+
+.case-no {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: var(--white);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.case-step .why {
+  margin: 0 0 12px;
+  color: var(--ink-soft);
+  font-size: var(--fs-md);
+}
+
+.case-step .msg {
+  max-width: 100%;
+}
+
+/* 정책 원문 */
+.case-quote {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--butter-line);
+  border-radius: var(--r-md);
+  background: var(--butter-tint);
+}
+
+.case-quote + .case-quote {
+  margin-top: 8px;
+}
+
+.case-quote .q-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 6px;
+  color: var(--butter-deep);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.case-quote .q-id {
+  padding: 1px 7px;
+  border-radius: var(--r-sm);
+  background: var(--butter);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+}
+
+.case-quote .q-text {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: var(--fs-chat);
+}
+
+.case-quote .kv-table {
+  font-size: var(--fs-md);
+}
+
+.case-more {
+  margin-top: 10px;
+  font-size: var(--fs-md);
+}
+
+.case-more summary {
+  cursor: pointer;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.case-more ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--ink-soft);
+}
+
+/* 보내지 않은 초안 */
+.case-draft {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: var(--fs-chat);
+  color: var(--ink);
+}
+
+.case-draft mark {
+  padding: 1px 2px;
+  border-radius: 4px;
+  background: var(--coral-soft);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--coral-deep);
+  text-underline-offset: 3px;
+}
+
+.case-verdict {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--coral-line);
+  font-size: var(--fs-md);
+}
+
+.case-verdict b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--coral-deep);
+}
+
+.case-verdict ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.case-claims {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-md);
+}
+
+.case-claims li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.case-claims .c-text {
+  flex: 1 1 320px;
+}
+
+.case-passed {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line-mid);
+  border-radius: var(--r-md);
+  background: var(--paper);
+  white-space: pre-wrap;
+  font-size: var(--fs-chat);
+}
+
+.case-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 14px 0 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.case-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+/* 여기부터는 실시간 */
+.case-live {
+  margin-top: 28px;
+  padding: 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--white);
+}
+
+.case-live:empty {
+  display: none;
+}
+
+.case-live h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0 0 8px;
+  font-size: var(--fs-lg);
+}
+
+.case-live p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-md);
+  max-width: 70ch;
+}
+
+.case-empty {
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid var(--line-mid);
+  border-radius: var(--r-lg);
+  background: var(--white);
+}
+
+@media (max-width: 640px) {
+  .case-step {
+    padding: 14px 14px 16px;
+  }
+  .case-actions .btn {
+    flex: 1 1 100%;
+  }
+}

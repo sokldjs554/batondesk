@@ -21,7 +21,8 @@
             주문·고객·정책은 가상의 쇼핑몰 '바통마켓'의 예시 데이터입니다.
           </p>
           <div class="hero-cta">
-            <a class="btn btn-primary" href="/chat" id="cta-primary">고객 화면에서 문의해 보기</a>
+            <a class="btn btn-primary" href="/cases" id="cta-case">근거가 없는 답변을 어떻게 막는지 보기</a>
+            <a class="btn" href="/chat" id="cta-chat">고객 화면에서 문의해 보기</a>
             <a class="btn" href="/desk">상담원 화면 열기</a>
             <a class="btn" href="/ops">운영 화면 열기</a>
           </div>
@@ -58,7 +59,7 @@
           <p class="small muted stage-note">위 두 장은 화면 구성을 보여 주는 그림입니다. 실제 응답과 실행 과정은 고객 화면에서 확인하세요.</p>
         </div>
         <ol class="try-steps" id="try-steps" aria-label="써 보는 방법">
-          <li><b>고객 화면</b>에서 예시 고객을 고르고 반품·배송·취소를 물어봅니다.</li>
+          <li><b>저장된 사례</b>에서 근거 없는 문장이 걸러지는 기록 한 건을 먼저 봅니다. 그다음 <b>고객 화면</b>에서 반품·배송·취소를 직접 물어봅니다.</li>
           <li>상담원 연결이 뜨면 <b>상담원 화면</b>에서 요약·근거를 보고 답합니다.</li>
           <li><b>운영 화면</b>에서 해결률, 걸러진 답변, 응답 시간을 확인합니다.</li>
         </ol>
@@ -170,11 +171,11 @@
           count = 0;
         }
         if (count > 0) {
-          const cta = document.querySelector("#cta-primary");
+          const cta = document.querySelector("#cta-chat");
           cta.textContent = `실제 모델 상담 기록 ${count}건 보기`;
           cta.href = "/chat?pane=recordings";
           const steps = document.querySelectorAll("#try-steps li");
-          steps[0].innerHTML = `<b>고객 화면</b>의 ‘저장된 기록’에서 실제 모델로 만든 상담 ${count}건을 엽니다. 이 서버는 모델 호출이 꺼져 있어 새 문의는 받지 않습니다.`;
+          steps[0].innerHTML = `<b>저장된 사례</b>에서 근거 없는 문장이 걸러지는 기록 한 건을 먼저 봅니다. <b>고객 화면</b>의 ‘저장된 기록’에는 실제 모델로 만든 상담 ${count}건이 있습니다. 이 서버는 모델 호출이 꺼져 있어 새 문의는 받지 않습니다.`;
           steps[1].innerHTML = "상담원에게 넘어간 기록은 <b>상담원 화면</b>에서 요약·근거·도구 결과와 함께 봅니다.";
           steps[2].innerHTML = "<b>운영 화면</b>에서 그 기록들의 해결·인계·응답 시간과 프롬프트 버전별 평가 결과를 확인합니다.";
         }
