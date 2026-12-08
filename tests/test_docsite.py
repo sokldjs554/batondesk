@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from batondesk.api.app import create_app
-from batondesk.api.docsite import BY_SLUG, GROUPS, PAGES, REPO_URL, render_markdown, resolve_link
+from batondesk.api.docsite import BY_SLUG, GROUPS, OFF_SITE, PAGES, REPO_URL, render_markdown, resolve_link
 from batondesk.llm.scripted import QueueLLM
 from batondesk.settings import REPO_ROOT, Settings
 
@@ -113,8 +113,10 @@ def test_home_lists_every_page_and_points_to_the_rest_on_github(site: TestClient
     assert response.status_code == 200 and response.headers["content-type"].startswith("text/html")
     for page in PAGES:
         assert f'href="/docs/{page.slug}"' in response.text and page.summary in response.text
-    # docs/ 의 마크다운은 모두 사이트에 있다. 새 문서를 더하고 사이트에 올리지 않으면 여기서 걸린다.
-    assert {path.name for path in (REPO_ROOT / "docs").glob("*.md")} == {page.file for page in PAGES}
+    # docs/ 의 마크다운은 내리기로 한 둘을 빼고 모두 사이트에 있다. 새 문서를 더하고 어느 쪽에도 넣지 않으면 여기서 걸린다.
+    assert {path.name for path in (REPO_ROOT / "docs").glob("*.md")} == {page.file for page in PAGES} | OFF_SITE
+    assert not OFF_SITE & {page.file for page in PAGES}
+    assert "만들어진 방식" not in response.text and "재작성 기록" not in response.text
     assert "나머지 문서" not in response.text and f"문서 {len(PAGES)}개의 마크다운 원본" in response.text
     assert 'href="/api-docs"' in response.text
 
@@ -157,7 +159,16 @@ def test_search_index_covers_every_page(site: TestClient) -> None:
 
 
 def test_unknown_page_is_a_404_with_a_way_back(site: TestClient) -> None:
-    for path in ("/docs/nope", "/docs/nope.md", "/docs/evidence"):  # evidence 는 docs/ 의 폴더이지 문서가 아니다
+    # evidence 는 docs/ 의 폴더이지 문서가 아니다. 뒤의 넷은 사이트에서 내린 문서다(파일은 있어도 열리지 않는다).
+    for path in (
+        "/docs/nope",
+        "/docs/nope.md",
+        "/docs/evidence",
+        "/docs/how-this-was-built",
+        "/docs/how-this-was-built.md",
+        "/docs/tasks-rewrite",
+        "/docs/tasks-rewrite.md",
+    ):
         response = site.get(path)
         assert response.status_code == 404 and 'href="/docs"' in response.text
 

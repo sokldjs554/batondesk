@@ -43,6 +43,9 @@ class Group:
     pages: tuple[Page, ...]
 
 
+# 저장소 주인이 사이트에서 내리라고 한 문서(2026-12-08). 파일은 저장소에 그대로 있고, 사이트 안의 링크는 GitHub 로 이어진다.
+OFF_SITE: frozenset[str] = frozenset({"how-this-was-built.md", "tasks-rewrite.md"})
+
 # 사이트에 올린 문서. 여기 없는 docs/*.md 는 GitHub 로 이어진다.
 GROUPS: tuple[Group, ...] = (
     Group(
@@ -113,16 +116,9 @@ GROUPS: tuple[Group, ...] = (
     ),
     Group(
         "limits",
-        "한계와 과정",
+        "한계와 공고 대조",
         (
             Page("limitations", "limitations.md", "한계와 하지 못한 것", "하지 못한 것과 알려진 문제."),
-            Page("how-this-was-built", "how-this-was-built.md", "만들어진 방식", "저장소 주인이 한 일과 AI 가 한 일, 검토·재현한 범위."),
-            Page(
-                "tasks-rewrite",
-                "tasks-rewrite.md",
-                "과제 1~3 재작성 기록",
-                "기간 검사, 대화당 응답 수, 개발 문항 5개를 다시 작성한 기록과 재현 명령.",
-            ),
             Page("job-posting-map", "job-posting-map.md", "공고 대조표", "공고의 업무·자격·우대 항목마다 구현 여부와 근거."),
         ),
     ),
