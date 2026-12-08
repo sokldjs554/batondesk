@@ -150,6 +150,15 @@ def compute_metrics(repo: Repo, source: str | None = None, owner_key: str | None
             "excluded": len(involved) - denominator,
             "denominator": denominator,
             "rate": round(resolved / denominator, 4) if denominator else None,
+            # resolution-v2 부터: 판정기가 확신이 낮다고 한 대화(사람이 다시 볼 것). 판정 값과 해결률은 그대로 센다.
+            "needs_review": sum(1 for c in involved if (c["resolution"] or {}).get("needs_review")),
+            # 해결로 본 대화 뒤에 같은 방문자가 같은 고객으로 24시간 안에 다시 문의한 수(service._note_return)
+            "resolved_then_returned": sum(
+                1
+                for c in involved
+                if (c["resolution"] or {}).get("status") in ("resolved_confirmed", "resolved_assumed")
+                and ((c["resolution"] or {}).get("followup") or {}).get("returned_within_24h")
+            ),
         },
         "handoff": {
             "conversations": len(handed_off_ids),

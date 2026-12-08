@@ -144,6 +144,7 @@ function outcomeBar(r) {
     el("div", { class: "outcome-bar", role: "img", "aria-label": parts.map(([label, n]) => `${label} ${n}건`).join(", ") }, parts.filter(([, n]) => n > 0).map(([label, n, cls]) => el("i", { class: cls, style: { flexGrow: String(n) }, title: `${label} ${n}건` }))),
     el("ul", { class: "outcome-legend" }, parts.map(([label, n, cls]) => el("li", {}, el("i", { class: cls }), el("span", { text: label }), el("b", { class: "num", text: `${int(n)}건` })))),
     el("p", { class: "small muted", text: `분모 제외 ${int(r.excluded)}건(인사뿐인 대화, 고객의 답을 기다리는 대화, 판정하지 못한 대화)은 막대에 넣지 않았습니다.` }),
+    el("p", { class: "small muted", text: `판정기가 확신이 낮다고 한 대화(사람 확인 필요) ${int(r.needs_review || 0)}건 · 해결로 본 뒤 24시간 안에 같은 고객이 다시 문의 ${int(r.resolved_then_returned || 0)}건. 두 수는 판정 값을 바꾸지 않고 따로 셉니다.` }),
   );
   return box;
 }

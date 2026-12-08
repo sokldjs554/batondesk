@@ -239,6 +239,18 @@ async def eval_grounding(
 # ---- 해결 여부 판정기 -------------------------------------------------------------
 
 
+def _review_split(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    low = [r for r in rows if r["needs_review"]]
+    high = [r for r in rows if not r["needs_review"]]
+    return {
+        "flagged": len(low),
+        "flagged_rate": round(len(low) / len(rows), 4) if rows else None,
+        "accuracy_flagged": round(sum(r["correct"] for r in low) / len(low), 4) if low else None,
+        "accuracy_not_flagged": round(sum(r["correct"] for r in high) / len(high), 4) if high else None,
+        "flagged_items": sorted({r["id"] for r in low}),
+    }
+
+
 async def eval_resolution(
     checker: ResolutionChecker, root: Path, split: str, *, reps: int = 1, concurrency: int = 4, out_dir: Path | None = None
 ) -> dict[str, Any]:
@@ -273,6 +285,9 @@ async def eval_resolution(
                 "truth_not_resolved": item["label"] not in RESOLVED,
                 "predicted_not_resolved": result.status not in RESOLVED,
                 "reason": result.reason,
+                "confidence": result.confidence,
+                "needs_review": result.needs_review,
+                "adjusted": result.adjusted,
             }
         )
 
@@ -298,6 +313,10 @@ async def eval_resolution(
         "resolved_vs_unresolved": _binary(counted, "truth_not_resolved", "predicted_not_resolved"),
         "said_resolved_when_unresolved": sorted({r["id"] for r in rows if r["truth"] == "unresolved" and r["predicted"] in RESOLVED}),
         "wrong_items": sorted({r["id"] for r in rows if not r["correct"]}),
+        # resolution-v2 부터: 확신이 낮다고 한 판정(사람이 다시 볼 것)과 그렇지 않은 판정의 정확도를 따로 본다.
+        # 확신 표시가 쓸모 있다면 낮은 쪽의 정확도가 낮아야 한다.
+        "needs_review": _review_split(rows) if any(r["confidence"] for r in rows) else None,
+        "adjusted_by_code": dict(Counter(r["adjusted"] for r in rows if r["adjusted"])),
         "items_with_same_verdict_every_rep": round(sum(1 for v in per_item.values() if len(v) == 1) / len(per_item), 4)
         if per_item
         else None,

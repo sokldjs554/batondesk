@@ -64,6 +64,7 @@ class PromptVersion:
 OPTION_TYPES: dict[str, type] = {
     "reason_before_label": bool,  # 근거 판정: 주장마다 이유를 먼저 쓰고 라벨을 고르게 한다
     "calendar": bool,  # 근거 판정: 입력에 오늘 앞뒤의 날짜·요일 표를 넣는다
+    "quote_and_confidence": bool,  # 해결 판정: 확인된 해결의 고객 말 인용과 판정의 확신 정도를 함께 받는다
 }
 
 

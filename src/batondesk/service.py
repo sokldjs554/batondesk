@@ -20,7 +20,7 @@ from batondesk.agent.evidence import EvidencePool
 from batondesk.agent.graph import AgentGraph, HistoryItem, ProgressFn, TurnConfig, TurnInput, TurnResult, build_agent_graph, run_turn
 from batondesk.agent.protocol import HANDOFF_REASON_LABEL
 from batondesk.checks.grounding import GroundingChecker
-from batondesk.checks.resolution import ResolutionChecker, ResolutionResult
+from batondesk.checks.resolution import RESOLVED, ResolutionChecker, ResolutionResult
 from batondesk.commerce.app import create_commerce_app
 from batondesk.commerce.store import CommerceStore
 from batondesk.kb.retriever import KnowledgeBase
@@ -35,6 +35,7 @@ from batondesk.tools.executor import PendingAction, ToolExecutor
 
 ROLE_LABEL = {"customer": "고객", "ai": "AI", "agent": "상담원"}
 PRUNE_EVERY_S = 6 * 3600  # 보관 기간이 지난 대화를 지우는 간격(서버가 뜰 때 한 번, 그 뒤로는 새 대화가 생길 때 확인)
+RETURN_WINDOW_HOURS = 24  # 해결로 본 대화 뒤에 같은 고객이 다시 오면 신호로 남기는 시간
 STANDBY_NOTICE = "상담원이 대화를 이어받았습니다. 보내신 메시지는 상담원에게 전달되며, AI는 답하지 않습니다."
 
 
@@ -287,6 +288,8 @@ class SupportService:
             if m["role"] in ("customer", "ai", "agent")
         ]
         self.repo.add_message(conversation_id, "customer", text)
+        if conv["turn_count"] == 0:
+            self._note_return(conv)
         sandbox = self.commerce_store.sandbox(conv["sandbox_id"])
         pool = EvidencePool.load(conv["evidence"])
         pending = {code: PendingAction(**data) for code, data in (conv["pending"] or {}).items()}
@@ -599,9 +602,44 @@ class SupportService:
                         conversation_id,
                         {k: step[k] for k in ("purpose", "latency_ms", "attempts", "usage", "cost_usd", "model")},
                     )
-        stored = {**result.model_dump(), "source": source, "updated_at": utcnow()}
+        previous = conv["resolution"] or {}
+        stored = {
+            **result.model_dump(),
+            "source": source,
+            "updated_at": utcnow(),
+            "signals": {"action_executed": self._action_executed(conversation_id)},
+        }
+        if previous.get("followup"):
+            stored["followup"] = previous["followup"]  # 다시 판정해도 사후 신호는 남긴다
         self.repo.update_conversation(conversation_id, resolution=stored)
         return result
+
+    def _action_executed(self, conversation_id: str) -> bool:
+        """이 대화에서 쓰기 동작(취소·반품 접수 등)이 실제로 실행되었는가 — 판정과 따로 적는 사실."""
+        return any(
+            step.get("type") == "tool" and step.get("name") == "execute_confirmed_action" and step.get("status") == "ok"
+            for t in self.repo.turns(conversation_id)
+            for step in (t["detail"] or {}).get("steps") or []
+        )
+
+    def _note_return(self, conv: dict[str, Any]) -> None:
+        """같은 방문자가 같은 고객으로 24시간 안에 새 대화를 열어 묻기 시작하면, 앞 대화의 해결 판정에 그 사실을 붙인다.
+
+        "해결"로 판정한 대화 뒤에 고객이 다시 왔다면 실제로는 풀리지 않았을 수 있다. 판정 값은 바꾸지 않고 신호만 남긴다.
+        방문자를 알 수 없는 대화(owner_key 없음: 웹훅·Sendbird)는 보지 않는다."""
+        if not conv.get("owner_key"):
+            return
+        now = datetime.now(tz=UTC)
+        since = (now - timedelta(hours=RETURN_WINDOW_HOURS)).isoformat(timespec="milliseconds")
+        prev = self.repo.previous_conversation(
+            customer_id=conv["customer_id"], owner_key=conv["owner_key"], exclude_id=conv["id"], since=since
+        )
+        resolution = (prev or {}).get("resolution") or {}
+        if prev is None or resolution.get("status") not in RESOLVED or resolution.get("followup"):
+            return
+        followup = {"returned_within_24h": True, "next_conversation": conv["id"], "at": utcnow()}
+        self.repo.update_conversation(prev["id"], resolution={**resolution, "followup": followup})
+        self._event("resolution.customer_returned", prev["id"], {"next_conversation": conv["id"], "status": resolution["status"]})
 
     # ---- 조회용 모습 -------------------------------------------------------------
 

@@ -74,6 +74,14 @@ class Repo:
         clause = f"WHERE {' AND '.join(where)}" if where else ""
         return self.db.all(f"SELECT * FROM conversations {clause} ORDER BY updated_at DESC LIMIT ?", (*params, limit))
 
+    def previous_conversation(self, *, customer_id: str, owner_key: str, exclude_id: str, since: str) -> dict[str, Any] | None:
+        """같은 방문자가 같은 예시 고객으로 `since` 뒤에 쓴 다른 대화 가운데 가장 최근 것."""
+        return self.db.one(
+            "SELECT * FROM conversations WHERE customer_id = ? AND owner_key = ? AND id != ? AND source != 'recorded'"
+            " AND updated_at >= ? ORDER BY updated_at DESC LIMIT 1",
+            (customer_id, owner_key, exclude_id, since),
+        )
+
     def update_conversation(self, conversation_id: str, **fields: Any) -> None:
         if not fields:
             return
