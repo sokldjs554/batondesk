@@ -2983,6 +2983,16 @@ button.review-suite:hover {
   margin: 0;
 }
 
+.review-kv {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+
 .review-ev pre.code {
   max-height: 260px;
   margin: 6px 0 0;

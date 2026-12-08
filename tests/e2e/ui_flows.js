@@ -320,6 +320,7 @@ async function run(name, viewport) {
   await rv.waitForSelector("#choices");
   const itemText = await rv.textContent("#review-root");
   check(L("검수: 근거·대화·답변이 보이고 정답은 보이지 않음"), itemText.includes("판정할 답변") && itemText.includes("근거") && !/G-T-\d{3}|ungrounded|grounded/.test(itemText));
+  check(L("검수: 도구 결과의 주요 값이 JSON 위에 우리말 이름으로"), (await rv.locator(".review-kv").count()) >= 1 && (await rv.textContent(".review-kv")).includes("주문 상태"));
   await noHScroll(rv, L("검수 문항"));
   await smallTargets(rv, L("검수 문항"));
   await shot(rv, "51-review-grounding");

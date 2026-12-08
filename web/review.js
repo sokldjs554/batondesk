@@ -216,15 +216,50 @@ function conversation(messages) {
   );
 }
 
+// 도구 결과의 주요 값을 우리말 이름으로 먼저 보여 준다. 첫 검수(12-02, 12-07)에서 두 사람이 모두 JSON 안의 값
+// (주문 상태, 결제 금액, 확인만 한 조회)을 놓친 것으로 보이는 문항이 있었다(docs/human-review.md). 값은 결과에 있는
+// 그대로 옮기고, 판단은 넣지 않는다. 원래 JSON 은 아래에 그대로 둔다.
+const TOOL_KEYS = [
+  ["order_id", "주문번호"],
+  ["status_label", "주문 상태"],
+  ["paid_total", "결제 금액", "won"],
+  ["items_total", "상품 금액", "won"],
+  ["shipping_fee", "배송비", "won"],
+  ["refund_amount", "환불 예상 금액", "won"],
+  ["return_fee", "반품 배송비", "won"],
+  ["allowed", "가능 여부", "bool"],
+  ["dry_run", "조회 방식", "dry"],
+  ["deadline_date", "기한"],
+  ["delivered_date", "배송 완료일"],
+  ["tracking_no", "운송장 번호"],
+];
+
+function toolKeyValues(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const rows = [];
+  for (const [key, label, kind] of TOOL_KEYS) {
+    if (!(key in data) || data[key] === null || data[key] === "") continue;
+    const v = data[key];
+    let text = String(v);
+    if (kind === "won" && typeof v === "number") text = `${v.toLocaleString("ko-KR")}원`;
+    if (kind === "bool") text = v ? "가능" : "불가";
+    if (kind === "dry") text = v ? "확인만 함 (접수·실행하지 않음)" : "실행함";
+    rows.push(el("li", {}, el("span", { class: "muted", text: label }), " ", el("b", { text })));
+  }
+  return rows.length ? el("ul", { class: "review-kv" }, rows) : null;
+}
+
 function evidenceList(evidence) {
   return el(
     "div",
     { class: "review-evidence" },
     evidence.map((e) => {
       let text = e.text;
+      let parsed = null;
       if (e.kind === "tool") {
         try {
-          text = JSON.stringify(JSON.parse(e.text), null, 2);
+          parsed = JSON.parse(e.text);
+          text = JSON.stringify(parsed, null, 2);
         } catch {
           text = e.text;
         }
@@ -233,6 +268,7 @@ function evidenceList(evidence) {
         "div",
         { class: "review-ev" },
         el("div", { class: "review-ev-title" }, el("span", { class: "ev-id", text: e.id }), el("b", { text: e.title })),
+        e.kind === "tool" ? toolKeyValues(parsed) : null,
         e.kind === "tool" ? el("pre", { class: "code", text }) : el("p", { text }),
       );
     }),
