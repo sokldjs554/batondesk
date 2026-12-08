@@ -453,7 +453,7 @@ async function run(name, viewport) {
   await noHScroll(page, L("첫 화면(메뉴에 문서 추가 뒤)"));
   await docs.goto(`${BASE}/docs`);
   await docs.waitForSelector(".doc-card");
-  check(L("문서 첫 화면: 문서 카드 7장 + 함께 보기 3장"), (await docs.locator('.doc-card[href^="/docs/"]').count()) === 7 && (await docs.locator(".doc-card").count()) === 10);
+  check(L("문서 첫 화면: 문서 카드 16장 + 함께 보기 3장"), (await docs.locator('.doc-card[href^="/docs/"]').count()) === 16 && (await docs.locator(".doc-card").count()) === 19);
   check(L("문서 첫 화면: 왼쪽 목록 없이 '개요' 탭이 고른 상태"), (await docs.locator("#docs-side").count()) === 0 && (await docs.textContent(".docs-tabs a.active")) === "개요");
   await noHScroll(docs, L("문서 첫 화면"));
   await smallTargets(docs, L("문서 첫 화면"));
@@ -482,7 +482,7 @@ async function run(name, viewport) {
     check(L("문서: 좁은 화면에서는 목록과 목차를 접어 둠"), !docPage.sideShown && !docPage.tocShown);
     await docs.click("#menu-open");
     await docs.waitForFunction(() => document.querySelector("#docs-side").getBoundingClientRect().left >= 0);
-    check(L("문서: 목록 버튼으로 문서 목록을 꺼냄"), (await docs.getAttribute("#menu-open", "aria-expanded")) === "true" && (await docs.locator("#docs-side a").count()) >= 11);
+    check(L("문서: 목록 버튼으로 문서 목록을 꺼냄"), (await docs.getAttribute("#menu-open", "aria-expanded")) === "true" && (await docs.locator("#docs-side a").count()) === 20);
     await smallTargets(docs, L("문서 목록(펼침)"));
     await shot(docs, "63-docs-menu", false);
     await docs.click("#menu-close");

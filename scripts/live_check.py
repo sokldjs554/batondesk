@@ -83,6 +83,7 @@ def main() -> int:
         "/review",
         "/docs",
         "/docs/evaluation",
+        "/docs/job-posting-map",
         "/docs/search.json",
         "/api-docs",
         "/example-commerce/docs",

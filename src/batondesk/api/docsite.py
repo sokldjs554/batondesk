@@ -70,17 +70,61 @@ GROUPS: tuple[Group, ...] = (
             ),
             Page("human-review", "human-review.md", "사람 검수", "정답을 가린 화면에서 사람이 평가 문항을 직접 판정한 방법과 일치도."),
             Page("user-testing", "user-testing.md", "사용자 평가", "다른 사람이 데모를 써 보고 남긴 응답과, 그 대화를 열어 확인한 결과."),
+            Page("testing", "testing.md", "테스트 방법", "단위·통합 테스트와 브라우저 화면 점검이 무엇을 확인하는지, 어떻게 돌리는지."),
         ),
     ),
     Group(
         "design",
         "설계",
-        (Page("design-decisions", "design-decisions.md", "설계 결정", "결정마다 무엇을 골랐고, 무엇을 버렸고, 왜 그랬는지."),),
+        (
+            Page("design-decisions", "design-decisions.md", "설계 결정", "결정마다 무엇을 골랐고, 무엇을 버렸고, 왜 그랬는지."),
+            Page(
+                "research",
+                "research.md",
+                "조사 기록",
+                "국내외 상담 AI 제품과 상담원 도구를 조사해 무엇을 가져오고 무엇을 가져오지 않았는지.",
+            ),
+            Page("reuse", "reuse.md", "재사용 범위", "같은 계정의 기존 저장소를 조사해 코드로 가져온 것과 새로 쓴 것."),
+            Page(
+                "sendbird",
+                "sendbird.md",
+                "Sendbird Chat 연동",
+                "상담 AI 를 Sendbird Chat 의 봇으로 붙인 방법, 요청을 믿는 방식, 확인한 것과 한계.",
+            ),
+        ),
+    ),
+    Group(
+        "ops",
+        "운영",
+        (
+            Page(
+                "deploy-postgres",
+                "deploy-postgres.md",
+                "대화 기록을 Postgres 에",
+                "대화 기록을 Postgres 로 옮긴 이유, 바뀐 것, 확인한 것, 연결 순서.",
+            ),
+            Page(
+                "deploy-vercel",
+                "deploy-vercel.md",
+                "판정 API Vercel 배포",
+                "판정 API 두 개만 서버리스로 따로 올린 이유, 배포 순서, 부르는 법.",
+            ),
+        ),
     ),
     Group(
         "limits",
-        "한계",
-        (Page("limitations", "limitations.md", "한계와 하지 못한 것", "하지 못한 것과 알려진 문제."),),
+        "한계와 과정",
+        (
+            Page("limitations", "limitations.md", "한계와 하지 못한 것", "하지 못한 것과 알려진 문제."),
+            Page("how-this-was-built", "how-this-was-built.md", "만들어진 방식", "저장소 주인이 한 일과 AI 가 한 일, 검토·재현한 범위."),
+            Page(
+                "tasks-rewrite",
+                "tasks-rewrite.md",
+                "과제 1~3 재작성 기록",
+                "기간 검사, 대화당 응답 수, 개발 문항 5개를 다시 작성한 기록과 재현 명령.",
+            ),
+            Page("job-posting-map", "job-posting-map.md", "공고 대조표", "공고의 업무·자격·우대 항목마다 구현 여부와 근거."),
+        ),
     ),
 )
 
@@ -353,7 +397,7 @@ def _shell(
         <input id="search-input" type="text" inputmode="search" enterkeyhint="search" placeholder="찾을 말을 적으세요" autocomplete="off" spellcheck="false" aria-label="찾을 말" />
         <button class="btn btn-s btn-quiet" id="search-close" type="button">닫기</button>
       </div>
-      <div class="docs-search-status" id="search-status" role="status">두 글자 이상 적으면 문서 7개의 제목과 본문에서 찾습니다.</div>
+      <div class="docs-search-status" id="search-status" role="status">두 글자 이상 적으면 문서 {len(PAGES)}개의 제목과 본문에서 찾습니다.</div>
       <ol class="docs-search-results" id="search-results"></ol>
     </dialog>
     <script type="module" src="/static/docs.js?v={ASSET_VERSION}"></script>
@@ -362,7 +406,7 @@ def _shell(
 """
 
 
-def render_home(git_sha: str, total_docs: int) -> str:
+def render_home(git_sha: str) -> str:
     sections: list[str] = []
     for group in GROUPS:
         cards = "".join(
@@ -383,12 +427,12 @@ def render_home(git_sha: str, total_docs: int) -> str:
           <div class="doc-cards">
             <a class="doc-card" href="/"><h3>데모</h3><p>고객 화면에서 문의하고, 상담원 화면과 운영 화면에서 같은 대화를 봅니다.</p><span class="doc-card-go">열기 <span aria-hidden="true">→</span></span></a>
             <a class="doc-card" href="/api-docs"><h3>API 직접 호출</h3><p>브라우저에서 API 를 하나씩 불러 볼 수 있는 화면(Swagger)입니다.</p><span class="doc-card-go">열기 <span aria-hidden="true">→</span></span></a>
-            <a class="doc-card" href="{REPO_URL}/tree/main/docs" target="_blank" rel="noopener"><h3>나머지 문서</h3><p>여기에는 문서 {total_docs}개 중 {len(PAGES)}개를 먼저 옮겼습니다. 조사, 만든 과정, 배포, 테스트 문서는 GitHub 에 있습니다.</p><span class="doc-card-go">GitHub <span aria-hidden="true">↗</span></span></a>
+            <a class="doc-card" href="{REPO_URL}" target="_blank" rel="noopener"><h3>GitHub 저장소</h3><p>코드, 평가 원자료, 그리고 이 문서 {len(PAGES)}개의 마크다운 원본이 있습니다.</p><span class="doc-card-go">GitHub <span aria-hidden="true">↗</span></span></a>
           </div>
         </section>"""
     return _shell(
         title="BatonDesk 문서",
-        description="쇼핑몰 고객센터 AI 상담 에이전트 BatonDesk 의 구조, 평가, 설계 결정, 한계를 적은 문서.",
+        description="쇼핑몰 고객센터 AI 상담 에이전트 BatonDesk 의 구조, 평가, 설계 결정, 운영, 한계와 만든 과정을 적은 문서.",
         active_group=None,
         crumb="",
         main=main,
@@ -482,11 +526,6 @@ class DocSite:
         self._pages: dict[str, tuple[int, Rendered]] = {}
         self._packed: dict[str, tuple[object, bytes, bytes]] = {}
 
-    def total_docs(self) -> int:
-        """docs/ 에 있는 마크다운 문서 수(사이트에 올리지 않은 것 포함)."""
-        found = len(list(self.docs_dir.glob("*.md"))) if self.docs_dir.is_dir() else 0
-        return max(found, len(PAGES))
-
     def source(self, page: Page) -> str | None:
         path = self.docs_dir / page.file
         return path.read_text(encoding="utf-8") if path.is_file() else None
@@ -553,7 +592,7 @@ def create_docs_router(settings: Settings) -> APIRouter:
 
     @router.get("/docs")
     async def docs_home(request: Request) -> Response:
-        raw, zipped = site.packed("home", site.stamp(), lambda: render_home(site.git_sha, site.total_docs()))
+        raw, zipped = site.packed("home", site.stamp(), lambda: render_home(site.git_sha))
         return _send(request, raw, zipped, html_type)
 
     @router.get("/docs/search.json")

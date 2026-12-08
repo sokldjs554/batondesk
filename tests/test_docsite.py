@@ -82,7 +82,8 @@ def test_html_in_markdown_is_shown_as_text_and_marker_comments_are_dropped() -> 
 def test_links_go_to_the_site_github_or_outside() -> None:
     body = render_markdown(SAMPLE).body
     assert '<a href="/docs/evaluation#결과">평가</a>' in body.replace("%EA%B2%B0%EA%B3%BC", "결과")
-    assert f'<a href="{REPO_URL}/blob/main/docs/research.md" target="_blank" rel="noopener">조사</a>' in body
+    assert '<a href="/docs/research">조사</a>' in body
+    assert resolve_link("없는-문서.md") == (f"{REPO_URL}/blob/main/docs/없는-문서.md", True)  # 사이트에 없는 문서는 GitHub 로
     assert f'<a href="{REPO_URL}/blob/main/src/batondesk/api/app.py" target="_blank" rel="noopener">코드</a>' in body
     assert '<a href="https://example.com/a" target="_blank" rel="noopener">밖</a>' in body
     # 문서 이름을 코드로 적은 곳은 그 문서로 가는 링크가 된다.
@@ -112,8 +113,9 @@ def test_home_lists_every_page_and_points_to_the_rest_on_github(site: TestClient
     assert response.status_code == 200 and response.headers["content-type"].startswith("text/html")
     for page in PAGES:
         assert f'href="/docs/{page.slug}"' in response.text and page.summary in response.text
-    total = len(list((REPO_ROOT / "docs").glob("*.md")))
-    assert f"문서 {total}개 중 {len(PAGES)}개" in response.text
+    # docs/ 의 마크다운은 모두 사이트에 있다. 새 문서를 더하고 사이트에 올리지 않으면 여기서 걸린다.
+    assert {path.name for path in (REPO_ROOT / "docs").glob("*.md")} == {page.file for page in PAGES}
+    assert "나머지 문서" not in response.text and f"문서 {len(PAGES)}개의 마크다운 원본" in response.text
     assert 'href="/api-docs"' in response.text
 
 
@@ -124,7 +126,7 @@ def test_each_page_renders_with_list_tabs_and_contents(site: TestClient, slug: s
     assert response.status_code == 200
     text = response.text
     source = (REPO_ROOT / "docs" / page.file).read_text(encoding="utf-8")
-    title = source.splitlines()[0].removeprefix("# ").strip()
+    title = re.sub(r"\\(.)", r"\1", source.splitlines()[0].removeprefix("# ").strip())  # 제목의 마크다운 이스케이프(\\~)는 화면에서 풀린다
     assert f"<title>{title.replace('&', '&amp;')} — BatonDesk 문서</title>" in text
     assert f'<a href="/docs/{slug}" class="active" aria-current="page">' in text  # 왼쪽 목록에서 지금 문서
     assert text.count('aria-current="true"') == 1  # 위쪽 탭은 하나만 고른 상태
@@ -155,7 +157,7 @@ def test_search_index_covers_every_page(site: TestClient) -> None:
 
 
 def test_unknown_page_is_a_404_with_a_way_back(site: TestClient) -> None:
-    for path in ("/docs/nope", "/docs/nope.md", "/docs/research"):  # research.md 는 있지만 사이트에 올리지 않았다
+    for path in ("/docs/nope", "/docs/nope.md", "/docs/evidence"):  # evidence 는 docs/ 의 폴더이지 문서가 아니다
         response = site.get(path)
         assert response.status_code == 404 and 'href="/docs"' in response.text
 
