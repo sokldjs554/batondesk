@@ -93,11 +93,16 @@ class GroundingResult(BaseModel):
         return self.verdict == "grounded"
 
 
-def _failure(evidence_count: int, contradicted: int, unsupported: int) -> Literal["no_evidence", "contradicted", "insufficient"] | None:
+def _failure(
+    evidence_count: int, contradicted: int, unsupported: int, model_bad: int
+) -> Literal["no_evidence", "contradicted", "insufficient", "rule"] | None:
+    """model_bad: 모델이 직접 근거와 어긋나거나 근거에 없다고 한 주장 수. 0 인데 막혔다면 코드 규칙(요일·약속 등)이 더한 것이다."""
     if not (contradicted or unsupported):
         return None
     if evidence_count == 0:
         return "no_evidence"
+    if model_bad == 0:
+        return "rule"
     return "contradicted" if contradicted else "insufficient"
 
 
@@ -282,6 +287,7 @@ class GroundingChecker:
             except (LLMError, ValidationError, ValueError, KeyError) as exc:
                 steps.append({"type": "check_error", "check": "grounding", "error": f"{type(exc).__name__}: {exc}"[:300]})
             else:
+                model_bad = sum(1 for c in claims if c.label in ("contradicted", "unsupported"))
                 for w in weekdays:
                     # 모델이 이 표현을 이미 문제 삼았으면 그 주장을 그대로 두고, 놓쳤으면 규칙이 주장을 더한다.
                     if not any(c.label in ("contradicted", "unsupported") and w.surface in c.claim for c in claims):
@@ -305,7 +311,7 @@ class GroundingChecker:
                     fact_flags=flag_dicts,
                     problems=problems,
                     evidence_count=len(evidence),
-                    failure=_failure(len(evidence), len(contradicted), len(unsupported)),
+                    failure=_failure(len(evidence), len(contradicted), len(unsupported), model_bad),
                     checker={
                         "engine": response.engine,
                         "model": response.model,

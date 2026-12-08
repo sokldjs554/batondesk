@@ -81,6 +81,10 @@ class Settings(BaseSettings):
     sendbird_typing: bool = True  # 답을 만드는 동안 봇의 "입력 중" 표시(그룹 채널)
     sendbird_stream: bool = False  # 검사를 마친 답을 send_stream 으로 나눠 보내기. 켜면 data(근거 제목 등)는 실리지 않는다
 
+    # OpenTelemetry(OTLP/HTTP JSON)로 턴마다 트레이스를 내보낸다(obs/otlp.py). 비우면 꺼져 있다. 헤더에는 비밀이 들어갈 수 있다.
+    otlp_endpoint: str | None = None
+    otlp_headers: SecretStr | None = None
+
     git_sha: str | None = None
 
     @property

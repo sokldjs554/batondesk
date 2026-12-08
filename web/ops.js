@@ -326,11 +326,32 @@ function renderReview() {
     box.append(el("div", { class: "empty", style: { marginTop: "12px" }, text: "검토할 턴이 없습니다." }));
     return;
   }
-  box.append(
-    el(
-      "div",
-      { class: "list-gap", style: { marginTop: "12px" }, id: "flag-list" },
-      flagged.map((flag) =>
+  const FAILURE_LABEL = { no_evidence: "근거를 받지 못함", contradicted: "근거와 어긋남", insufficient: "근거가 모자람", rule: "코드 규칙에 걸림" };
+  const kinds = [...new Set(flagged.map((f) => f.failure).filter(Boolean))];
+  const list = el("div", { class: "list-gap", style: { marginTop: "12px" }, id: "flag-list" });
+  const draw = (only) => {
+    list.replaceChildren(
+      ...flagged.filter((f) => !only || f.failure === only).map((flag) => flagCard(flag, FAILURE_LABEL)),
+    );
+  };
+  if (kinds.length) {
+    const chips = el("div", { class: "filters", id: "failure-filter" }, el("span", { class: "small muted", text: "막힌 이유" }));
+    const redraw = (value) => {
+      for (const b of chips.querySelectorAll("button")) b.classList.toggle("on", b.dataset.failure === value);
+      draw(value);
+    };
+    for (const [value, label] of [["", "전체"], ...kinds.map((k) => [k, FAILURE_LABEL[k] || k])]) {
+      chips.append(el("button", { class: `chip ${value === "" ? "on" : ""}`, type: "button", dataset: { failure: value }, text: label, onclick: () => redraw(value) }));
+    }
+    box.append(chips);
+  }
+  box.append(list);
+  draw("");
+}
+
+function flagCard(flag, FAILURE_LABEL) {
+  return (
+    (
         el(
           "div",
           { class: "panel flag" },
@@ -338,15 +359,15 @@ function renderReview() {
             "div",
             { class: "flag-top" },
             flag.reasons.map((reason) => el("span", { class: "pill pill-bad", text: reason })),
+            flag.failure ? el("span", { class: "pill", text: `막힌 이유: ${FAILURE_LABEL[flag.failure] || flag.failure}` }) : null,
             el("span", { class: "pill", text: `응답: ${OUTCOME_LABEL[flag.outcome] || flag.outcome}` }),
             el("span", { class: "small muted", text: `${dateTime(flag.started_at)} · ${flag.turn_seq}번째 문의` }),
           ),
           flag.blocked.map((draft) => el("div", { class: "draft" }, el("b", { text: "고객에게 보내지 않은 초안" }), el("div", { class: "d-text", text: draft.message }), (draft.problems || []).length ? el("ul", {}, draft.problems.map((p) => el("li", { text: p }))) : null)),
           flag.kb_issue ? el("div", { class: "ev-item cited" }, el("b", { text: "지식 문서 점검 요청: " }), flag.kb_issue) : null,
           el("div", {}, el("a", { class: "btn btn-s", href: `/chat?conversation=${encodeURIComponent(flag.conversation_id)}`, target: "_blank", rel: "noopener", text: "대화와 실행 과정 열기" }), " ", el("span", { class: "mono muted", text: flag.conversation_id })),
-        ),
-      ),
-    ),
+        )
+    )
   );
 }
 

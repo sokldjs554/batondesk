@@ -160,6 +160,20 @@ def cmd_agent(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_replay(args: argparse.Namespace) -> int:
+    from batondesk.evals.replay import candidate_from_conversation, render
+    from batondesk.store.db import open_database
+    from batondesk.store.repo import Repo
+
+    repo = Repo(open_database(Settings()))
+    try:
+        print(render(candidate_from_conversation(repo, args.conversation, case_id=args.id, category=args.category)))
+    except (LookupError, ValueError) as exc:
+        print(f"재생하지 못했습니다: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def cmd_grounding(args: argparse.Namespace) -> int:
     settings = Settings()
     prompts = PromptRegistry(settings.prompts_dir)
@@ -350,6 +364,12 @@ def main() -> int:
     agent.add_argument("--limit", type=int, default=0)
     agent.add_argument("--case", action="append", default=[])
     agent.set_defaults(func=cmd_agent)
+
+    replay = sub.add_parser("replay", help="저장된 대화를 평가 문항 후보 한 줄로 바꿔 출력(기대값은 사람이 확인)")
+    replay.add_argument("conversation")
+    replay.add_argument("--id", default="A-D-RP-01")
+    replay.add_argument("--category", default="replayed")
+    replay.set_defaults(func=cmd_replay)
 
     grounding = sub.add_parser("grounding", help="근거 일치 판정기 평가")
     common(grounding)

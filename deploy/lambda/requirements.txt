@@ -1,0 +1,3 @@
+# Lambda 묶음용: 판정 API 의존성(api/requirements.txt)과 같고 mangum 이 더해진다.
+-r ../../api/requirements.txt
+mangum>=0.19,<1

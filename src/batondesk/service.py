@@ -25,6 +25,7 @@ from batondesk.commerce.app import create_commerce_app
 from batondesk.commerce.store import CommerceStore
 from batondesk.kb.retriever import KnowledgeBase
 from batondesk.llm.base import LLMClient, LLMError, LLMRequest, LLMResponse
+from batondesk.obs import otlp
 from batondesk.obs.logging import log_event
 from batondesk.prompts.registry import PromptRegistry
 from batondesk.settings import Settings
@@ -97,12 +98,19 @@ class SupportService:
         self.llm: LLMClient | None = MeteredLLM(raw_llm, self.repo) if raw_llm is not None else None
         self._graphs: dict[tuple[str, str, str], AgentGraph] = {}
         self._background: set[asyncio.Task[Any]] = set()
+        self._export_tasks: set[asyncio.Task[bool]] = set()
+        # OTLP 로 내보낼 때만 쓰는 바깥 연결(평소에는 열지 않는다). 시험에서는 transport 를 바꿔 끼운다.
+        self._http_out = httpx.AsyncClient()
         self.resolution_inline = False  # 테스트·평가에서는 True 로 두어 판정이 끝난 뒤 응답한다
 
     async def aclose(self) -> None:
         for task in list(self._background):
             with contextlib.suppress(Exception):
                 await task
+        for export in list(self._export_tasks):
+            with contextlib.suppress(Exception):
+                await export
+        await self._http_out.aclose()
         await self._http.aclose()
         self.db.close()
 
@@ -332,6 +340,7 @@ class SupportService:
             turn_count=turn_seq,
         )
         self._emit_turn_events(conversation_id, turn_seq, result, record)
+        self._export_trace(record, result.steps)
 
         handoff = None
         if result.output.action == "handoff":
@@ -431,6 +440,17 @@ class SupportService:
              "llm_calls": record["llm_calls"], "tool_calls": record["tool_calls"], "tool_errors": record["tool_errors"],
              "cost_usd": record["cost_usd"], "error": record["error"]},
         )  # fmt: skip
+
+    def _export_trace(self, record: dict[str, Any], steps: list[dict[str, Any]]) -> None:
+        """OTLP 엔드포인트가 설정돼 있으면 이 턴의 트레이스를 뒤에서 보낸다. 글(고객·AI 메시지)은 싣지 않는다."""
+        endpoint = self.settings.otlp_endpoint
+        if not endpoint:
+            return
+        headers = otlp.parse_headers(self.settings.otlp_headers.get_secret_value() if self.settings.otlp_headers else None)
+        body = otlp.build_trace(record, steps, version=self.settings.git_sha)
+        task = asyncio.create_task(otlp.export_trace(self._http_out, endpoint, body, headers))
+        self._export_tasks.add(task)
+        task.add_done_callback(self._export_tasks.discard)
 
     def _event(self, type_: str, conversation_id: str | None, data: dict[str, Any]) -> None:
         self.repo.add_event(type_, conversation_id, data)

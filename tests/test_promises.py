@@ -163,7 +163,10 @@ async def test_service_holds_the_false_promise_and_sends_the_rewrite(service: Su
     assert turn["revisions"] == 1 and turn["blocked_count"] == 1
     feedback = llm.requests[2].messages[-1]["content"][0]["content"]
     assert "실제로 하지 않은 일을 했다고 말하지 않습니다" in feedback
-    assert compute_metrics(service.repo)["grounding"]["blocked_false_promises"] == 1
+    metrics = compute_metrics(service.repo)
+    assert metrics["grounding"]["blocked_false_promises"] == 1
+    # 모델은 통과시켰고 규칙만 막았으므로 막힌 이유의 종류는 "규칙"이다(검토 대기 화면의 필터)
+    assert [f["failure"] for f in metrics["flagged"]] == ["rule"]
 
 
 def test_a_handoff_answer_cannot_add_a_coupon_the_ai_cannot_give() -> None:

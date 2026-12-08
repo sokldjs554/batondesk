@@ -111,6 +111,42 @@ curl -s https://batondesk-judge.vercel.app/v1/checks/resolution \
   -d '{"messages": [{"role": "고객", "text": "반품 접수됐나요?"}, {"role": "AI", "text": "네, 접수됐습니다."}, {"role": "고객", "text": "감사합니다!"}]}'
 ```
 
+## 같은 판정 API 를 AWS Lambda·Cloud Run 으로 올리는 길 (2026-12-08, 코드만 있고 실제 계정에는 올리지 않았다)
+
+공고가 Lambda·GCP Cloud Functions 를 같이 말해서, 같은 `judge_app` 을 두 곳에도 올릴 수 있게 묶음을 만들었다. **어느 계정에도 올려 본 적이 없다.** 아래 표의 "확인한 것"만 이 컨테이너에서 확인했다.
+
+| 파일 | 역할 | 확인한 것 | 확인하지 못한 것 |
+|---|---|---|---|
+| `deploy/lambda/handler.py`, `deploy/lambda/requirements.txt` | Lambda 진입점. ASGI 앱을 Lambda 이벤트로 바꾸는 일은 Mangum(MIT)이 한다. 의존성은 `api/requirements.txt` + `mangum` | 형태소 분석기 없이 이 파일 목록만 설치한 새 가상환경에서 API Gateway HTTP API(v2) 이벤트 세 개(`/healthz`, `/v1/release`, 규칙 검사 판정)를 넣어 200 과 `ungrounded` 응답을 받았다 | 실제 Lambda 환경(콜드 스타트, 메모리·시간 제한, Function URL), 압축 크기 |
+| `deploy/judge/Dockerfile` | Cloud Run·ECS 같은 컨테이너 호스트용 작은 이미지(판정 프롬프트만 싣는다) | 같은 시작 명령(`uvicorn --factory batondesk.judge_app:create_judge_app`)을 이 저장소에서 띄워 `/healthz`, `/v1/release` 가 답하는 것을 봤다 | **이미지를 빌드하지 못했다**(이 컨테이너에는 도커 데몬이 없다). Cloud Run 에서의 실제 동작 |
+
+### Lambda (저장소 주인이 한다)
+
+```bash
+# 저장소 루트에서. 묶음은 deploy/lambda/build/ 에 만든다(저장소에 넣지 않는다).
+uv pip install --target deploy/lambda/build -r deploy/lambda/requirements.txt
+cp deploy/lambda/handler.py deploy/lambda/build/
+mkdir -p deploy/lambda/build/src && cp -r src/batondesk deploy/lambda/build/src/
+cp -r prompts deploy/lambda/build/prompts
+(cd deploy/lambda/build && zip -qr ../judge.zip .)
+```
+
+Lambda 함수를 파이썬 3.12 로 만들고 `judge.zip` 을 올린 뒤, 핸들러를 `handler.handler` 로 두고 Function URL 을 켠다. 환경 변수는 Vercel 때와 같다(`ANTHROPIC_API_KEY`, `BATONDESK_JUDGE_API_TOKEN`, 이 배포 전용 키에 Anthropic 콘솔의 지출 한도). 압축을 푼 크기가 250MB 를 넘으면 컨테이너 이미지(아래)로 올린다.
+
+### Cloud Run (저장소 주인이 한다)
+
+```bash
+docker build -f deploy/judge/Dockerfile --build-arg GIT_SHA=$(git rev-parse HEAD) -t REGION-docker.pkg.dev/PROJECT/REPO/batondesk-judge .
+docker push REGION-docker.pkg.dev/PROJECT/REPO/batondesk-judge
+gcloud run deploy batondesk-judge --image REGION-docker.pkg.dev/PROJECT/REPO/batondesk-judge --region asia-northeast3 --set-secrets ANTHROPIC_API_KEY=anthropic-key:latest
+```
+
+REGION·PROJECT·REPO 는 자리 표시다. 명령은 문서를 보고 적었고 실행해 보지 않았다.
+
+### 평가 게이트 뒤에서 배포하기
+
+Vercel 과 같은 원칙이다(앞의 3-1). 두 곳은 계정이 없어 자동 배포 단계를 만들지 않았다. 계정과 배포 방식(Deploy Hook 이 없는 두 곳은 OIDC 로 역할을 맡는 방식이 맞다)을 정한 뒤 `deploy.yml` 에 `deploy_gate.py` 가 `deploy` 라고 한 경우에만 도는 단계로 넣는다. 그 전까지 두 곳은 **게이트 밖**이다: 손으로 올리면 평가를 거치지 않은 커밋이 올라갈 수 있다.
+
 ## 한계
 
 - 하루 비용 상한과 요청 수 제한은 인스턴스마다 따로 센다. 배포 전체의 상한은 Anthropic 콘솔의 지출 한도다.

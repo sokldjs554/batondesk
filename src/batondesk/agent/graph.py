@@ -469,7 +469,10 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
         base = {"steps": steps, "grounding": result, "draft": draft, "injected": injected}
         if result.grounded or config.grounding_mode == "flag":
             return {**base, "final": draft}
-        blocked = [*state["blocked"], {"message": draft.message, "action": draft.action, "problems": result.problems}]
+        blocked = [
+            *state["blocked"],
+            {"message": draft.message, "action": draft.action, "problems": result.problems, "failure": result.failure},
+        ]
         return {**base, "final": None, "blocked": blocked}
 
     def after_verify(state: AgentState) -> str:

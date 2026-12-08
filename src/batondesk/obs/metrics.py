@@ -91,6 +91,14 @@ def _quality(involved: list[dict[str, Any]], turns: list[dict[str, Any]], now: d
     }
 
 
+def _blocked_failure(detail: dict[str, Any]) -> str | None:
+    """막힌 초안이 있었으면 그 초안들의 이유 종류(근거 없음 / 어긋남 / 모자람 / 규칙). 기록에 없으면 None."""
+    for draft in detail.get("blocked") or []:
+        if draft.get("failure"):
+            return str(draft["failure"])
+    return None
+
+
 def _first_pass(turns: list[dict[str, Any]]) -> dict[str, Any]:
     checked = [t for t in turns if t["grounding_verdict"]]
     passed = sum(1 for t in checked if t["grounding_verdict"] == "grounded" and not t["blocked_count"])
@@ -183,6 +191,8 @@ def compute_metrics(repo: Repo, source: str | None = None, owner_key: str | None
                     "blocked": detail.get("blocked") or [],
                     "kb_issue": t["kb_issue"],
                     "outcome": t["outcome"],
+                    # 막힌 이유의 종류(근거 검사 결과의 failure). 마지막 초안이 통과했으면 비어 있다
+                    "failure": ((detail.get("grounding") or {}).get("failure")) or _blocked_failure(detail),
                 }
             )
 
