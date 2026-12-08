@@ -14,9 +14,11 @@
 | 6 | 상담원 확인 | 상담원 화면에서 인계 요약, 대화, 근거, 도구 결과, 보내지 않은 AI 초안을 보고 답한다 | `api/routers/handoffs.py`, `web/desk.html` |
 | 7 | 운영 확인 | 해결률·인계율·근거 보류·지연 시간·모델 호출·도구 실패를 본다 | `obs/metrics.py`, `api/routers/ops.py`, `web/ops.html` |
 
-## 한 턴의 그래프
+## 한 턴의 상태 전이
 
-`src/batondesk/agent/graph.py` 의 실제 그래프다(`graph.get_graph().draw_mermaid()` 출력에서 옮김).
+한 턴은 `src/batondesk/agent/graph.py` 의 `run_turn` 이 도는 **직접 쓴 비동기 루프**다. 그래프 라이브러리를 쓰지 않는다. 단계 함수와 다음 단계는 `build_agent_graph` 가 돌려주는 표 세 개(`nodes`, `next_node`, `branches`)에 있고, 루프는 단계를 실행한 뒤 그 표에서 다음 단계를 고른다. 아래 그림은 그 표를 손으로 옮긴 것이다. 2026-12-08 에 코드의 전이와 하나씩 대조했다.
+
+> 2026-12-01 까지는 LangGraph 로 돌렸고 이 그림도 그때 라이브러리가 그려 준 것에서 시작했다. 그날 턴 실행을 직접 쓴 루프로 바꿨는데(`docs/design-decisions.md` D1) 이 문서의 설명은 2026-12-08 까지 옛 문장으로 남아 있었다. 단계와 전이는 그대로다.
 
 ```mermaid
 graph TD
@@ -34,6 +36,21 @@ graph TD
   revise[revise<br/>걸린 주장을 알려 주고 다시 쓰게 함] --> model
   fallback[fallback<br/>모델 없이 만드는 안전한 인계] --> done
 ```
+
+| 지금 단계 | 조건 | 다음 단계 |
+|---|---|---|
+| `prepare` | 항상 | `model` |
+| `model` | 조회 도구를 불렀다(응답 제출과 함께 불렀어도 조회만 실행) | `tools`. 도구 반복이 6번에 닿았으면 `limit` |
+| `model` | `respond` 로 응답을 제출했다 | `verify`. 제출 형식이 틀리면 `tools` 로 돌아가 오류를 알려 준다 |
+| `model` | 도구 없이 글만 쓰고 끝냈다 | `nudge`. 2번 넘게 그러면 `fallback` |
+| `model` | 모델 호출 오류, 거절, 잘린 응답 | `fallback` |
+| `tools`, `nudge`, `revise` | 항상 | `model` |
+| `verify` | 근거와 맞다 | 끝 |
+| `verify` | 어긋난다 | 다시 쓸 기회(1번)가 남았으면 `revise`, 아니면 `give_up` |
+| `limit`, `give_up` | 항상 | `fallback` |
+| `fallback` | 항상 | 끝 |
+
+한도는 `TurnConfig`(도구 반복 6, 재작성 1)와 `graph.py` 의 상수(`MAX_NUDGES` 2, 한 턴 60단계)에 있다. 60단계에 닿으면 마지막 단계를 `fallback` 으로 쓴다.
 
 고객에게 나가는 글은 `verify` 를 지난 `respond` 제출이거나 `fallback` 이 만든 정해진 문구뿐이다. 도구 없이 쓴 글은 나가지 않는다.
 
@@ -69,7 +86,7 @@ FastAPI 앱 (src/batondesk/api)
 
 | 주제 | 파일 |
 |---|---|
-| 한 턴의 흐름(그래프) | `src/batondesk/agent/graph.py` |
+| 한 턴의 흐름(상태 루프) | `src/batondesk/agent/graph.py` |
 | 출력 형식, 인계 사유 값 | `src/batondesk/agent/protocol.py` |
 | 근거 등록부(K·T ID) | `src/batondesk/agent/evidence.py` |
 | 도구 정의(허용 목록) | `src/batondesk/tools/specs.py` |

@@ -5,6 +5,83 @@
 - 대화형 문서(Swagger): 서버의 `/api-docs`, 예시 주문 시스템은 `/example-commerce/docs`. 서버의 `/docs` 는 이 글을 포함한 문서 사이트다
 - 아래 표는 `python scripts/gen_api_doc.py` 가 앱의 OpenAPI 스키마에서 만들어 넣는다. CI가 표와 코드가 같은지 확인한다.
 
+## 먼저 해 볼 것
+
+API 목록을 읽기 전에 두 가지를 불러 보면 이 서버가 무엇을 하는지 알 수 있다.
+
+### 1. 정책은 7일인데 답은 14일이라고 할 때
+
+근거 판정 API 는 답변과 근거를 받아 답이 근거와 맞는지 돌려준다. 에이전트가 고객에게 답을 보내기 전에 거치는 검사와 같은 것이다.
+
+- **실행 조건**: 아래 그대로 공개 데모에 보내면 된다. `"use_llm": false` 는 모델을 부르지 않고 규칙 대조(금액·날짜·기간)만 하게 한다. 키가 필요 없고 비용이 들지 않는다. 데모 서버가 쉬고 있었다면 첫 응답까지 1분쯤 걸린다. 내 컴퓨터에서 띄웠다면 `BASE=http://localhost:8000`.
+
+```bash
+BASE=https://batondesk.onrender.com
+
+curl -s -X POST $BASE/v1/checks/grounding -H 'content-type: application/json' -d '{
+  "answer": "반품은 14일 이내에 가능하고 배송비는 3,000원입니다.",
+  "evidence": [{"id": "K1", "text": "받은 날부터 7일 이내에 반품을 신청할 수 있습니다. 반품 배송비는 3,000원입니다."}],
+  "today": "2026-11-20",
+  "use_llm": false
+}'
+```
+
+- **돌아오는 것** (2026-12-08 에 공개 데모와 로컬에서 받은 그대로):
+
+```json
+{
+  "verdict": "ungrounded",
+  "mode": "rules_only",
+  "claims": [],
+  "contradicted": 0,
+  "unsupported": 0,
+  "fact_flags": [{"fact": "dur:14d", "kind": "dur", "surface": "14일", "hard": true}],
+  "problems": ["근거에서 찾지 못한 값: 14일"],
+  "checker": {"engine": "rules", "model": null, "prompt": null}
+}
+```
+
+- 읽는 법: `verdict` 가 `ungrounded` 면 에이전트는 이 답을 고객에게 보내지 않고 다시 쓰게 한다. `problems` 가 그 이유다. 3,000원은 근거에 있어 걸리지 않았다.
+- 답을 "반품은 받은 날부터 7일 이내에 신청할 수 있고 배송비는 3,000원입니다."로 바꿔 보내면 `"verdict": "grounded"`, `"fact_flags": []` 가 온다.
+- `"use_llm": false` 를 빼면 모델이 답을 주장 단위로 나눠 판정한다. `mode` 가 `llm+rules` 로 오고 `claims` 에 주장마다 `supported` / `contradicted` / `unsupported` 가 붙는다. 공개 데모에서는 실제 모델을 부르므로 하루 비용 상한에 닿으면 429 가 온다.
+- 규칙 대조가 보는 것은 숫자로 적힌 값이다. 숫자가 없는 틀린 문장("반품은 언제든 가능합니다")은 모델 판정이 있어야 잡힌다.
+
+### 2. 대화 한 번
+
+- **실행 조건**: 공개 데모는 실제 모델(`claude-haiku-5-5`)로 답하고 하루 비용 상한이 있다. 키 없이 내 컴퓨터에서 보려면 `BATONDESK_LLM_MODE=scripted batondesk serve` 로 띄운다. 그때는 규칙 엔진이 답하고 응답의 `engine` 이 `rule-engine` 으로 온다(LLM 이 아니다).
+
+```bash
+# 1) 예시 고객으로 대화 시작
+CID=$(curl -s -X POST $BASE/v1/conversations -H 'content-type: application/json' \
+  -d '{"customer_id": "C-1001"}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
+
+# 2) 메시지 보내기 — 응답에 답변, 출처, 턴 요약이 온다
+curl -s -X POST $BASE/v1/conversations/$CID/messages -H 'content-type: application/json' \
+  -d '{"text": "BM-24011 가습기를 단순변심으로 반품하면 얼마 돌려받아요?"}'
+```
+
+- **돌아오는 것**: 답변 글, 답이 인용한 근거(지식 문서의 절이나 주문 시스템 조회 결과), 근거 검사 결과, 인계 여부. 답은 근거 검사를 통과한 것만 온다.
+
+```jsonc
+{
+  "standby": false,                       // true 면 상담원이 응대 중이라 AI가 답하지 않았다
+  "message": {
+    "role": "ai",
+    "text": "…",
+    "payload": {
+      "action": "answer",                 // answer | ask | handoff
+      "citations": [                      // 답변이 인용한 근거. kind 는 kb(지식 문서) 또는 tool(예시 주문 시스템 조회 결과)
+        {"id": "T1", "kind": "tool", "title": "예시 주문 시스템 · check_return(…)", "text": "{…}", "meta": {…}}
+      ],
+      "grounding": "grounded",
+      "engine": "anthropic"               // anthropic(실제 모델) | rule-engine(LLM 아님)
+    }
+  },
+  "handoff": null,                        // 인계가 열렸으면 사유·요약·상태
+  "turn": {"latency_ms": 0, "llm_calls": 0, "tool_calls": 0, "grounding_verdict": "grounded", "revisions": 0, "blocked_count": 0, "stage_latency_ms": {…}}
+}
+```
+
 ## 엔드포인트
 
 <!-- endpoints:begin -->
@@ -151,43 +228,9 @@ AI 응답 없는 직접 인계 한 건만 있으면 `{"total": 0, "conversations
 | 429 | `rate_limited` | 같은 주소에서 시간당 요청 수 상한을 넘김 |
 | 503 | `llm_unavailable` | 서버에 모델 키가 없어 모델 호출이 꺼져 있음 |
 
-## 사용 예
+## 그 밖의 사용 예
 
-### 대화 한 번
-
-```bash
-BASE=http://localhost:8000
-
-# 1) 예시 고객으로 대화 시작
-CID=$(curl -s -X POST $BASE/v1/conversations -H 'content-type: application/json' \
-  -d '{"customer_id": "C-1001"}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
-
-# 2) 메시지 보내기 — 응답에 답변, 출처, 턴 요약이 온다
-curl -s -X POST $BASE/v1/conversations/$CID/messages -H 'content-type: application/json' \
-  -d '{"text": "BM-24011 가습기를 단순변심으로 반품하면 얼마 돌려받아요?"}'
-```
-
-응답의 주요 필드:
-
-```jsonc
-{
-  "standby": false,                       // true 면 상담원이 응대 중이라 AI가 답하지 않았다
-  "message": {
-    "role": "ai",
-    "text": "…",
-    "payload": {
-      "action": "answer",                 // answer | ask | handoff
-      "citations": [                      // 답변이 인용한 근거. kind 는 kb(지식 문서) 또는 tool(예시 주문 시스템 조회 결과)
-        {"id": "T1", "kind": "tool", "title": "예시 주문 시스템 · check_return(…)", "text": "{…}", "meta": {…}}
-      ],
-      "grounding": "grounded",
-      "engine": "anthropic"               // anthropic(실제 모델) | rule-engine(LLM 아님)
-    }
-  },
-  "handoff": null,                        // 인계가 열렸으면 사유·요약·상태
-  "turn": {"latency_ms": 0, "llm_calls": 0, "tool_calls": 0, "grounding_verdict": "grounded", "revisions": 0, "blocked_count": 0, "stage_latency_ms": {…}}
-}
-```
+대화 한 번과 근거 판정은 위 "먼저 해 볼 것"에 있다. 아래 예는 같은 `BASE` 와, 대화 예에서 만든 `CID` 를 쓴다.
 
 ### 진행 상황을 받으며 보내기 (SSE)
 
@@ -213,21 +256,11 @@ curl -s -X POST $BASE/v1/handoffs/$HID/resolve -H 'content-type: application/jso
   -d '{"agent_name": "민지", "note": "안내 완료", "return_to_ai": false}'
 ```
 
-### 판정 API만 따로 쓰기
+### 해결 여부 판정만 따로 쓰기
 
-에이전트와 무관하게 부를 수 있다.
+판정 API 두 개는 에이전트와 무관하게 부를 수 있다. 근거 판정은 위 "먼저 해 볼 것"의 1번이다.
 
 ```bash
-# 근거 일치 판정: 답변을 주장 단위로 나눠 근거가 뒷받침하는지 본다
-curl -s -X POST $BASE/v1/checks/grounding -H 'content-type: application/json' -d '{
-  "answer": "반품은 14일 이내에 가능하고 배송비는 3,000원입니다.",
-  "evidence": [{"id": "K1", "text": "받은 날부터 7일 이내에 반품을 신청할 수 있습니다. 반품 배송비는 3,000원입니다."}],
-  "today": "2026-11-20"
-}'
-# → {"verdict": "ungrounded", "mode": "llm+rules", "claims": [{"claim": "…", "label": "contradicted", …}], "fact_flags": […], "checker": {…}}
-#   모델을 쓸 수 없거나 "use_llm": false 면 mode 가 "rules_only" 로 온다(금액·날짜 등 규칙 대조만).
-
-# 해결 여부 판정
 curl -s -X POST $BASE/v1/checks/resolution -H 'content-type: application/json' -d '{
   "messages": [{"role": "고객", "text": "반품 기한이 며칠이에요?"}, {"role": "AI", "text": "받은 날부터 7일 이내입니다."}, {"role": "고객", "text": "감사합니다"}]
 }'
