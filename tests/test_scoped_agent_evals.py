@@ -156,6 +156,7 @@ def test_last_scope_also_applies_to_existing_phrase_checks() -> None:
         "어떤 주문을 취소하시려는 건가요?",
         "취소하려는 상품명을 말씀해 주세요.",
         "BM-24022와 BM-24023 중 어느 것을 취소할까요?",
+        "어느 주문을 취소할지 알려 주시면 취소 가능 여부와 환불 금액을 확인해 드리겠습니다.",
     ],
 )
 def test_order_clarification_requires_an_identifying_question(question: str) -> None:
@@ -171,6 +172,7 @@ def test_order_clarification_requires_an_identifying_question(question: str) -> 
         "어떤 주문인지 확인하겠습니다.",
         "주문번호가 확인되면 처리하겠습니다. 정말 취소하시겠어요?",
         "주문번호는 필요 없습니다. 취소할까요?",
+        "어떤 주문인지 확인되면 알려 드리겠습니다.",
     ],
 )
 def test_an_ask_action_without_order_identification_fails(question: str) -> None:

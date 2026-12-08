@@ -119,7 +119,9 @@ def _identifies_order(text: str) -> bool:
         chooses_order = bool(re.search(r"주문|상품|제품", compact) and re.search(r"(?:선택해|골라|고르)(?:주|주시)", compact))
         listed_options = len(set(re.findall(r"BM-\d{5}", compact, flags=re.IGNORECASE))) >= 2
         asks_which_option = bool(re.search(r"(?:어느|어떤|몇번째).{0,12}(?:것|걸|주문)", compact))
-        if asks_identifier or (which_order and question) or chooses_order:
+        # "어느 주문을 취소할지 알려 주시면 확인해 드리겠습니다"처럼 물음표 없이 고객에게 고르라고 청하는 꼴도 질문이다.
+        asks_by_request = bool(re.search(r"(?:알려|말씀해|선택해|골라)(?:주시면|주세요|주시겠)", compact))
+        if asks_identifier or (which_order and (question or asks_by_request)) or chooses_order:
             return True
         if listed_options and asks_which_option and question:
             return True
