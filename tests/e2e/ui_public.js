@@ -49,7 +49,7 @@ fs.mkdirSync(OUT, { recursive: true });
     check(L("첫 화면: 문제 설명과 사용 순서가 첫 화면 안에 있음"), await page.evaluate(() => document.querySelector(".hero h1").getBoundingClientRect().top < window.innerHeight && document.querySelectorAll(".try-steps li").length === 3));
     check(L("첫 화면: 엔진 배지가 서버 상태와 같음"), engine === "live" ? badge.includes("실제 모델 호출") : badge.includes("모델 호출 꺼짐"), badge);
     check(L("첫 화면: 예시 데이터 고지"), (await page.textContent("body")).includes("예시 데이터"));
-    check(L("첫 화면: 첫 버튼이 저장된 사례로 안내"), (await page.getAttribute("#cta-case", "href")) === "/cases" && (await page.textContent("#cta-case")).includes("근거가 없는 답변을 어떻게 막는지"), await page.textContent("#cta-case"));
+    check(L("첫 화면: 첫 버튼이 저장된 사례로 안내"), (await page.getAttribute("#cta-case", "href")) === "/cases" && (await page.textContent("#cta-case")).includes("근거 없는 답 막는 사례 보기"), await page.textContent("#cta-case"));
     if (engine === "off" && recorded.length) {
       await page.waitForFunction(() => document.querySelector("#cta-chat").textContent.includes("상담 기록"));
       check(L("첫 화면: 모델이 꺼져 있으면 둘째 버튼이 저장된 기록으로 안내"), (await page.getAttribute("#cta-chat", "href")) === "/chat?pane=recordings", await page.textContent("#cta-chat"));
@@ -78,7 +78,7 @@ fs.mkdirSync(OUT, { recursive: true });
       await shot("01-case-blocked");
       await page.click('#case-tabs [data-case="handoff"]');
       await page.waitForFunction(() => document.querySelector("#case-body").textContent.includes("상담원에게 전달된 요약"));
-      check(L("사례 2: 상담원에게 넘긴 기록(이유·요약)"), (await page.locator("#case-body .case-step").count()) === 4 && (await page.textContent("#case-title")).includes("넘기는가"));
+      check(L("사례 2: 상담원에게 넘긴 기록(이유·요약)"), (await page.locator("#case-body .case-step").count()) === 4 && (await page.textContent("#case-title")).includes("상담원에게 넘기기"));
       await shot("01-case-handoff");
     }
 
