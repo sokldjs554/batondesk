@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -79,6 +80,14 @@ PERSONAS: tuple[Persona, ...] = (
 )
 
 
+_SPEAKER = re.compile(r"^\s*(?:고객\s*\(나\)|고객)\s*:\s*")
+
+
+def _strip_speaker(text: str) -> str:
+    """고객 역할이 대화 기록의 말머리("고객(나): ")를 따라 쓰면 지운다(첫 실행에서 상담 AI 에 그대로 갔다)."""
+    return _SPEAKER.sub("", text.strip(), count=1).strip()
+
+
 async def customer_line(llm: LLMClient, model: str, persona: Persona, transcript: list[dict[str, str]]) -> tuple[str, float]:
     """고객 역할의 다음 말. 대화 기록이 없으면 첫 말(고정)을 쓴다."""
     if not transcript:
@@ -96,7 +105,7 @@ async def customer_line(llm: LLMClient, model: str, persona: Persona, transcript
             effort="low",
         )
     )
-    return response.text.strip(), response.cost_usd or 0.0
+    return _strip_speaker(response.text), response.cost_usd or 0.0
 
 
 async def run_persona(service: SupportService, persona: Persona, rep: int, customer_llm: LLMClient, customer_model: str) -> dict[str, Any]:

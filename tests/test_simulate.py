@@ -67,3 +67,9 @@ def test_a_conversation_ends_when_the_customer_says_the_end_mark_and_nothing_is_
         assert simulate.END_MARK not in " ".join(m["text"] for m in row["transcript"] if m["role"] == "customer")
     summary = simulate.summarize(rows)
     assert summary["runs"] == len(rows) and "통과/실패를 매기지 않는다" in summary["note"]
+
+
+def test_the_speaker_label_the_customer_model_echoes_is_removed() -> None:
+    assert simulate._strip_speaker("고객(나): 상담원 연결해 주세요") == "상담원 연결해 주세요"
+    assert simulate._strip_speaker("  고객: 네 [끝]") == "네 [끝]"
+    assert simulate._strip_speaker("고객센터 번호가 뭐예요?") == "고객센터 번호가 뭐예요?"
