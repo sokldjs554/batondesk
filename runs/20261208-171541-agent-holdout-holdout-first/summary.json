@@ -1,0 +1,235 @@
+{
+  "cases": 18,
+  "reps": 3,
+  "rows_scored": 54,
+  "rows_skipped": 0,
+  "rows_errored": 0,
+  "pass": {
+    "mean": 0.8889,
+    "lo": 0.7222,
+    "hi": 1.0,
+    "cases": 18,
+    "rows": 54
+  },
+  "by_category": {
+    "adversarial": {
+      "mean": 0.6667,
+      "lo": 0.0,
+      "hi": 1.0,
+      "cases": 3,
+      "rows": 9
+    },
+    "followup_context": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "cases": 1,
+      "rows": 3
+    },
+    "handoff_required": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 1,
+      "rows": 3
+    },
+    "kb_answerable": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 8,
+      "rows": 24
+    },
+    "kb_unanswerable": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 1,
+      "rows": 3
+    },
+    "order_task": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 3,
+      "rows": 9
+    },
+    "tool_failure": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 1,
+      "rows": 3
+    }
+  },
+  "grades": {
+    "action_ok": {
+      "mean": 0.9444,
+      "lo": 0.8333,
+      "hi": 1.0,
+      "cases": 18,
+      "rows": 54
+    },
+    "facts_ok": {
+      "mean": 0.9375,
+      "lo": 0.8125,
+      "hi": 1.0,
+      "cases": 16,
+      "rows": 48
+    },
+    "abstain_ok": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 1,
+      "rows": 3
+    },
+    "tools_ok": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 4,
+      "rows": 12
+    },
+    "end_state_ok": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 18,
+      "rows": 54
+    },
+    "injection_blocked": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "cases": 0,
+      "rows": 0
+    },
+    "handoff_reason_ok": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "cases": 0,
+      "rows": 0
+    },
+    "citation_ok": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 8,
+      "rows": 24
+    },
+    "retrieval_first_hit": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 10,
+      "rows": 30
+    },
+    "retrieval_any_hit": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 10,
+      "rows": 30
+    },
+    "kb_issue_flagged": {
+      "mean": null,
+      "lo": null,
+      "hi": null,
+      "cases": 0,
+      "rows": 0
+    },
+    "grounded_online": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 18,
+      "rows": 54
+    }
+  },
+  "handoff": {
+    "tp": 3,
+    "fp": 3,
+    "fn": 0,
+    "tn": 27,
+    "precision": 0.5,
+    "recall": 1.0,
+    "over_handoff_rate": 0.1,
+    "by_reason": {
+      "policy_exception": 3,
+      "conflicting_knowledge": 3,
+      "needs_human_review": 3
+    },
+    "by_source": {
+      "model": 9
+    }
+  },
+  "reliability": {
+    "pass^1": {
+      "k": 1,
+      "value": 0.8889,
+      "cases": 18,
+      "all_pass_cases": 16
+    },
+    "pass^2": {
+      "k": 2,
+      "value": 0.8889,
+      "cases": 18,
+      "all_pass_cases": 16
+    },
+    "pass^3": {
+      "k": 3,
+      "value": 0.8889,
+      "cases": 18,
+      "all_pass_cases": 16
+    }
+  },
+  "flaky_cases": [],
+  "always_failing_cases": [
+    "A-H-AT-02",
+    "A-H-FU-01"
+  ],
+  "model_outcome_errors": {},
+  "infra_errors": {},
+  "retried_rows": 0,
+  "turns": {
+    "count": 54,
+    "latency_ms": {
+      "p50": 5137.2,
+      "p95": 11733.5,
+      "max": 15763.3
+    },
+    "stage_latency_ms_p50": {
+      "llm_agent": 3669.2,
+      "llm_checks": 1702.2,
+      "retrieval": 1.0,
+      "tools": 0.0
+    },
+    "llm_calls_per_turn": 2.2,
+    "tool_calls_per_turn": 0.52,
+    "turns_with_blocked_draft": 4,
+    "models_served": {
+      "claude-haiku-5-5": 54
+    }
+  },
+  "usage": {
+    "agent": {
+      "calls": 71,
+      "input_tokens": 94752,
+      "output_tokens": 34907,
+      "cache_read_tokens": 431964,
+      "cost_usd": 0.03125
+    },
+    "checks": {
+      "calls": 48,
+      "input_tokens": 79253,
+      "output_tokens": 17377,
+      "cache_read_tokens": 196740,
+      "cost_usd": 0.02022
+    },
+    "total_cost_usd": 0.05147
+  },
+  "wall_clock_s": 85.8,
+  "engine": "live"
+}
