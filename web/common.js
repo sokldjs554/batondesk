@@ -372,6 +372,7 @@ const KEY_LABEL = {
   orders: "주문 목록",
   customer_id: "고객번호",
   item_names: "상품",
+  item_categories: "품목 분류",
 };
 const MONEY_KEYS = new Set(["unit_price", "items_total", "shipping_fee", "remote_area_fee", "discount", "paid_total", "amount", "refund_amount", "return_fee"]);
 const HIDDEN_KEYS = new Set(["next_step"]);

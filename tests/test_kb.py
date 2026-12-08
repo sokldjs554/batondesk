@@ -176,6 +176,11 @@ def test_sections_read_together(kb: KnowledgeBase) -> None:
     assert [c.chunk_id for c in kb.companions_of("shipping-policy#4")] == ["shipping-policy#3"]
     assert [c.chunk_id for c in kb.companions_of("shipping-policy#3")] == ["shipping-policy#4"]
     assert kb.companions_of("shipping-policy#2") == [], "묶지 않은 절"
+    # 취소: "상품준비중이면 바로 취소"만 읽으면 주문제작 주문에 틀린 안내가 된다(사용자 평가 P6, 2026-12-08).
+    cancel = {c.heading: c.chunk_id for c in kb.chunks_of("order-cancel")}
+    assert [c.chunk_id for c in kb.companions_of(cancel["취소할 수 있는 단계"])] == [cancel["주문제작 상품의 취소"]]
+    assert [c.chunk_id for c in kb.companions_of(cancel["주문제작 상품의 취소"])] == [cancel["취소할 수 있는 단계"]]
+    assert kb.companions_of(cancel["부분 취소"]) == []
     assert kb.get_chunk("shipping-policy#3").heading == "출고 시점", "전제: 절 번호"
 
 

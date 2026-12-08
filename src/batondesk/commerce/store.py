@@ -32,6 +32,15 @@ STATUS_LABEL = {
     "cancelled": "취소완료",
     "return_requested": "반품접수",
 }
+# 주문 목록에 적는 품목 분류의 이름. 지식 문서가 쓰는 말과 같게 둔다("주문제작 상품", "신선식품").
+ITEM_CATEGORY_LABEL = {
+    "general": "일반",
+    "electronics": "전자제품",
+    "custom": "주문제작",
+    "fresh": "신선식품",
+    "furniture": "가구",
+    "cosmetic": "화장품",
+}
 PAYMENT_LABEL = {
     "card": "신용카드",
     "easy_pay": "간편결제",

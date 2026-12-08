@@ -91,6 +91,15 @@ async def test_api_hides_other_customers_orders(commerce: CommerceClient) -> Non
     assert theirs.error == missing.error
 
 
+async def test_order_list_names_each_item_category(commerce: CommerceClient) -> None:
+    """주문 목록만 보고도 주문제작·신선식품 주문을 알아볼 수 있다(사용자 평가 P6: 목록의 상품준비중 주문에 일반 취소 규칙을 말했다)."""
+    listed = await commerce.call("GET", "/customers/C-1001/orders", sandbox_id="test", customer_id="C-1001")
+    by_id = {o["order_id"]: o for o in listed.data["orders"]}
+    assert by_id["BM-24013"]["item_categories"] == ["주문제작"] and by_id["BM-24013"]["status_label"] == "상품준비중"
+    assert by_id["BM-24016"]["item_categories"] == ["신선식품"] and by_id["BM-24012"]["item_categories"] == ["일반"]
+    assert all(len(o["item_categories"]) == len(o["item_names"]) for o in by_id.values())
+
+
 async def test_dates_resolve_against_the_fixed_clock(commerce: CommerceClient) -> None:
     order = await commerce.call("GET", "/orders/BM-24011", sandbox_id="test", customer_id="C-1001")
     assert order.data["shipment"]["delivered_at"] == (FIXED_NOW - timedelta(days=3)).strftime("%Y-%m-%d")

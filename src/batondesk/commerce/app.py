@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from batondesk.clock import parse_now
 from batondesk.commerce.policy import ReturnReason
-from batondesk.commerce.store import FAULT_MODES, CommerceStore, FaultMode, Sandbox
+from batondesk.commerce.store import FAULT_MODES, ITEM_CATEGORY_LABEL, CommerceStore, FaultMode, Sandbox
 
 TIMEOUT_FAULT_SECONDS = 8.0
 SLOW_FAULT_SECONDS = 1.2
@@ -98,6 +98,11 @@ def create_commerce_app(store: CommerceStore) -> FastAPI:
                     "status_label": sb.view(o)["status_label"],
                     "ordered_at": sb.view(o)["ordered_at"],
                     "item_names": [i["name"] for i in o["items"]],
+                    # 목록만 보고 "상품준비중이면 취소된다"를 주문제작 주문에 그대로 말한 일이 있었다(사용자 평가 P6, 2026-12-08).
+                    # 주문 상태만으로는 그 주문에 다른 조건이 붙는지 알 수 없어서, 품목 분류를 상품 이름과 같은 순서로 함께 준다.
+                    "item_categories": [
+                        ITEM_CATEGORY_LABEL.get(i.get("category", "general"), i.get("category", "general")) for i in o["items"]
+                    ],
                     "paid_total": sb.view(o)["paid_total"],
                 }
                 for o in orders
