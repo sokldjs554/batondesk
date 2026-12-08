@@ -216,6 +216,7 @@ data/recordings/  실제 모델로 만든 상담 기록 8건     eval_results/  
 | [API 설명](docs/api.md) | 엔드포인트 표(코드에서 생성), 사용 예 |
 | [대화 기록을 Postgres 에](docs/deploy-postgres.md) | 왜 옮기는지, 바뀐 것, 확인한 것, 연결 순서, 남은 한계 |
 | [판정 API Vercel 배포](docs/deploy-vercel.md) | 판정 API만 서버리스로 올리는 이유, 배포 순서, 비용 보호 |
+| [스테이징 서비스](docs/deploy-staging.md) | Render 두 번째 서비스를 만드는 순서와 공개 데모와 다른 점. 아직 만들지 않았다 |
 | [Sendbird 연동](docs/sendbird.md) | Sendbird Chat 봇으로 붙이는 방법, 중복 처리, 실제 앱에서 확인한 것 |
 | [테스트 방법](docs/testing.md) | 무엇을 어떻게 확인하는가 |
 | [조사 기록](docs/research.md) | 국내외 상담 제품, 지표 정의, 참고한 화면과 이유 |

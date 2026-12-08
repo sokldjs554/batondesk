@@ -112,6 +112,12 @@ GROUPS: tuple[Group, ...] = (
                 "판정 API Vercel 배포",
                 "판정 API 두 개만 서버리스로 따로 올린 이유, 배포 순서, 부르는 법.",
             ),
+            Page(
+                "deploy-staging",
+                "deploy-staging.md",
+                "스테이징 서비스",
+                "Render 에 시험용 서비스를 따로 만드는 순서. 아직 만들지 않았다.",
+            ),
         ),
     ),
     Group(
