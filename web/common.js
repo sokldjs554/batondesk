@@ -151,13 +151,59 @@ export function exampleBadge(text = "예시 주문 시스템") {
 
 // ---- 화면 틀 ------------------------------------------------------------------------
 
+// 데모 화면의 탭. 마지막 "문서"는 문서 사이트(/docs)로 가고, 문서 사이트도 같은 머리를 쓴다(docsite.py).
 const NAV = [
   { href: "/", key: "home", label: "소개" },
-  { href: "/chat", key: "chat", label: "고객", wide: " 화면" },
-  { href: "/desk", key: "desk", label: "상담원", wide: " 화면" },
-  { href: "/ops", key: "ops", label: "운영", wide: " 화면" },
-  { href: "/docs", key: "docs", label: "문서" }, // 문서 사이트(구조·평가·설계·한계). 화면 틀이 따로 있다(docs.css).
+  { href: "/chat", key: "chat", label: "고객 화면" },
+  { href: "/desk", key: "desk", label: "상담원 화면" },
+  { href: "/ops", key: "ops", label: "운영 화면" },
+  { href: "/review", key: "review", label: "사람 검수" },
+  { href: "/docs", key: "docs", label: "문서", split: true },
 ];
+
+const SEARCH_ICON =
+  '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m13.2 13.2 3.6 3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+// 문서 사이트와 같은 머리. 검색은 문서 사이트의 검색 창을 연다(/docs?search=1).
+function siteHeader(active) {
+  const search = el(
+    "a",
+    { class: "site-search-btn", id: "site-search", href: "/docs?search=1", "aria-label": "문서 검색" },
+    el("span", { class: "site-search-label", text: "문서 검색…" }),
+    el("kbd", { text: /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K" }),
+  );
+  search.insertAdjacentHTML("afterbegin", SEARCH_ICON);
+  document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      location.href = "/docs?search=1";
+    }
+  });
+  return el(
+    "header",
+    { class: "site-top" },
+    el(
+      "div",
+      { class: "site-bar" },
+      el("a", { class: "brand", href: "/" }, el("span", { class: "brand-mark" }), "BatonDesk"),
+      search,
+      el(
+        "div",
+        { class: "site-actions" },
+        el("a", { class: "btn btn-s site-gh", href: REPO_URL, target: "_blank", rel: "noopener", text: "GitHub" }),
+        el("a", { class: "btn btn-s btn-primary", href: "/docs", text: "문서 보기" }),
+      ),
+    ),
+    el(
+      "nav",
+      { class: "site-tabs", "aria-label": "화면 이동" },
+      NAV.flatMap((item) => [
+        item.split ? el("span", { class: "tab-split", "aria-hidden": "true" }) : null,
+        el("a", { href: item.href, class: item.key === active ? "active" : null, "aria-current": item.key === active ? "page" : null, text: item.label }),
+      ]).filter(Boolean),
+    ),
+  );
+}
 
 export async function mountChrome(active, { nav = true } = {}) {
   const notice = el(
@@ -168,22 +214,7 @@ export async function mountChrome(active, { nav = true } = {}) {
     el("span", { id: "engine-slot" }, el("span", { class: "badge badge-rule plain", text: "서버 확인 중…" })),
   );
   document.body.prepend(notice);
-  if (nav) {
-    const top = el(
-      "header",
-      { class: "topbar" },
-      el("a", { class: "brand", href: "/" }, el("span", { class: "brand-mark" }), "BatonDesk"),
-      el(
-        "nav",
-        { class: "nav", "aria-label": "화면 이동" },
-        // 좁은 화면에서는 " 화면"을 감춰 상표와 메뉴를 한 줄에 둔다(읽어 주는 글은 그대로 "고객 화면").
-        NAV.map((item) =>
-          el("a", { href: item.href, class: item.key === active ? "active" : null, "aria-current": item.key === active ? "page" : null }, item.label, item.wide ? el("span", { class: "nav-wide", text: item.wide }) : null),
-        ),
-      ),
-    );
-    notice.after(top);
-  }
+  if (nav) notice.after(siteHeader(active));
   const footer = el("footer", { class: "footer", id: "footer" }, el("span", { text: "BatonDesk" }));
   document.body.append(footer);
 

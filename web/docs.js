@@ -329,6 +329,13 @@ function mountSearch() {
       open();
     }
   });
+  // 데모 화면 머리의 검색(/docs?search=1)으로 왔으면 바로 연다. 주소에서는 표시를 지운다.
+  const params = new URLSearchParams(location.search);
+  if (params.has("search")) {
+    params.delete("search");
+    history.replaceState(null, "", location.pathname + (params.size ? `?${params}` : "") + location.hash);
+    open();
+  }
 }
 
 // ---- 그림(mermaid) -------------------------------------------------------------------

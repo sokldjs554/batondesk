@@ -35,7 +35,7 @@ async function noHScroll(page, label) {
 async function smallTargets(page, label) {
   const small = await page.evaluate(() => {
     const out = [];
-    for (const node of document.querySelectorAll("button, a.btn, .nav a, .footer a, .chip, .tab, select, input:not([type=checkbox]), textarea")) {
+    for (const node of document.querySelectorAll("button, a.btn, .site-tabs a, .site-search-btn, .footer a, .chip, .tab, select, input:not([type=checkbox]), textarea")) {
       const r = node.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       const style = getComputedStyle(node);
@@ -314,6 +314,7 @@ async function run(name, viewport) {
   await rv.reload();
   await rv.waitForSelector(".review-suite");
   check(L("검수: 묶음 세 개와 건수"), (await rv.locator("button.review-suite").count()) === 3 && (await rv.textContent(".review-suites")).includes("0 / 24"));
+  check(L("검수: 첫 화면에 \"null\" 같은 빈 값 글자가 없음"), !(await rv.textContent("#review-root")).includes("null"));
   await shot(rv, "50-review-intro");
   await rv.fill("#reviewer", "점검용");
   await rv.click('button.review-suite[data-suite="grounding"]');
@@ -450,9 +451,16 @@ async function run(name, viewport) {
   docs.on("pageerror", (err) => errors.push(`docs: ${err.message}`));
   await docs.route("https://cdn.jsdelivr.net/**", (route) => route.abort());
   await page.goto(`${BASE}/`);
-  await page.waitForSelector(".topbar .nav");
-  check(L("문서: 데모 위쪽 메뉴에 문서로 가는 길이 있음"), (await page.getAttribute('.topbar .nav a[href="/docs"]', "href")) === "/docs");
+  await page.waitForSelector(".site-top .site-tabs");
+  check(L("문서: 데모 위쪽 메뉴에 문서로 가는 길이 있음"), (await page.getAttribute('.site-top .site-tabs a[href="/docs"]', "href")) === "/docs");
+  // 데모 화면과 문서 사이트가 같은 머리를 쓴다(상표·검색·GitHub·탭 줄).
+  check(L("머리: 데모 화면과 문서 사이트가 같은 머리 틀"), (await page.locator(".site-top .site-bar .site-search-btn").count()) === 1 && (await page.locator(".site-top .site-gh").count()) === 1 && (await page.locator('.site-tabs a[href="/review"]').count()) === 1);
   await noHScroll(page, L("첫 화면(메뉴에 문서 추가 뒤)"));
+  // 데모 머리의 검색을 누르면 문서 사이트로 가서 검색 창이 바로 열린다.
+  await page.click("#site-search");
+  await page.waitForSelector("#search[open]");
+  check(L("머리: 데모 화면의 검색이 문서 검색 창을 염"), page.url().endsWith("/docs") && (await page.locator(".site-top.docs-top .site-search-btn").count()) === 1);
+  await page.goto(`${BASE}/`);
   await docs.goto(`${BASE}/docs`);
   await docs.waitForSelector(".doc-card");
   check(L("문서 첫 화면: 문서 카드 13장 + 함께 보기 3장"), (await docs.locator('.doc-card[href^="/docs/"]').count()) === 13 && (await docs.locator(".doc-card").count()) === 16);

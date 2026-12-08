@@ -73,11 +73,11 @@ html {
 body {
   margin: 0;
   overflow-x: clip;
+  /* 문서 사이트와 같은 바탕: 흰색, 위쪽에만 옅은 빛 */
   background:
-    radial-gradient(900px 440px at 88% -120px, rgba(169, 157, 243, 0.34), transparent 70%),
-    radial-gradient(820px 420px at 6% -100px, rgba(255, 212, 94, 0.3), transparent 70%),
-    radial-gradient(700px 360px at 50% -60px, rgba(255, 183, 165, 0.22), transparent 70%),
-    var(--paper);
+    radial-gradient(900px 260px at 88% -140px, rgba(169, 157, 243, 0.26), transparent 70%),
+    radial-gradient(820px 240px at 6% -130px, rgba(255, 212, 94, 0.22), transparent 70%),
+    var(--white);
   background-repeat: no-repeat;
   color: var(--ink);
   font-family: var(--font);
@@ -265,22 +265,32 @@ button {
   background: var(--coral);
 }
 
-/* ---- 위쪽 내비게이션 ------------------------------------------------------------ */
+/* ---- 위쪽 머리: 모든 화면과 문서 사이트(/docs)가 같이 쓴다 ----------------------------------
+   첫 줄: 상표 · 문서 검색 · GitHub 와 건너가는 버튼. 둘째 줄: 탭.
+   데모 화면의 탭은 화면(소개·고객·상담원·운영·사람 검수·문서), 문서 사이트의 탭은 문서 묶음이다.
+   2026-12-08 저장소 주인이 "문서 사이트처럼 둘 다 연결되어 보이게" 하라고 해 하나로 합쳤다(D16 의 원칙은 그대로). */
 
-.topbar {
-  display: flex;
+.site-top {
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+
+.site-bar {
+  display: grid;
+  grid-template-columns: 1fr minmax(200px, 420px) 1fr;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 24px;
-  max-width: 1280px;
+  gap: 16px;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: 12px 24px;
+  padding: 8px 24px 0;
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
   gap: 9px;
+  white-space: nowrap;
   min-height: 44px;
   color: var(--ink);
   font-size: var(--fs-lg);
@@ -320,19 +330,79 @@ button {
   background: var(--coral);
 }
 
-.nav {
-  display: flex;
-  gap: 2px;
+.brand-sub {
+  margin-left: 2px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--paper-deep);
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
-.nav a {
+.site-search-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line-mid);
+  border-radius: var(--r-md);
+  background: var(--paper);
+  color: var(--ink-faint);
+  font-size: var(--fs-md);
+  text-align: left;
+  text-decoration: none;
+}
+
+.site-search-btn:hover {
+  border-color: var(--line-strong);
+  color: var(--ink-soft);
+}
+
+.site-search-label {
+  flex: 1;
+}
+
+.site-search-btn kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line-mid);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--ink-faint);
+  font-family: var(--font);
+  font-size: var(--fs-xs);
+}
+
+.site-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.site-tabs {
+  display: flex;
+  gap: 4px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.site-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.site-tabs a {
   position: relative;
+  flex: none;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   min-height: 44px;
-  padding: 0 12px;
-  border-radius: var(--r-sm);
+  padding: 0 10px;
   color: var(--ink-soft);
   font-size: var(--fs-chat);
   font-weight: 600;
@@ -340,28 +410,60 @@ button {
   white-space: nowrap;
 }
 
-.nav a:hover {
-  color: var(--ink);
-  background: rgba(27, 26, 68, 0.06);
-}
-
-.nav a.active {
+.site-tabs a:hover,
+.site-tabs a.active {
   color: var(--ink);
 }
 
-.nav .nav-wide {
-  white-space: pre;
-}
-
-.nav a.active::after {
+.site-tabs a.active::after {
   content: "";
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 7px;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
   height: 2px;
-  border-radius: 2px;
+  border-radius: 2px 2px 0 0;
   background: var(--ink);
+}
+
+/* 데모 화면에서는 탭 줄 끝의 "문서"를 세로선으로 떼어 둔다: 여기서부터 문서 사이트다. */
+.site-tabs .tab-split {
+  flex: none;
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--line-mid);
+}
+
+@media (max-width: 860px) {
+  .site-bar {
+    grid-template-columns: auto 1fr auto;
+    gap: 8px;
+    padding: 8px 12px 0;
+  }
+
+  .site-search-btn {
+    justify-self: end;
+    width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    padding: 0;
+    border-color: transparent;
+    background: none;
+    color: var(--ink);
+  }
+
+  /* .btn 규칙이 이 뒤에 있어 선택자를 한 단계 세게 쓴다 */
+  .site-search-label,
+  .site-search-btn kbd,
+  .site-actions .site-gh {
+    display: none;
+  }
+
+  .site-tabs {
+    padding: 0 6px;
+  }
 }
 
 .page {
@@ -892,8 +994,7 @@ pre.code {
 
 .hero-text {
   max-width: 1040px;
-  margin: 0 auto;
-  text-align: center;
+  text-align: left;
 }
 
 .hero h1 {
@@ -926,8 +1027,8 @@ pre.code {
 }
 
 .hero-lead {
-  max-width: 34em;
-  margin: 22px auto 0;
+  max-width: 40em;
+  margin: 18px 0 0;
   color: var(--ink-soft);
   font-size: var(--fs-lg);
   line-height: 1.65;
@@ -936,7 +1037,7 @@ pre.code {
 .hero-cta {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 10px;
   margin-top: 30px;
 }
@@ -2733,7 +2834,7 @@ body.embed {
   background: var(--white);
 }
 
-body.embed .topbar,
+body.embed .site-top,
 body.embed .footer,
 body.embed .demo-col,
 body.embed .chat-head h1 {
@@ -2799,7 +2900,6 @@ body.embed .notice .notice-text {
 
 /* 읽는 화면이라 한 단 920px. 위쪽 메뉴와 바닥글도 같은 폭으로 맞춰 왼쪽 선을 하나로 둔다. */
 .review-page,
-body:has(.review-page) .topbar,
 body:has(.review-page) .footer {
   max-width: 920px;
 }
@@ -3160,10 +3260,6 @@ button.review-suite:hover {
   .notice .notice-text {
     display: none;
   }
-  .topbar {
-    gap: 8px;
-    padding: 6px 12px 6px 16px;
-  }
   .brand {
     gap: 7px;
     font-size: var(--fs-base);
@@ -3183,20 +3279,6 @@ button.review-suite:hover {
   .brand-mark::after {
     right: 4px;
     width: 5px;
-  }
-  .nav {
-    gap: 0;
-  }
-  .nav a {
-    padding: 0 9px;
-    font-size: var(--fs-md);
-  }
-  .nav a.active::after {
-    left: 9px;
-    right: 9px;
-  }
-  .nav .nav-wide {
-    display: none;
   }
   .page {
     padding: 8px 16px 48px;
@@ -3673,28 +3755,7 @@ body.embed .chat-head .btn-s {
 }
 
 
-/* ---- 배경 v2: 첫 화면 위쪽에 번지는 파스텔 빛 ---------------------------------------------- */
-
-.hero {
-  position: relative;
-}
-
-.hero::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  top: -140px;
-  bottom: 40%;
-  left: 50%;
-  width: 100vw;
-  transform: translateX(-50%);
-  pointer-events: none;
-  background:
-    radial-gradient(520px 340px at 24% 30%, rgba(255, 212, 94, 0.5), transparent 70%),
-    radial-gradient(620px 400px at 78% 22%, rgba(169, 157, 243, 0.55), transparent 70%),
-    radial-gradient(480px 320px at 52% 72%, rgba(255, 183, 165, 0.42), transparent 70%);
-  filter: blur(8px);
-}
+/* ---- 배경: 첫 화면도 문서 사이트와 같은 흰 바탕(2026-12-08). 예전의 큰 파스텔 번짐은 뺐다. ---- */
 
 /* 큰 그림 카드는 흰색으로 떠서 빛 위에서 또렷하게 */
 .stage .card {

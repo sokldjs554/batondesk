@@ -151,8 +151,9 @@ function renderIntro() {
       actions,
     );
   }
+  // 남아 있는 검수가 없으면 previous 는 null 이다. root.append 에 그대로 넘기면 "null" 글자가 찍힌다.
+  if (previous) root.append(previous);
   root.append(
-    previous,
     el(
       "div",
       { class: "card review-intro" },

@@ -25,7 +25,7 @@ from starlette.responses import Response
 from batondesk.settings import Settings
 
 REPO_URL = "https://github.com/sokldjs554/batondesk"
-ASSET_VERSION = "1"  # docs.css / docs.js 를 바꾸면 올린다(브라우저가 옛 파일을 쓰지 않게)
+ASSET_VERSION = "2"  # docs.css / docs.js 를 바꾸면 올린다(브라우저가 옛 파일을 쓰지 않게)
 
 
 @dataclass(frozen=True)
@@ -353,23 +353,23 @@ def _shell(
     <title>{_e(title)}</title>
     <meta name="description" content="{_e(description)}" />
     <link rel="stylesheet" href="/static/fonts/pretendard/pretendard.css" />
-    <link rel="stylesheet" href="/static/app.css?v=6" />
+    <link rel="stylesheet" href="/static/app.css?v=7" />
     <link rel="stylesheet" href="/static/docs.css?v={ASSET_VERSION}" />
   </head>
   <body class="{body_class}">
     <a class="docs-skip" href="#content">본문으로 건너뛰기</a>
-    <header class="docs-top">
-      <div class="docs-bar">
-        <a class="brand" href="/docs"><span class="brand-mark"></span>BatonDesk<span class="docs-brand-sub">문서</span></a>
-        <button class="docs-search-btn" id="search-open" type="button" aria-haspopup="dialog">
-          {_SEARCH_ICON}<span class="docs-search-label">문서 검색…</span><kbd>Ctrl K</kbd>
+    <header class="site-top docs-top">
+      <div class="site-bar">
+        <a class="brand" href="/docs"><span class="brand-mark"></span>BatonDesk<span class="brand-sub">문서</span></a>
+        <button class="site-search-btn" id="search-open" type="button" aria-haspopup="dialog">
+          {_SEARCH_ICON}<span class="site-search-label">문서 검색…</span><kbd>Ctrl K</kbd>
         </button>
-        <div class="docs-actions">
-          <a class="btn btn-s docs-gh" href="{REPO_URL}" target="_blank" rel="noopener">GitHub</a>
+        <div class="site-actions">
+          <a class="btn btn-s site-gh" href="{REPO_URL}" target="_blank" rel="noopener">GitHub</a>
           <a class="btn btn-s btn-primary" href="/">데모 열기</a>
         </div>
       </div>
-      <nav class="docs-tabs" aria-label="문서 묶음">{_tabs(active_group)}</nav>
+      <nav class="site-tabs docs-tabs" aria-label="문서 묶음">{_tabs(active_group)}</nav>
       {menu}
     </header>
     <div class="docs-shell">
