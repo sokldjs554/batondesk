@@ -20,5 +20,20 @@
         "tools_ok": 0.95
       }
     }
+  },
+  "grounding": {
+    "dev": {
+      "min_accuracy": 0.95,
+      "min_recall": 0.95,
+      "min_specificity": 0.9,
+      "max_errored_rows": 2
+    }
+  },
+  "resolution": {
+    "dev": {
+      "min_accuracy": 0.9,
+      "max_said_resolved_when_unresolved": 0,
+      "max_errored_rows": 1
+    }
   }
 }

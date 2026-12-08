@@ -266,6 +266,37 @@ def check_agent_gate(run_dir: Path, gate: dict[str, Any]) -> list[str]:
     return problems
 
 
+def check_judge_gate(run_dir: Path, gate: dict[str, Any]) -> list[str]:
+    """근거 판정·해결 판정 마이크로 API 의 개발용 평가가 넘어야 하는 기준(eval_results/gate.json 의 grounding·resolution)."""
+    manifest, summary, _ = _load_run(run_dir)
+    suite = manifest["suite"]
+    rules = gate.get(suite, {}).get(manifest["split"])
+    if not rules:
+        return [f"{suite}/{manifest['split']} 기준이 gate.json 에 없습니다"]
+    problems = []
+    if summary["rows_errored"] > rules.get("max_errored_rows", 0):
+        problems.append(f"채점하지 못한 실행 {summary['rows_errored']}건 (허용 {rules.get('max_errored_rows', 0)})")
+    if suite == "grounding":
+        judge = summary.get("judge") or {}
+        if judge.get("accuracy") is None:
+            problems.append("모델 판정 결과가 없습니다(규칙 검사만 돌았음)")
+            return problems
+        for key, label in (("accuracy", "정확도"), ("recall", "근거 없는 답을 잡은 비율"), ("specificity", "맞는 답을 통과시킨 비율")):
+            minimum = rules.get(f"min_{key}")
+            if minimum is not None and judge[key] < minimum:
+                problems.append(f"근거 판정 {label} {judge[key]} < {minimum}")
+    elif suite == "resolution":
+        accuracy = summary["accuracy_5class"]["mean"]
+        if accuracy is None or accuracy < rules["min_accuracy"]:
+            problems.append(f"해결 판정 5분류 정확도 {accuracy} < {rules['min_accuracy']}")
+        wrong_resolved = len(summary.get("said_resolved_when_unresolved") or [])
+        if wrong_resolved > rules.get("max_said_resolved_when_unresolved", 0):
+            problems.append(f"해결 안 된 대화를 해결로 본 문항 {wrong_resolved}개")
+    else:
+        problems.append(f"판정 게이트가 모르는 평가 종류: {suite}")
+    return problems
+
+
 # ---- 운영 화면용 색인 ------------------------------------------------------------
 
 

@@ -3,6 +3,10 @@
 # 언제 도는가
 #   - 프롬프트·에이전트·판정기·도구·지식 문서·평가 자료가 바뀐 push / PR
 #       → 개발용 에이전트 평가(2회 반복)를 돌리고 게이트(eval_results/gate.json)를 통과해야 한다.
+#       → 근거·해결 판정 마이크로 API 에 닿는 파일(판정 프롬프트, checks/, llm/, 판정 평가 자료, manifest)이
+#         바뀌었으면 두 판정의 개발용 평가도 돌리고 같은 게이트 파일의 기준을 넘어야 한다.
+#   - ANTHROPIC_API_KEY 시크릿이 없으면 이 워크플로는 실패한다. 평가 없이 성공으로 끝나면
+#     deploy 가 그 커밋을 배포하기 때문이다(2026-12-08 까지는 경고만 남기고 성공으로 끝났다).
 #   - 수동 실행(workflow_dispatch)
 #       → 고른 평가를 고른 프롬프트 버전·모델·반복 횟수로 돌린다. 버전 비교와 평가용(test) 측정에 쓴다.
 #
@@ -116,6 +120,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -126,11 +132,31 @@ jobs:
         id: key
         run: |
           if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::ANTHROPIC_API_KEY 시크릿이 없어 실제 모델 평가를 건너뜁니다."
-            echo "### 건너뜀: ANTHROPIC_API_KEY 시크릿 없음" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::ANTHROPIC_API_KEY 시크릿이 없어 실제 모델 평가를 돌릴 수 없습니다. 평가 없이 통과시키지 않으려고 실패로 끝냅니다."
+            echo "### 실패: ANTHROPIC_API_KEY 시크릿 없음 (평가 없이 배포되지 않게 막음)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "present=true" >> "$GITHUB_OUTPUT"
+
+      - name: 판정 API 에 닿는 변경인지
+        id: judges
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base="${BASE:-$BEFORE}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base" 2>/dev/null; then
+            changed="unknown"
           else
-            echo "present=true" >> "$GITHUB_OUTPUT"
+            changed=$(git diff --name-only "$base" HEAD)
+          fi
+          echo "$changed" | sed 's/^/  /'
+          if [ "$changed" = "unknown" ] || echo "$changed" | grep -qE '^(prompts/(grounding|resolution)/|prompts/manifest\.yaml|prompts/LOCK\.json|src/batondesk/checks/|src/batondesk/llm/|data/evals/(grounding|resolution)/|eval_results/gate\.json)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "판정 API 에 닿는 변경: 근거·해결 판정 개발용 평가도 돌린다" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: 모델 호출 점검
@@ -159,11 +185,25 @@ jobs:
         run: |
           python scripts/record_demo.py --out eval_results/recordings
 
+      - name: 판정 API 개발용 평가 (판정에 닿는 변경일 때만)
+        if: steps.key.outputs.present == 'true' && steps.judges.outputs.run == 'true'
+        run: |
+          python -m batondesk.evals grounding --split dev --reps 1 --label "$LABEL-judge-gate"
+          python -m batondesk.evals resolution --split dev --reps 1 --label "$LABEL-judge-gate"
+
       - name: 게이트 (자동 실행일 때만)
         if: steps.key.outputs.present == 'true' && github.event_name != 'workflow_dispatch'
         run: |
+          status=0
           run_dir=$(ls -d eval_results/runs/*-agent-dev-* | tail -1)
-          python -m batondesk.evals gate "$run_dir" --gate eval_results/gate.json
+          python -m batondesk.evals gate "$run_dir" --gate eval_results/gate.json || status=1
+          if [ "${{ steps.judges.outputs.run }}" = "true" ]; then
+            for suite in grounding resolution; do
+              judge_dir=$(ls -d eval_results/runs/*-"$suite"-dev-* | tail -1)
+              python -m batondesk.evals gate "$judge_dir" --gate eval_results/gate.json || status=1
+            done
+          fi
+          exit $status
 
       - name: 원자료 아티팩트
         if: always() && steps.key.outputs.present == 'true'

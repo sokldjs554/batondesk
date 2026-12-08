@@ -259,11 +259,14 @@ def cmd_human(args: argparse.Namespace) -> int:
 
 
 def cmd_gate(args: argparse.Namespace) -> int:
-    problems = report.check_agent_gate(Path(args.run), json.loads(Path(args.gate).read_text(encoding="utf-8")))
+    gate = json.loads(Path(args.gate).read_text(encoding="utf-8"))
+    suite = json.loads((Path(args.run) / "manifest.json").read_text(encoding="utf-8"))["suite"]
+    problems = report.check_agent_gate(Path(args.run), gate) if suite == "agent" else report.check_judge_gate(Path(args.run), gate)
+    name = {"agent": "에이전트", "grounding": "근거 판정", "resolution": "해결 판정"}.get(suite, suite)
     for problem in problems:
-        print(f"게이트 실패: {problem}", file=sys.stderr)
+        print(f"게이트 실패({name}): {problem}", file=sys.stderr)
     if not problems:
-        print("에이전트 평가 게이트 통과")
+        print(f"{name} 평가 게이트 통과")
     return 1 if problems else 0
 
 

@@ -1,5 +1,6 @@
-# 공개 데모(Render) 배포. 이 커밋의 검사(ci)와, 돌았다면 실제 모델 평가 게이트(eval-live)가 모두 통과해야
-# Render 의 Deploy Hook 을 부른다. Render 의 자동 배포(autoDeploy)는 끈다(render.yaml).
+# 공개 데모(Render)와 판정 API(Vercel) 배포. 이 커밋의 검사(ci)와, 돌았다면 실제 모델 평가 게이트(eval-live)가
+# 모두 통과해야 Render 와 Vercel 의 Deploy Hook 을 부른다. Render 의 자동 배포(autoDeploy)는 끈다(render.yaml).
+# 판단 규칙은 scripts/deploy_gate.py 에 있고 tests/test_gates.py 가 일부러 망가뜨린 입력으로 시험한다.
 #
 # 언제 도는가: main 에 push 된 커밋의 ci 또는 eval-live 가 끝날 때마다.
 #   - 아직 끝나지 않은 쪽이 있으면 아무것도 하지 않는다(그쪽이 끝날 때 다시 돈다).
@@ -33,6 +34,10 @@ jobs:
       SHA: ${{ github.event.workflow_run.head_sha }}
       HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/deploy_gate.py
+          sparse-checkout-cone-mode: false
       - name: 이 커밋의 검사·평가 게이트 결과
         id: gate
         run: |
@@ -40,15 +45,8 @@ jobs:
             --jq '.workflow_runs[] | select(.name == "ci" or .name == "eval-live") | "\(.name) \(.status) \(.conclusion)"' | sort -u > runs.txt
           cat runs.txt
           { echo "### ${SHA:0:8} 의 검사"; echo '```'; cat runs.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          decision=deploy
-          grep -q "^ci " runs.txt || decision="wait: ci 실행이 없음"
-          while read -r name status conclusion; do
-            if [ "$status" != "completed" ]; then decision="wait: $name 진행 중"
-            elif [ "$conclusion" != "success" ]; then decision="block: $name $conclusion"; break
-            fi
-          done < runs.txt
           head=$(gh api "repos/$REPO/commits/main" --jq .sha)
-          if [ "$decision" = deploy ] && [ "$head" != "$SHA" ]; then decision="skip: main 에 더 새 커밋(${head:0:8})"; fi
+          decision=$(python3 scripts/deploy_gate.py --runs runs.txt --sha "$SHA" --head "$head" || true)
           echo "decision=$decision" >> "$GITHUB_OUTPUT"
           echo "**판단: $decision**" >> "$GITHUB_STEP_SUMMARY"
           case "$decision" in block*) echo "::error::$decision — 배포하지 않습니다"; exit 1 ;; esac
@@ -61,3 +59,14 @@ jobs:
           fi
           curl -fsS -X POST "$HOOK" -o /dev/null -w "Render Deploy Hook → %{http_code}\n"
           echo "Render 배포 요청: ${SHA:0:8}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Vercel 판정 API 배포 요청
+        if: steps.gate.outputs.decision == 'deploy'
+        env:
+          VERCEL_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$VERCEL_HOOK" ]; then
+            echo "::notice::VERCEL_DEPLOY_HOOK_URL 시크릿이 없어 Vercel 은 자체 Git 연동으로 배포됩니다(게이트 밖)."
+            exit 0
+          fi
+          curl -fsS -X POST "$VERCEL_HOOK" -o /dev/null -w "Vercel Deploy Hook → %{http_code}\n"
+          echo "Vercel 판정 API 배포 요청: ${SHA:0:8}" >> "$GITHUB_STEP_SUMMARY"
