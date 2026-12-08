@@ -76,7 +76,7 @@ const SCALE = Number(process.env.SCALE || 1);
     await page.screenshot({ path: path.join(OUT, `${name}-39-case-handoff.png`), fullPage: true });
     await page.goto(`${BASE}/cases?case=handoff`);
     await page.waitForSelector("#case-body .case-step");
-    check(L("사례 2: 주소로 바로 열림"), (await page.textContent("#case-title")).includes("넘기는가"));
+    check(L("사례 2: 주소로 바로 열림"), (await page.textContent("#case-title")).includes("상담원에게 넘기기"));
 
     // 1. 기록 목록
     await page.goto(`${BASE}/chat`);
