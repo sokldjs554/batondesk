@@ -189,8 +189,8 @@ function renderOverview() {
       "근거 보류",
       int(m.grounding.blocked_drafts),
       "건",
-      `다시 쓴 턴 ${int(m.grounding.turns_with_revision)} · 끝내 맞추지 못해 인계 ${int(m.grounding.ungrounded_handoffs)}`,
-      "AI 초안이 근거 검사에 걸려 고객에게 나가지 않은 횟수. 걸린 초안은 한 번 다시 쓰게 하고, 그래도 맞지 않으면 상담원에게 넘깁니다.",
+      `다시 쓴 턴 ${int(m.grounding.turns_with_revision)} · 끝내 맞추지 못해 인계 ${int(m.grounding.ungrounded_handoffs)} · 그중 지킬 수 없는 약속 ${int(m.grounding.blocked_false_promises || 0)}`,
+      "AI 초안이 근거 검사에 걸려 고객에게 나가지 않은 횟수. 걸린 초안은 한 번 다시 쓰게 하고, 그래도 맞지 않으면 상담원에게 넘깁니다. '지킬 수 없는 약속'은 실행 도구 없이 처리했다고 하거나, 인계하지 않으면서 넘겼다고 하거나, 할 수 없는 후속 연락을 약속해 막힌 초안입니다.",
     ),
     kpi(
       "kpi-d",

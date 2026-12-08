@@ -452,6 +452,7 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
             use_llm=judge_mode(draft, config),
             today=turn.now,
             customer_name=turn.customer_name,
+            action=draft.action,
         )
         steps.extend(check_steps)
         steps.append(

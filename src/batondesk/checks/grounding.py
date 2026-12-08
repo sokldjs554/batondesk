@@ -23,6 +23,7 @@ from batondesk.agent.evidence import Evidence
 from batondesk.business_days import HOLIDAYS, business_day_lines
 from batondesk.checks.facts import FactFlag, check_facts
 from batondesk.checks.offers import UnkeepableOffer, arrival_estimate_offers
+from batondesk.checks.promises import FalsePromise, false_promises
 from batondesk.checks.weekdays import WeekdayMismatch, check_weekdays
 from batondesk.llm.base import LLMClient, LLMError, LLMRequest
 from batondesk.prompts.registry import PromptVersion
@@ -184,6 +185,7 @@ class GroundingChecker:
         effort: str = "low",
         max_tokens: int = 3000,
         block_arrival_offers: bool = False,
+        block_false_promises: bool = False,
     ) -> None:
         self.llm = llm
         self.prompt = prompt
@@ -192,6 +194,9 @@ class GroundingChecker:
         self.max_tokens = max_tokens
         # 바통마켓의 도구가 무엇을 주는지에 기대는 규칙이라 에이전트의 검사기에서만 켠다(checks/offers.py).
         self.block_arrival_offers = block_arrival_offers
+        # 하지 않은 일을 했다거나 할 수 없는 연락을 약속하는 문장(checks/promises.py). 도구 기록과 응답 행동이 필요해
+        # 에이전트의 검사기에서만 켠다.
+        self.block_false_promises = block_false_promises
 
     async def check(
         self,
@@ -202,6 +207,7 @@ class GroundingChecker:
         use_llm: bool | Literal["auto"] = True,
         today: datetime | None = None,
         customer_name: str | None = None,
+        action: str | None = None,
     ) -> tuple[GroundingResult, list[dict[str, Any]]]:
         """(판정, 실행 기록 단계들)을 돌려준다.
 
@@ -221,6 +227,8 @@ class GroundingChecker:
         weekdays = check_weekdays(answer, today)
         # 도착 예정일을 확인해 주겠다는 문장도 같다: 이 시스템이 그것을 주지 못한다는 사실은 회차마다 달라지지 않는다.
         offers: list[UnkeepableOffer] = arrival_estimate_offers(answer) if self.block_arrival_offers else []
+        # 하지 않은 일을 했다는 말도 회차마다 달라지지 않는 사실(도구 기록)로 본다. 모델을 부를 필요가 없다.
+        promises: list[FalsePromise] = false_promises(answer, evidence, action) if self.block_false_promises and action is not None else []
         flag_dicts = [f.as_dict() for f in flags]
         hard = [f for f in flags if f.hard]
         steps: list[dict[str, Any]] = []
@@ -268,6 +276,9 @@ class GroundingChecker:
                 for o in offers:
                     if not any(c.label in ("contradicted", "unsupported") and _same_sentence(o.surface, c.claim) for c in claims):
                         claims.append(ClaimVerdict(claim=o.surface, label="unsupported", reason=f"{o.explanation}(규칙 검사)"))
+                for fp in promises:
+                    if not any(c.label in ("contradicted", "unsupported") and _same_sentence(fp.surface, c.claim) for c in claims):
+                        claims.append(ClaimVerdict(claim=fp.surface, label="unsupported", reason=f"{fp.explanation}(약속 규칙)"))
                 contradicted = [c for c in claims if c.label == "contradicted"]
                 unsupported = [c for c in claims if c.label == "unsupported"]
                 problems = [f"근거와 어긋남: {c.claim} — {c.reason}" for c in contradicted]
@@ -293,12 +304,13 @@ class GroundingChecker:
 
         # LLM 판정을 쓰지 않았거나 실패했다: 규칙만으로, 굳은 사실이 어긋나면 막는다(닫힌 쪽으로 실패).
         result = GroundingResult(
-            verdict="ungrounded" if (hard or weekdays or offers) else "grounded",
+            verdict="ungrounded" if (hard or weekdays or offers or promises) else "grounded",
             mode="rules_only",
             fact_flags=flag_dicts,
             problems=[f"근거에서 찾지 못한 값: {f.surface}" for f in hard]
             + [f"달력과 다른 요일: {w.surface} — {w.explanation}" for w in weekdays]
-            + [f"지킬 수 없는 안내: {o.surface} — {o.explanation}" for o in offers],
+            + [f"지킬 수 없는 안내: {o.surface} — {o.explanation}" for o in offers]
+            + [f"지킬 수 없는 약속: {fp.surface} — {fp.explanation}" for fp in promises],
             checker={"engine": "rules", "model": None, "prompt": None},
         )
         return result, steps

@@ -9,6 +9,7 @@
 - 대화당 응답 수 = AI 관여 대화에 저장된 AI 메시지 수 ÷ AI 관여 대화 수.
   같은 source 필터를 분자와 분모에 적용하며, 분모가 0이면 평균은 없다.
 - 근거 보류: AI 초안이 근거 검사에 걸려 고객에게 나가지 않은 횟수.
+  그중 약속 규칙에 걸린 것: 하지 않은 일을 했다거나 할 수 없는 연락을 약속해 막힌 초안(checks/promises.py).
 - 지연 시간: 고객 메시지를 받은 때부터 AI 응답을 저장할 때까지(서버 안에서 잰 값).
 """
 
@@ -168,6 +169,12 @@ def compute_metrics(repo: Repo, source: str | None = None, owner_key: str | None
             "by_verdict": dict(Counter(t["grounding_verdict"] or "not_checked" for t in turns)),
             "blocked_drafts": sum(t["blocked_count"] for t in turns),
             "turns_with_revision": sum(1 for t in turns if t["revisions"]),
+            "blocked_false_promises": sum(
+                1
+                for t in turns
+                for b in (t["detail"] or {}).get("blocked") or []
+                if any(str(p).startswith("지킬 수 없는 약속") or "(약속 규칙)" in str(p) for p in b.get("problems") or [])
+            ),
             "ungrounded_handoffs": sum(1 for t in turns if t["handoff_reason"] == "ungrounded_answer"),
         },
         "llm": {
