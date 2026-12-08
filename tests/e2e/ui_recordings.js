@@ -38,7 +38,7 @@ const SCALE = Number(process.env.SCALE || 1);
     await page.goto(`${BASE}/`);
     await page.waitForFunction(() => document.querySelector("#cta-chat").textContent.includes("상담 기록"));
     const first = page.locator("#cta-case");
-    check(L("첫 화면: 첫 버튼이 저장된 사례로 안내"), (await first.textContent()).includes("근거가 없는 답변을 어떻게 막는지 보기") && (await first.getAttribute("href")) === "/cases" && (await page.locator(".hero .btn").first().getAttribute("id")) === "cta-case");
+    check(L("첫 화면: 첫 버튼이 저장된 사례로 안내"), (await first.textContent()).includes("근거 없는 답 막는 사례 보기") && (await first.getAttribute("href")) === "/cases" && (await page.locator(".hero .btn").first().getAttribute("id")) === "cta-case");
     const cta = page.locator("#cta-chat");
     check(L("첫 화면: 둘째 버튼이 저장된 기록으로 안내"), (await cta.textContent()).includes(`${listed.length}건`) && (await cta.getAttribute("href")) === "/chat?pane=recordings");
     check(L("첫 화면: 사용 순서가 꺼진 상태에 맞게 바뀜"), (await page.textContent("#try-steps")).includes("새 문의는 받지 않습니다") && (await page.locator("#try-steps li").count()) === 3);
