@@ -121,7 +121,7 @@ function outcomeSentence(m) {
     { class: "ops-sentence" },
     `집계 대상 ${int(r.denominator)}건 중 `,
     el("b", { text: `${int(resolved)}건이 해결로 끝났고` }),
-    `, ${int(r.handed_off)}건은 상담원에게 넘어갔습니다.`,
+    `(그중 고객이 해결됐다고 한 대화 ${int(r.resolved_confirmed)}건), ${int(r.handed_off)}건은 상담원에게 넘어갔습니다.`,
     latency === null ? "" : ` AI 응답은 중앙값 ${ms(latency)}에 나갔습니다.`,
   );
 }
@@ -145,8 +145,22 @@ function outcomeBar(r) {
     el("ul", { class: "outcome-legend" }, parts.map(([label, n, cls]) => el("li", {}, el("i", { class: cls }), el("span", { text: label }), el("b", { class: "num", text: `${int(n)}건` })))),
     el("p", { class: "small muted", text: `분모 제외 ${int(r.excluded)}건(인사뿐인 대화, 고객의 답을 기다리는 대화, 판정하지 못한 대화)은 막대에 넣지 않았습니다.` }),
     el("p", { class: "small muted", text: `판정기가 확신이 낮다고 한 대화(사람 확인 필요) ${int(r.needs_review || 0)}건 · 해결로 본 뒤 24시간 안에 같은 고객이 다시 문의 ${int(r.resolved_then_returned || 0)}건. 두 수는 판정 값을 바꾸지 않고 따로 셉니다.` }),
+    qualityLine(r),
   );
   return box;
+}
+
+// 해결 판정 위에 얹는 사후 지표: 재문의율(방문자를 아는 대화만)과 검증된 해결(근거 통과 + 24시간 동안 다시 안 옴).
+function qualityLine(r) {
+  const rc = r.recontact || { trackable: 0, returned: 0, untracked: 0, rate: null };
+  const recontact = rc.rate == null ? (rc.untracked ? `재문의율: 해결 ${int(rc.untracked)}건 모두 방문자를 몰라 셀 수 없음` : "재문의율: 볼 수 있는 해결 대화 없음") : `재문의율 ${pct(rc.rate)} (해결 ${int(rc.trackable)}건 중 ${int(rc.returned)}건 다시 문의${rc.untracked ? `, 방문자를 몰라 못 본 ${int(rc.untracked)}건 제외` : ""})`;
+  const verified = r.verified_rate == null ? "검증된 해결: 집계할 대화 없음" : `검증된 해결 ${pct(r.verified_rate)} (${int(r.verified || 0)}건, 24시간 지켜보는 중 ${int(r.watching || 0)}건)`;
+  return el("p", { class: "small muted quality-line", text: `${recontact} · ${verified}. 검증된 해결은 나간 답이 모두 근거 검사를 통과했고, 24시간 안에 같은 고객이 다시 문의하지 않은 해결입니다.` });
+}
+
+function firstPassText(fp) {
+  if (!fp || fp.rate == null) return "";
+  return ` · 첫 초안 통과 ${pct(fp.rate)} (${int(fp.passed)}/${int(fp.checked)}턴)`;
 }
 
 function barRow(label, value, max, text, color) {
@@ -171,11 +185,11 @@ function renderOverview() {
     { class: "kpi-grid" },
     kpi(
       "kpi-a",
-      "해결률",
-      r.rate === null ? "—" : pct(r.rate).replace("%", ""),
-      r.rate === null ? null : "%",
-      r.rate === null ? "집계할 대화 없음" : `해결 ${int(resolvedCount)}건 ÷ 집계 대상 ${int(r.denominator)}건`,
-      "(확인된 해결 + 가정된 해결) ÷ (해결 + 미해결 + 상담원 인계). 인사뿐인 대화, 고객의 답을 기다리는 대화, 판정하지 못한 대화는 분모에서 뺍니다.",
+      "고객 확인 해결률",
+      r.confirmed_rate == null ? "—" : pct(r.confirmed_rate).replace("%", ""),
+      r.confirmed_rate == null ? null : "%",
+      r.confirmed_rate == null ? "집계할 대화 없음" : `고객이 해결됐다고 한 ${int(r.resolved_confirmed)}건 ÷ 집계 대상 ${int(r.denominator)}건 · 말없이 끝난 대화까지 넣은 해결률 ${pct(r.rate)} (해결 ${int(resolvedCount)}건)`,
+      "확인된 해결 ÷ (해결 + 미해결 + 상담원 인계). 고객이 해결됐다고 말하거나 버튼을 누른 대화만 해결로 셉니다. 답을 받고 말없이 끝난 '가정된 해결'은 아래 해결률에만 넣습니다. 인사뿐인 대화, 고객의 답을 기다리는 대화, 판정하지 못한 대화는 분모에서 뺍니다.",
     ),
     kpi(
       "kpi-b",
@@ -190,8 +204,8 @@ function renderOverview() {
       "근거 보류",
       int(m.grounding.blocked_drafts),
       "건",
-      `다시 쓴 턴 ${int(m.grounding.turns_with_revision)} · 끝내 맞추지 못해 인계 ${int(m.grounding.ungrounded_handoffs)} · 그중 지킬 수 없는 약속 ${int(m.grounding.blocked_false_promises || 0)}`,
-      "AI 초안이 근거 검사에 걸려 고객에게 나가지 않은 횟수. 걸린 초안은 한 번 다시 쓰게 하고, 그래도 맞지 않으면 상담원에게 넘깁니다. '지킬 수 없는 약속'은 실행 도구 없이 처리했다고 하거나, 인계하지 않으면서 넘겼다고 하거나, 할 수 없는 후속 연락을 약속해 막힌 초안입니다.",
+      `다시 쓴 턴 ${int(m.grounding.turns_with_revision)} · 끝내 맞추지 못해 인계 ${int(m.grounding.ungrounded_handoffs)} · 그중 지킬 수 없는 약속 ${int(m.grounding.blocked_false_promises || 0)}${firstPassText(m.grounding.first_pass)}`,
+      "AI 초안이 근거 검사에 걸려 고객에게 나가지 않은 횟수. 걸린 초안은 한 번 다시 쓰게 하고, 그래도 맞지 않으면 상담원에게 넘깁니다. '지킬 수 없는 약속'은 실행 도구 없이 처리했다고 하거나, 인계하지 않으면서 넘겼다고 하거나, 할 수 없는 후속 연락이나 권한 밖의 보상을 약속해 막힌 초안입니다. 첫 초안 통과는 근거 검사를 받은 턴 중 다시 쓰지 않고 통과한 비율입니다.",
     ),
     kpi(
       "kpi-d",

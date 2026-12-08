@@ -64,6 +64,17 @@ Vercel·AWS Lambda·GCP Cloud Functions 는 요청이 많아지면 인스턴스�
 
 그다음 **Deploy** 를 누른다. 이후에는 `main` 에 push 할 때마다 Vercel 이 다시 배포한다.
 
+### 3-1. 평가 게이트 뒤에서만 배포하기 (2026-12-08 부터)
+
+처음 설정대로면 Vercel 은 `main` 에 push 할 때마다 바로 배포한다. 그러면 검사(`ci`)나 실제 모델 평가(`eval-live`)에 떨어진 커밋도 판정 API 에는 올라간다. 본 앱(Render)과 같은 게이트를 지나게 하려면:
+
+1. Vercel 프로젝트 **Settings → Git → Deploy Hooks** 에서 이름(예: `gate`)과 브랜치 `main` 으로 훅을 만들고 주소를 복사한다.
+2. GitHub 저장소 **Settings → Secrets and variables → Actions → Secrets** 에 `VERCEL_DEPLOY_HOOK_URL` 로 넣는다.
+3. 그 뒤 `deploy` 워크플로가 게이트를 통과한 커밋에서 Render 훅 다음에 이 훅을 부른다(`.github/workflows/deploy.yml`). 시크릿이 없으면 알림만 남기고 넘어간다.
+4. 훅으로 배포되는 것을 한 번 확인한 뒤 `vercel.json` 에 `"git": {"deploymentEnabled": {"main": false}}` 를 넣어 Vercel 의 push 자동 배포를 끈다. 이 순서를 지키지 않으면 판정 API 가 새 커밋을 받지 못한다.
+
+훅은 부르는 순간의 `main` 머리를 배포한다. `deploy` 는 그사이 `main` 에 더 새 커밋이 올라왔으면 배포하지 않으므로(그 커밋이 자기 게이트를 지난 뒤 배포된다) 게이트를 지나지 않은 커밋이 올라가지는 않는다. 다만 판단과 훅 호출 사이의 몇 초 안에 새 커밋이 올라오면 그 커밋이 먼저 배포될 수 있다.
+
 ### 4. 확인과 배포 검사 연결
 
 1. 배포가 끝나면 프로젝트의 Production 주소(`https://<프로젝트 이름>.vercel.app`)에서 `/healthz` 와 `/docs` 를 열어 본다. 미리보기 배포(브랜치·PR)의 주소는 Vercel 로그인이 필요할 수 있으니 Production 주소를 쓴다.

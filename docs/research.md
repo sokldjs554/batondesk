@@ -67,6 +67,8 @@
 | 자동 해결(Ada) | 관련 있고·정확하고·안전하고·인계되지 않은 대화. 해결 ÷ (해결 + 미해결), 스팸·인사뿐인 대화는 제외 | `[발췌]` https://docs.ada.cx/docs/generative/measure-success/understand-and-improve-your-ai-agent-s-automated-resolution-rate |
 | 해결률(채널톡) | 상담원에게 연결되지 않은 상담 ÷ ALF가 관여한 상담 | `[발췌]` 위 채널톡 문서 |
 | 인계율(delight.ai) | AI에서 사람에게 넘어간 비율 | `[발췌]` https://delight.ai/blog/ai-for-cx/guide-to-customer-experience-analytics |
+| 진짜 해결·재문의율(delight.ai) | 진짜 해결 = 고객이 고쳐졌다고 확인한 것. "해결"로 센 대화 뒤에 같은 고객이 같은 일로 며칠 안에 다시 오는 비율(재문의율)을 함께 보라고 함 | `[발췌]` https://delight.ai/blog/ai-for-cx/how-to-evaluate-ai-agents-for-customer-service |
+| Verified resolution(Zendesk) | LLM 검증 통과 + 고객 추가 요청 없음. 검증 못 통과하면 Contained | `[발췌]` https://support.zendesk.com/hc/en-us/articles/9570369117338-About-automated-resolution-tiers |
 
 **이 저장소의 정의** (`src/batondesk/obs/metrics.py`):
 
@@ -74,6 +76,9 @@
 - 인사뿐인 대화, 고객의 답을 기다리는 대화, 판정하지 못한 대화는 분모에서 뺀다(Ada의 제외 규칙).
 - 인계된 대화는 AI가 해결한 것으로 세지 않는다(Zendesk).
 - 확인된 해결과 가정된 해결을 따로 보여 준다(Intercom). "고객이 말없이 떠났다"를 만족으로 읽지 않기 위해서다.
+- 운영 화면의 첫 숫자는 **고객 확인 해결률** = 확인된 해결 ÷ 같은 분모다(delight.ai 의 "진짜 해결"). 가정된 해결까지 넣은 해결률은 그 아래에 함께 적는다. (2026-12-08 부터)
+- **재문의율** = 해결로 본 대화 중 24시간 안에 같은 고객이 다시 문의한 대화 ÷ 해결로 본 대화(delight.ai). 같은 방문자(쿠키)와 같은 예시 고객일 때만 알 수 있어서, 방문자를 모르는 대화(Sendbird·웹훅)는 분모에서 빼고 몇 건 뺐는지 적는다. 같은 일로 다시 왔는지는 가르지 못한다.
+- **검증된 해결** = 해결로 본 대화 중 나간 답이 모두 근거 검사를 통과했고, 24시간이 지났고, 그 안에 다시 오지 않은 대화(Zendesk 의 Verified 와 비슷한 생각). 24시간이 안 지난 해결은 "지켜보는 중"으로 따로 센다. 근거 검사를 통과하지 못한 답은 고객에게 나가지 않고 인계되므로, 해결로 본 대화에서 이 조건에 걸리는 경우는 드물다. 실제로 걸러 내는 것은 재문의와 관찰 기간이다.
 
 ## 4. 근거 일치 판정과 해결 판정의 방법
 

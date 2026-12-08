@@ -37,11 +37,14 @@ curl -s -X POST $BASE/v1/checks/grounding -H 'content-type: application/json' -d
   "unsupported": 0,
   "fact_flags": [{"fact": "dur:14d", "kind": "dur", "surface": "14일", "hard": true}],
   "problems": ["근거에서 찾지 못한 값: 14일"],
-  "checker": {"engine": "rules", "model": null, "prompt": null}
+  "checker": {"engine": "rules", "model": null, "prompt": null},
+  "evidence_count": 1,
+  "failure": "rule"
 }
 ```
 
 - 읽는 법: `verdict` 가 `ungrounded` 면 에이전트는 이 답을 고객에게 보내지 않고 다시 쓰게 한다. `problems` 가 그 이유다. 3,000원은 근거에 있어 걸리지 않았다.
+- `failure` 는 막힌 이유의 종류다(2026-12-08 부터). `no_evidence` 근거를 하나도 받지 못함(검색·도구 쪽을 볼 것), `contradicted` 근거와 어긋남, `insufficient` 근거는 있으나 답의 일부를 뒷받침하지 못함, `rule` 모델 판정 없이 코드 규칙(금액·기간·요일·약속)에만 걸림. 통과면 `null`. `evidence_count` 는 받은 근거 수다.
 - 답을 "반품은 받은 날부터 7일 이내에 신청할 수 있고 배송비는 3,000원입니다."로 바꿔 보내면 `"verdict": "grounded"`, `"fact_flags": []` 가 온다.
 - `"use_llm": false` 를 빼면 모델이 답을 주장 단위로 나눠 판정한다. `mode` 가 `llm+rules` 로 오고 `claims` 에 주장마다 `supported` / `contradicted` / `unsupported` 가 붙는다. 공개 데모에서는 실제 모델을 부르므로 하루 비용 상한에 닿으면 429 가 온다.
 - 규칙 대조가 보는 것은 숫자로 적힌 값이다. 숫자가 없는 틀린 문장("반품은 언제든 가능합니다")은 모델 판정이 있어야 잡힌다.

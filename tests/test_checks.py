@@ -81,6 +81,7 @@ async def test_verdict_is_computed_from_claim_labels(prompts: PromptRegistry) ->
     assert result.verdict == "ungrounded" and result.mode == "llm+rules"
     assert (result.unsupported, result.contradicted) == (1, 0)
     assert result.problems == ["근거에 없음: 무료로 회수 — 근거 없음"]
+    assert (result.failure, result.evidence_count) == ("insufficient", 1)
     assert result.checker["prompt"] == ACTIVE["grounding"] and steps[0]["purpose"] == "grounding"
     request: LLMRequest = llm.requests[0]
     assert "<근거>" in request.messages[0]["content"] and request.output_schema is not None
@@ -95,6 +96,20 @@ async def test_judge_failure_falls_back_to_rules_and_fails_closed(prompts: Promp
     assert steps[0]["type"] == "check_error"
     right, _ = await _checker(QueueLLM([boom]), prompts).check("반품비는 3,000원입니다.", [POLICY])
     assert right.verdict == "grounded" and right.mode == "rules_only"
+    assert (wrong.failure, right.failure) == ("rule", None)
+
+
+async def test_failure_kind_tells_missing_evidence_from_a_wrong_answer(prompts: PromptRegistry) -> None:
+    def verdict(label: str) -> LLMResponse:
+        return fake_final({"claims": [{"claim": "7일 이내", "label": label, "evidence_ids": [], "reason": "r"}]})
+
+    none, _ = await _checker(QueueLLM([verdict("unsupported")]), prompts).check("7일 이내 신청하세요.", [], use_llm=True)
+    wrong, _ = await _checker(QueueLLM([verdict("contradicted")]), prompts).check("7일 이내 신청하세요.", [POLICY], use_llm=True)
+    ok, _ = await _checker(QueueLLM([verdict("supported")]), prompts).check("7일 이내 신청하세요.", [POLICY], use_llm=True)
+    assert (none.failure, none.evidence_count) == ("no_evidence", 0)
+    assert wrong.failure == "contradicted" and ok.failure is None
+    rules_none, _ = await _checker(None, prompts).check("반품비는 5,000원입니다.", [], use_llm=False)
+    assert rules_none.verdict == "ungrounded" and rules_none.failure == "no_evidence"
 
 
 async def test_truncated_judge_output_is_not_trusted(prompts: PromptRegistry) -> None:

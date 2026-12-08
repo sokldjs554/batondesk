@@ -5,11 +5,20 @@
   AI 응답 없이 바로 상담원에게 인계된 대화도 포함한다.
 - 해결률 = (확인된 해결 + 가정된 해결) ÷ (해결 + 미해결 + 상담원 인계).
   인사뿐인 대화, 고객 답을 기다리는 대화, 판정하지 못한 대화는 분모에서 뺀다.
+- 고객 확인 해결률 = 확인된 해결 ÷ 같은 분모. 고객이 해결됐다고 말하거나 버튼을 누른 대화만 센다.
+  "가정된 해결"(답을 받고 말없이 끝남)은 실제로 풀렸는지 모르므로 이 값을 첫 지표로 보여 준다.
+- 재문의율 = 해결로 본 대화 중 24시간 안에 같은 고객이 다시 문의한 대화 ÷ 해결로 본 대화.
+  방문자를 알 수 있는 대화(owner_key 있음)만 볼 수 있으므로 그 대화만 분모에 넣는다.
+- 검증된 해결 = 해결로 본 대화 중 (1) 고객에게 나간 답이 모두 근거 검사를 통과했고
+  (2) 24시간 관찰 기간이 끝났으며 (3) 그 안에 다시 문의하지 않은 대화. 비율의 분모는 해결률과 같다.
+  관찰 기간이 끝나지 않은 해결은 "지켜보는 중"으로 따로 센다.
 - 인계율 = 상담원에게 넘어간 대화 ÷ AI 관여 대화.
 - 대화당 응답 수 = AI 관여 대화에 저장된 AI 메시지 수 ÷ AI 관여 대화 수.
   같은 source 필터를 분자와 분모에 적용하며, 분모가 0이면 평균은 없다.
 - 근거 보류: AI 초안이 근거 검사에 걸려 고객에게 나가지 않은 횟수.
-  그중 약속 규칙에 걸린 것: 하지 않은 일을 했다거나 할 수 없는 연락을 약속해 막힌 초안(checks/promises.py).
+  그중 약속 규칙에 걸린 것: 하지 않은 일을 했다거나 할 수 없는 연락·권한 밖의 보상을 약속해 막힌 초안(checks/promises.py).
+- 첫 초안 통과율 = 근거 검사를 받은 턴 중 첫 초안이 그대로 통과한 턴 ÷ 근거 검사를 받은 턴.
+  다시 써서 통과한 턴은 고객에게는 맞는 답이 나갔지만 첫 초안은 틀렸던 것이라 분자에 넣지 않는다.
 - 지연 시간: 고객 메시지를 받은 때부터 AI 응답을 저장할 때까지(서버 안에서 잰 값).
 """
 
@@ -17,10 +26,14 @@ from __future__ import annotations
 
 import math
 from collections import Counter
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from batondesk.agent.protocol import HANDOFF_REASON_LABEL
 from batondesk.store.repo import VISIBLE_TO_OWNER, Repo
+
+RESOLVED = ("resolved_confirmed", "resolved_assumed")
+OBSERVATION_HOURS = 24  # service.RETURN_WINDOW_HOURS 와 같은 값: 이 시간이 지나야 재문의 여부가 정해진다
 
 
 def percentile(values: list[float], q: float) -> float | None:
@@ -41,6 +54,47 @@ def _dist(values: list[float]) -> dict[str, Any]:
         "p95": percentile(values, 0.95),
         "max": round(max(values), 1) if values else None,
     }
+
+
+def _ratio(numerator: int, denominator: int) -> float | None:
+    return round(numerator / denominator, 4) if denominator else None
+
+
+def _quality(involved: list[dict[str, Any]], turns: list[dict[str, Any]], now: datetime | None = None) -> dict[str, Any]:
+    """해결 판정 위에 얹는 사후 지표: 재문의율과 검증된 해결. 판정 값은 바꾸지 않는다."""
+    now = now or datetime.now(tz=UTC)
+    cutoff = (now - timedelta(hours=OBSERVATION_HOURS)).isoformat(timespec="milliseconds")
+    ungrounded = {t["conversation_id"] for t in turns if t["grounding_verdict"] == "ungrounded"}
+    resolved = [c for c in involved if (c["resolution"] or {}).get("status") in RESOLVED]
+
+    def returned(c: dict[str, Any]) -> bool:
+        return bool(((c["resolution"] or {}).get("followup") or {}).get("returned_within_24h"))
+
+    trackable = [c for c in resolved if c.get("owner_key")]
+    verified = watching = 0
+    for c in resolved:
+        if returned(c) or c["id"] in ungrounded:
+            continue
+        if str(c["updated_at"]) > cutoff:
+            watching += 1
+        else:
+            verified += 1
+    return {
+        "recontact": {
+            "trackable": len(trackable),
+            "returned": sum(1 for c in trackable if returned(c)),
+            "untracked": len(resolved) - len(trackable),
+            "rate": _ratio(sum(1 for c in trackable if returned(c)), len(trackable)),
+        },
+        "verified": verified,
+        "watching": watching,
+    }
+
+
+def _first_pass(turns: list[dict[str, Any]]) -> dict[str, Any]:
+    checked = [t for t in turns if t["grounding_verdict"]]
+    passed = sum(1 for t in checked if t["grounding_verdict"] == "grounded" and not t["blocked_count"])
+    return {"checked": len(checked), "passed": passed, "rate": _ratio(passed, len(checked))}
 
 
 def compute_metrics(repo: Repo, source: str | None = None, owner_key: str | None = None) -> dict[str, Any]:
@@ -80,6 +134,8 @@ def compute_metrics(repo: Repo, source: str | None = None, owner_key: str | None
     statuses = Counter((c["resolution"] or {}).get("status", "unknown") for c in involved)
     resolved = statuses["resolved_confirmed"] + statuses["resolved_assumed"]
     denominator = resolved + statuses["unresolved"] + statuses["handed_off"]
+
+    quality = _quality(involved, turns)
 
     reasons = Counter(h["reason"] for h in handoffs)
     waiting = [h for h in handoffs if h["status"] == "waiting"]
@@ -150,6 +206,11 @@ def compute_metrics(repo: Repo, source: str | None = None, owner_key: str | None
             "excluded": len(involved) - denominator,
             "denominator": denominator,
             "rate": round(resolved / denominator, 4) if denominator else None,
+            "confirmed_rate": _ratio(statuses["resolved_confirmed"], denominator),
+            "recontact": quality["recontact"],
+            "verified": quality["verified"],
+            "verified_rate": _ratio(quality["verified"], denominator),
+            "watching": quality["watching"],
             # resolution-v2 부터: 판정기가 확신이 낮다고 한 대화(사람이 다시 볼 것). 판정 값과 해결률은 그대로 센다.
             "needs_review": sum(1 for c in involved if (c["resolution"] or {}).get("needs_review")),
             # 해결로 본 대화 뒤에 같은 방문자가 같은 고객으로 24시간 안에 다시 문의한 수(service._note_return)
@@ -185,6 +246,7 @@ def compute_metrics(repo: Repo, source: str | None = None, owner_key: str | None
                 if any(str(p).startswith("지킬 수 없는 약속") or "(약속 규칙)" in str(p) for p in b.get("problems") or [])
             ),
             "ungrounded_handoffs": sum(1 for t in turns if t["handoff_reason"] == "ungrounded_answer"),
+            "first_pass": _first_pass(turns),
         },
         "llm": {
             "calls": sum(t["llm_calls"] for t in turns),

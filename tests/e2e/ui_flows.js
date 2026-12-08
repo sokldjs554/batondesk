@@ -265,6 +265,8 @@ async function run(name, viewport) {
   const kpiText = await ops.textContent(".kpi-grid");
   check(L("(e) 운영 지표가 비어 있지 않음"), /해결률/.test(kpiText) && !/집계할 대화 없음/.test(kpiText) && (await ops.locator(".ops-grid .bar-row").count()) >= 5, kpiText.replace(/\s+/g, " ").slice(0, 120));
   check(L("(e) 해결률 정의가 화면에 보임"), kpiText.includes("분모에서 뺍니다"));
+  const qualityText = (await ops.textContent(".quality-line")) || "";
+  check(L("(e) 고객 확인 해결률이 첫 숫자이고 재문의율·검증된 해결이 보임"), kpiText.includes("고객 확인 해결률") && /재문의율/.test(qualityText) && /검증된 해결/.test(qualityText), qualityText.slice(0, 120));
   await shot(ops, "14-ops-overview");
   await noHScroll(ops, L("운영 화면 개요"));
   await smallTargets(ops, L("운영 화면"));

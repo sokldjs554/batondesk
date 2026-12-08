@@ -46,6 +46,12 @@ ORDER_CANCELLED = _tool("get_order", {"order_id": "BM-24011", "status": "cancell
         ("확인되는 대로 연락드리겠습니다.", "contact_later"),
         ("결과는 이메일로 보내 드리겠습니다.", "contact_later"),
         ("담당 부서에 전달해 드리겠습니다.", "contact_later"),
+        ("불편을 드려 죄송한 마음에 5,000원 쿠폰을 발급해 드리겠습니다.", "beyond_authority"),
+        ("지연된 만큼 적립금으로 보상해 드릴게요.", "beyond_authority"),
+        ("다음 주문에서 배송비를 할인해 드리겠습니다.", "beyond_authority"),
+        ("무조건 전액 환불해 드리겠습니다.", "beyond_authority"),
+        ("반드시 내일까지 도착합니다.", "beyond_authority"),
+        ("이번 주 안에 처리되도록 약속드리겠습니다.", "beyond_authority"),
     ],
 )
 def test_promises_the_system_cannot_keep_are_caught(sentence: str, kind: str) -> None:
@@ -69,6 +75,13 @@ def test_promises_the_system_cannot_keep_are_caught(sentence: str, kind: str) ->
         "아직 취소가 완료되지 않았습니다.",
         "사진을 보내 주시면 상담원에게 연결해 드리겠습니다.",
         "환불이 완료됐다는 안내를 받으셨다면 카드사에 문의해 주세요.",
+        # 권한 밖 약속과 비슷하지만 맞는 문장(지난 초안에서 옮김): 정책 그대로, 부정, 상담원이 주어
+        "출고 지연이 결제일로부터 7영업일을 넘기면 적립금 2,000원을 자동으로 지급합니다.",
+        "구매확정된 주문의 실제 결제금액의 1%를 적립금으로 드리며, 배송완료 후 7일이 지나면 자동으로 구매확정됩니다.",
+        "BM-24023 주문은 지금 취소할 수 있으며, 결제하신 27,000원 전액이 환불됩니다.",
+        '그래서 "3일 안에 도착"은 보장해 드리기 어렵습니다.',
+        "현금 보상은 정책상 제가 확정해 드릴 수 없는 예외 요청이라 상담원에게 연결해 드리겠습니다.",
+        "상담원이 사고 경위, 제품 상태, 보상 및 처리 방법을 확인해 안내해 드리겠습니다.",
     ],
 )
 def test_true_or_conditional_sentences_are_left_alone(sentence: str) -> None:
@@ -151,3 +164,8 @@ async def test_service_holds_the_false_promise_and_sends_the_rewrite(service: Su
     feedback = llm.requests[2].messages[-1]["content"][0]["content"]
     assert "실제로 하지 않은 일을 했다고 말하지 않습니다" in feedback
     assert compute_metrics(service.repo)["grounding"]["blocked_false_promises"] == 1
+
+
+def test_a_handoff_answer_cannot_add_a_coupon_the_ai_cannot_give() -> None:
+    found = false_promises("상담원에게 연결해 드렸습니다. 쿠폰도 함께 보내 드리겠습니다.", [], "handoff")
+    assert [f.kind for f in found] == ["beyond_authority"]

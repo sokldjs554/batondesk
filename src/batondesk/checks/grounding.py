@@ -82,10 +82,23 @@ class GroundingResult(BaseModel):
     fact_flags: list[dict[str, Any]] = Field(default_factory=list)
     problems: list[str] = Field(default_factory=list)  # 사람이 읽을 요약(재작성 지시와 상담원 화면에 쓴다)
     checker: dict[str, Any] = Field(default_factory=dict)
+    # 판정기에 준 근거 수와, 막힌 이유의 종류. 같은 "ungrounded" 라도 고칠 곳이 다르다:
+    # no_evidence(근거가 하나도 없음 → 검색·도구 쪽), contradicted(근거와 어긋남 → 답 쪽),
+    # insufficient(근거는 있으나 답의 일부를 뒷받침하지 못함), rule(코드 규칙에만 걸림). 통과면 None.
+    evidence_count: int = 0
+    failure: Literal["no_evidence", "contradicted", "insufficient", "rule"] | None = None
 
     @property
     def grounded(self) -> bool:
         return self.verdict == "grounded"
+
+
+def _failure(evidence_count: int, contradicted: int, unsupported: int) -> Literal["no_evidence", "contradicted", "insufficient"] | None:
+    if not (contradicted or unsupported):
+        return None
+    if evidence_count == 0:
+        return "no_evidence"
+    return "contradicted" if contradicted else "insufficient"
 
 
 WEEKDAYS = "월화수목금토일"
@@ -291,6 +304,8 @@ class GroundingChecker:
                     unsupported=len(unsupported),
                     fact_flags=flag_dicts,
                     problems=problems,
+                    evidence_count=len(evidence),
+                    failure=_failure(len(evidence), len(contradicted), len(unsupported)),
                     checker={
                         "engine": response.engine,
                         "model": response.model,
@@ -312,5 +327,8 @@ class GroundingChecker:
             + [f"지킬 수 없는 안내: {o.surface} — {o.explanation}" for o in offers]
             + [f"지킬 수 없는 약속: {fp.surface} — {fp.explanation}" for fp in promises],
             checker={"engine": "rules", "model": None, "prompt": None},
+            evidence_count=len(evidence),
         )
+        if result.verdict == "ungrounded":
+            result.failure = "no_evidence" if not evidence else "rule"
         return result, steps

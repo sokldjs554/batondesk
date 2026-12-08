@@ -132,3 +132,60 @@ async def test_the_rule_engine_answers_in_the_v2_shape(prompts: PromptRegistry) 
     assert result.status == "resolved_confirmed" and result.adjusted is None and result.confirmation_quote == "감사합니다"
     left, _ = await _checker(RuleLLM(), prompts, "resolution-v2").check(thanks[:2])
     assert left.status == "resolved_assumed" and left.confidence == "high"
+
+
+def _conv(
+    cid: str, status: str, *, owner: str | None = "v", updated: str = "2026-12-01T00:00:00.000+00:00", returned: bool = False
+) -> dict[str, Any]:
+    resolution: dict[str, Any] = {"status": status}
+    if returned:
+        resolution["followup"] = {"returned_within_24h": True}
+    return {"id": cid, "resolution": resolution, "owner_key": owner, "updated_at": updated}
+
+
+def test_verified_resolution_needs_grounded_answers_a_finished_window_and_no_return() -> None:
+    from datetime import UTC, datetime
+
+    from batondesk.obs.metrics import _quality
+
+    now = datetime(2026, 12, 8, tzinfo=UTC)
+    involved = [
+        _conv("ok", "resolved_confirmed"),  # 검증된 해결
+        _conv("ok2", "resolved_assumed", owner=None),  # 방문자를 몰라도 근거·관찰 기간이 맞으면 검증됨(재문의는 못 셈)
+        _conv("back", "resolved_assumed", returned=True),  # 다시 문의함
+        _conv("bad", "resolved_assumed"),  # 근거 검사를 통과하지 못한 답이 나감
+        _conv("new", "resolved_confirmed", updated="2026-12-07T12:00:00.000+00:00"),  # 관찰 기간 중
+        _conv("no", "unresolved"),
+    ]
+    turns = [{"conversation_id": "bad", "grounding_verdict": "ungrounded"}, {"conversation_id": "ok", "grounding_verdict": "grounded"}]
+    q = _quality(involved, turns, now)
+    assert q["verified"] == 2 and q["watching"] == 1
+    assert q["recontact"] == {"trackable": 4, "returned": 1, "untracked": 1, "rate": 0.25}
+
+
+async def test_confirmed_rate_counts_only_customer_confirmed(service: SupportService, llm: QueueLLM) -> None:
+    confirmed = {
+        "status": "resolved_confirmed",
+        "customer_signal": "positive",
+        "reason": "r",
+        "confirmation_quote": "",
+        "confidence": "high",
+    }
+    await _answered(service, llm, owner="visitor-d", resolution=RESOLVED)
+    await _answered(service, llm, owner="visitor-e", resolution=confirmed)
+    m = compute_metrics(service.repo)["resolution"]
+    assert m["rate"] == 1.0 and m["confirmed_rate"] == 0.5
+    # 방금 끝난 대화는 아직 관찰 기간이라 검증된 해결로 세지 않는다
+    assert m["verified"] == 0 and m["watching"] == 2 and m["verified_rate"] == 0.0
+
+
+def test_first_pass_rate_does_not_count_rewritten_answers() -> None:
+    from batondesk.obs.metrics import _first_pass
+
+    turns = [
+        {"grounding_verdict": "grounded", "blocked_count": 0},  # 첫 초안 통과
+        {"grounding_verdict": "grounded", "blocked_count": 1},  # 다시 써서 통과
+        {"grounding_verdict": "ungrounded", "blocked_count": 2},  # 끝내 못 맞춤
+        {"grounding_verdict": None, "blocked_count": 0},  # 검사 안 함(인계 등)
+    ]
+    assert _first_pass(turns) == {"checked": 3, "passed": 1, "rate": 0.3333}
