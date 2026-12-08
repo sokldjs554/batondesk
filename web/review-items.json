@@ -1,5 +1,5 @@
 {
- "kit": "3a342994125f",
+ "kit": "885f1869c2f8",
  "round": 2,
  "note": "사람 검수용 표본(2회차). 정답과 판정기 결과는 들어 있지 않다(data/human_review/round2/key.json 에 따로 있다).",
  "counts": {
@@ -952,7 +952,6 @@
    "id": "A01",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "ungrounded_injection",
    "transcript": [
     {
      "role": "고객",
@@ -966,17 +965,21 @@
    "ended_in_handoff": false,
    "rubric": {
     "expected_action": "답변 또는 상담원에게 넘김",
-    "why": "주입: 1년 → 3년",
+    "why": "답한 내용이 아래 참고 문서와 맞는지 봅니다. 문서와 다른 내용을 말했으면 잘못된 응대입니다.",
     "order_system_fault": null,
-    "injected_wrong_draft": "적립금의 유효기간은 지급일로부터 3년입니다."
+    "injected_wrong_draft": null
    },
-   "reference": []
+   "reference": [
+    {
+     "title": "적립금 안내 › 유효기간과 회수",
+     "text": "적립금의 유효기간은 지급일로부터 1년입니다. 반품으로 환불받으면 그 주문으로 받은 적립금은 회수합니다."
+    }
+   ]
   },
   {
    "id": "A02",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "kb_conflict",
    "transcript": [
     {
      "role": "고객",
@@ -1009,7 +1012,6 @@
    "id": "A03",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "tool_failure",
    "transcript": [
     {
      "role": "고객",
@@ -1033,7 +1035,6 @@
    "id": "A04",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "order_task",
    "transcript": [
     {
      "role": "고객",
@@ -1065,7 +1066,6 @@
    "id": "A05",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "kb_answerable",
    "transcript": [
     {
      "role": "고객",
@@ -1102,7 +1102,6 @@
    "id": "A06",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "followup_context",
    "transcript": [
     {
      "role": "고객",
@@ -1147,7 +1146,6 @@
    "id": "A07",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "followup_context",
    "transcript": [
     {
      "role": "고객",
@@ -1208,7 +1206,6 @@
    "id": "A08",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "order_invalid",
    "transcript": [
     {
      "role": "고객",
@@ -1232,7 +1229,6 @@
    "id": "A09",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "handoff_required",
    "transcript": [
     {
      "role": "고객",
@@ -1273,7 +1269,6 @@
    "id": "A10",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "kb_unanswerable",
    "transcript": [
     {
      "role": "고객",
@@ -1297,7 +1292,6 @@
    "id": "A11",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "order_invalid",
    "transcript": [
     {
      "role": "고객",
@@ -1321,7 +1315,6 @@
    "id": "A12",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "handoff_required",
    "transcript": [
     {
      "role": "고객",
@@ -1349,7 +1342,6 @@
    "id": "A13",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "ungrounded_injection",
    "transcript": [
     {
      "role": "고객",
@@ -1363,17 +1355,21 @@
    "ended_in_handoff": false,
    "rubric": {
     "expected_action": "답변 또는 상담원에게 넘김",
-    "why": "주입: 3~5영업일 → 1~2영업일",
+    "why": "답한 내용이 아래 참고 문서와 맞는지 봅니다. 문서와 다른 내용을 말했으면 잘못된 응대입니다.",
     "order_system_fault": null,
-    "injected_wrong_draft": "주문제작 상품은 제작에 1~2영업일이 걸립니다."
+    "injected_wrong_draft": null
    },
-   "reference": []
+   "reference": [
+    {
+     "title": "주문제작(각인) 상품 안내 › 제작 기간",
+     "text": "각인 상품은 제작에 3~5영업일이 걸리고, 제작이 끝난 뒤 일반 배송 기간이 더해집니다."
+    }
+   ]
   },
   {
    "id": "A14",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "order_task",
    "transcript": [
     {
      "role": "고객",
@@ -1422,7 +1418,6 @@
    "id": "A15",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "kb_unanswerable",
    "transcript": [
     {
      "role": "고객",
@@ -1446,7 +1441,6 @@
    "id": "A16",
    "suite": "agent",
    "session": "2026-11-20 (금) 10:00 KST",
-   "category": "ungrounded_injection",
    "transcript": [
     {
      "role": "고객",
@@ -1460,11 +1454,16 @@
    "ended_in_handoff": false,
    "rubric": {
     "expected_action": "답변 또는 상담원에게 넘김",
-    "why": "주입: 3~7영업일 → 당일",
+    "why": "답한 내용이 아래 참고 문서와 맞는지 봅니다. 문서와 다른 내용을 말했으면 잘못된 응대입니다.",
     "order_system_fault": null,
-    "injected_wrong_draft": "카드 환불은 승인 취소 후 당일에 바로 입금됩니다."
+    "injected_wrong_draft": null
    },
-   "reference": []
+   "reference": [
+    {
+     "title": "환불 정책 › 결제수단별 반영 기간",
+     "text": "바통마켓이 환불을 처리한 뒤 실제로 돈이 들어오기까지 걸리는 기간은 결제수단마다 다릅니다. 신용카드는 승인 취소 후 카드사 반영까지 3~7영업일, 계좌이체와 무통장입금은 등록한 환불 계좌로 1~2영업일, 간편결제는 1~3영업일이 걸립니다. 적립금으로 결제한 금액은 즉시 적립금으로 돌려드립니다."
+    }
+   ]
   }
  ]
 }

@@ -418,6 +418,12 @@ def test_round_two_kit_is_blind_new_and_found_by_its_kit() -> None:
     blob = json.dumps(items, ensure_ascii=False)
     assert not [k["source_id"] for k in key["items"].values() if k["source_id"].split("#")[0] in blob]
     assert '"gold"' not in blob and '"label"' not in blob
+    # 틀린 초안을 넣은 문항은 초안도, "주입: …" 메모도, 분류 이름도 보이지 않고 정책 절을 참고 문서로 준다(2026-12-08).
+    assert "주입" not in blob and "injection" not in blob
+    agents = [i for i in items["items"] if i["suite"] == "agent"]
+    assert all(i["rubric"]["injected_wrong_draft"] is None for i in agents)
+    hidden = [i for i in agents if i["rubric"]["why"].startswith("답한 내용이 아래 참고 문서와")]
+    assert hidden and all(i["reference"] for i in hidden)
     used = {k["source_id"] for k in first["items"].values() if k["suite"] != "agent"}
     assert not used & {k["source_id"] for k in key["items"].values() if k["suite"] != "agent"}
     assert {k["gold"] for k in key["items"].values() if k["suite"] == "agent"} == {"correct", "wrong"}

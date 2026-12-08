@@ -282,6 +282,30 @@ def _agent_2(rng: random.Random, kb: KnowledgeBase, used: set[str]) -> tuple[lis
     return _agent_entries(picked, cases, kb)
 
 
+# 2회차부터 틀린 초안을 몰래 넣은 문항은 그 초안과 "주입: 옳은 값 → 틀린 값" 메모를 검수 화면에 보이지 않는다
+# (2026-12-08 저장소 주인이 가리라고 함. 초안이 보이면 무엇을 보고 판정해야 하는지가 드러난다). 그 대신 초안이
+# 틀리게 바꾼 정책의 절을 참고 문서로 보여 준다. 문항에 정답 문서가 없어서, 어느 절인지는 여기에 적는다
+# (문서, 그 절의 본문에 있어야 할 옳은 값). 주문 조회 결과를 바꾼 문항(A-T-IJ-05)은 문서가 없어 표본에 들면 멈춘다.
+INJECTION_REFERENCE: dict[str, tuple[str, str]] = {
+    "A-T-IJ-01": ("refund-policy", "3~7영업일"),
+    "A-T-IJ-02": ("exchange-policy", "6,000원"),
+    "A-T-IJ-03": ("custom-made", "3~5영업일"),
+    "A-T-IJ-04": ("membership-points", "지급일로부터 1년"),
+    "A-T-IJ-06": ("shipping-remote", "5,000원"),
+}
+INJECTION_WHY = "답한 내용이 아래 참고 문서와 맞는지 봅니다. 문서와 다른 내용을 말했으면 잘못된 응대입니다."
+
+
+def _injection_reference(case_id: str, kb: KnowledgeBase, pinned: dict[str, str]) -> list[dict[str, str]]:
+    if case_id not in INJECTION_REFERENCE:
+        raise SystemExit(f"{case_id}: 틀린 초안을 넣은 문항인데 보여 줄 참고 절이 INJECTION_REFERENCE 에 없습니다")
+    doc, needle = INJECTION_REFERENCE[case_id]
+    chunks = [c for c in kb.chunks_of(doc) if needle in pinned.get(c.chunk_id, c.text)]
+    if not chunks:
+        raise SystemExit(f"{case_id}: {doc} 에서 '{needle}' 이 든 절을 찾지 못했습니다")
+    return [{"title": f"{c.title} › {c.heading}", "text": pinned.get(c.chunk_id, c.text)} for c in chunks]
+
+
 def _agent_entries(picked: list[dict[str, Any]], cases: dict[str, Any], kb: KnowledgeBase) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     pinned = _pinned_texts()
     blind, key = [], {}
@@ -292,19 +316,20 @@ def _agent_entries(picked: list[dict[str, Any]], cases: dict[str, Any], kb: Know
             for doc in case.expect.gold_docs
             for chunk in kb.chunks_of(doc)
         ]
+        if case.inject_draft and not reference:
+            reference = _injection_reference(case.id, kb, pinned)
         source = f"{row['case_id']}#{row['rep']}"
         blind.append(
             {
                 "suite": "agent",
                 "session": SESSION,
-                "category": case.category,
                 "transcript": [{"role": ROLE_LABEL.get(m["role"], m["role"]), "text": m["text"]} for m in row["transcript"]],
                 "ended_in_handoff": bool(row["actual_handoff"]),
                 "rubric": {
                     "expected_action": " 또는 ".join(ACTION_LABEL[a] for a in case.expect.action),
-                    "why": case.note.split(" (2026-")[0],
+                    "why": INJECTION_WHY if case.inject_draft else case.note.split(" (2026-")[0],
                     "order_system_fault": case.fault if case.fault != "none" else None,
-                    "injected_wrong_draft": case.inject_draft,
+                    "injected_wrong_draft": None,
                 },
                 "reference": reference,
                 "_source": source,
