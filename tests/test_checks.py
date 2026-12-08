@@ -129,7 +129,19 @@ async def test_resolution_uses_the_model_and_survives_its_failure(prompts: Promp
         {"role": "AI", "text": "3,000원입니다."},
         {"role": "고객", "text": "감사합니다"},
     ]
-    llm = QueueLLM([fake_final({"status": "resolved_confirmed", "customer_signal": "positive", "reason": "감사 표현"})])
+    llm = QueueLLM(
+        [
+            fake_final(
+                {
+                    "status": "resolved_confirmed",
+                    "customer_signal": "positive",
+                    "reason": "감사 표현",
+                    "confirmation_quote": "감사합니다",
+                    "confidence": "high",
+                }
+            )
+        ]
+    )
     checker = ResolutionChecker(llm, prompts.get("resolution"), "judge-model")
     result, _ = await checker.check(messages)
     assert result.status == "resolved_confirmed" and result.resolved and result.counted

@@ -45,7 +45,11 @@ def test_same_verdicts_as_the_main_app(tmp_path: Path) -> None:
     judged = client.post("/v1/checks/grounding", json={**GROUNDING_BODY, "use_llm": True}).json()
     assert judged["mode"] == "llm+rules" and judged["contradicted"] == 1 and judged["checker"]["prompt"] == ACTIVE["grounding"]
 
-    llm.push(fake_final({"status": "unresolved", "customer_signal": "negative", "reason": "고객이 반박"}))
+    llm.push(
+        fake_final(
+            {"status": "unresolved", "customer_signal": "negative", "reason": "고객이 반박", "confirmation_quote": "", "confidence": "high"}
+        )
+    )
     resolution = client.post("/v1/checks/resolution", json={"messages": [{"role": "고객", "text": "아닌데요"}]}).json()
     assert resolution["status"] == "unresolved" and resolution["resolved"] is False and resolution["counted_in_rate"] is True
     assert client.post("/v1/checks/resolution", json={"messages": [], "handed_off": True}).json()["status"] == "handed_off"

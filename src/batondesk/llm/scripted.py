@@ -126,7 +126,15 @@ class RuleLLM:
             status, signal = "unresolved", "negative"
         else:
             status, signal = "resolved_assumed", "none"
-        payload = {"status": status, "customer_signal": signal, "reason": "규칙 엔진의 키워드 판정(LLM 아님)"}
+        # resolution-v2 의 필드도 함께 준다(v1 은 앞의 세 필드만 읽는다). 인용은 마지막 고객 말 그대로다.
+        quote = last.removeprefix("고객:").strip() if status == "resolved_confirmed" else ""
+        payload = {
+            "status": status,
+            "customer_signal": signal,
+            "reason": "규칙 엔진의 키워드 판정(LLM 아님)",
+            "confirmation_quote": quote,
+            "confidence": "high",
+        }
         return fake_final(payload, model=self.engine, engine=self.engine)
 
     def _agent(self, request: LLMRequest) -> LLMResponse:

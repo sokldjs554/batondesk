@@ -15,7 +15,13 @@ from batondesk.llm.scripted import QueueLLM, agent_payload, fake_final, fake_res
 from batondesk.service import PRUNE_EVERY_S, SupportService
 
 SUPPORTED = {"claims": [{"claim": "c", "label": "supported", "evidence_ids": ["K1"], "reason": "일치"}]}
-RESOLVED = {"status": "resolved_assumed", "customer_signal": "none", "reason": "답변 후 종료"}
+RESOLVED = {
+    "status": "resolved_assumed",
+    "customer_signal": "none",
+    "reason": "답변 후 종료",
+    "confirmation_quote": "",
+    "confidence": "high",
+}
 PASSWORD = "correct horse battery staple"
 
 

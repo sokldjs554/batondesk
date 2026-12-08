@@ -16,7 +16,13 @@ from batondesk.settings import Settings
 from .conftest import ACTIVE
 
 SUPPORTED = {"claims": [{"claim": "c", "label": "supported", "evidence_ids": ["K1"], "reason": "일치"}]}
-RESOLVED = {"status": "resolved_assumed", "customer_signal": "none", "reason": "답변 후 종료"}
+RESOLVED = {
+    "status": "resolved_assumed",
+    "customer_signal": "none",
+    "reason": "답변 후 종료",
+    "confirmation_quote": "",
+    "confidence": "high",
+}
 
 
 def _start(client: TestClient, customer: str = "C-1001") -> str:
@@ -138,7 +144,7 @@ def test_metrics_follow_the_definitions(client: TestClient, llm: QueueLLM) -> No
         fake_respond(agent_payload("반품은 14일 이내입니다.", citations=["K1"])),
         fake_final({"claims": [{"claim": "14일", "label": "contradicted", "evidence_ids": ["K1"], "reason": "7일"}]}),
         fake_respond(agent_payload("7일 이내입니다.", citations=["K1"])), fake_final(SUPPORTED),
-        fake_final({"status": "unresolved", "customer_signal": "negative", "reason": "불만"}),
+        fake_final({"status": "unresolved", "customer_signal": "negative", "reason": "불만", "confirmation_quote": "", "confidence": "high"}),
     )  # fmt: skip
     _say(client, b, "반품 언제까지 돼요? 지난번엔 14일이라던데")
     client.post(f"/v1/conversations/{c}/handoff")
@@ -213,7 +219,11 @@ def test_check_apis_work_without_a_conversation(client: TestClient, llm: QueueLL
     judged = client.post("/v1/checks/grounding", json={**body, "use_llm": True}).json()
     assert judged["mode"] == "llm+rules" and judged["contradicted"] == 1 and judged["checker"]["prompt"] == ACTIVE["grounding"]
 
-    llm.push(fake_final({"status": "unresolved", "customer_signal": "negative", "reason": "고객이 반박"}))
+    llm.push(
+        fake_final(
+            {"status": "unresolved", "customer_signal": "negative", "reason": "고객이 반박", "confirmation_quote": "", "confidence": "high"}
+        )
+    )
     resolution = client.post("/v1/checks/resolution", json={"messages": [{"role": "고객", "text": "아닌데요"}]}).json()
     assert resolution["status"] == "unresolved" and resolution["resolved"] is False and resolution["counted_in_rate"] is True
     handed = client.post("/v1/checks/resolution", json={"messages": [], "handed_off": True}).json()

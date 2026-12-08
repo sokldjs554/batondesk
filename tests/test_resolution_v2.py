@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from batondesk.checks.resolution import ResolutionChecker, quote_in_customer_messages
-from batondesk.llm.scripted import QueueLLM, agent_payload, fake_final, fake_respond
+from batondesk.llm.scripted import QueueLLM, RuleLLM, agent_payload, fake_final, fake_respond
 from batondesk.obs.metrics import compute_metrics
 from batondesk.prompts.registry import PromptRegistry
 from batondesk.service import SupportService
@@ -38,7 +38,7 @@ def test_quote_must_be_inside_one_customer_message() -> None:
     assert not quote_in_customer_messages("감사합니다", CHAT) and not quote_in_customer_messages("", CHAT)
 
 
-def _checker(llm: QueueLLM, prompts: PromptRegistry, version: str = "resolution-v2") -> ResolutionChecker:
+def _checker(llm: Any, prompts: PromptRegistry, version: str = "resolution-v2") -> ResolutionChecker:
     return ResolutionChecker(llm, prompts.get("resolution", version), "judge-model")
 
 
@@ -94,7 +94,7 @@ async def test_a_customer_who_comes_back_within_a_day_is_noted_on_the_resolved_c
 
 
 async def test_unresolved_or_ownerless_conversations_get_no_return_signal(service: SupportService, llm: QueueLLM) -> None:
-    unresolved = {"status": "unresolved", "customer_signal": "negative", "reason": "r"}
+    unresolved = {"status": "unresolved", "customer_signal": "negative", "reason": "r", "confirmation_quote": "", "confidence": "high"}
     first = await _answered(service, llm, owner="visitor-c", resolution=unresolved)
     await _answered(service, llm, owner="visitor-c", resolution=RESOLVED)
     assert "followup" not in (service.repo.get_conversation(first) or {})["resolution"]
@@ -119,3 +119,16 @@ async def test_an_executed_action_is_noted_next_to_the_verdict(service: SupportS
     first_turn["detail"] = {"steps": [{"type": "tool", "name": "execute_confirmed_action", "status": "ok"}]}
     service.repo.add_turn(cid, 2, {k: v for k, v in first_turn.items() if k not in ("id", "conversation_id", "turn_seq")})
     assert service._action_executed(cid) is True
+
+
+async def test_the_rule_engine_answers_in_the_v2_shape(prompts: PromptRegistry) -> None:
+    # 모델 키가 없는 데모와 화면 점검은 규칙 엔진으로 돈다. v2 가 서비스 판정기여도 판정이 "판정 실패"가 되면 안 된다.
+    thanks = [
+        {"role": "고객", "text": "반품비 얼마예요?"},
+        {"role": "AI", "text": "3,000원입니다."},
+        {"role": "고객", "text": "감사합니다"},
+    ]
+    result, _ = await _checker(RuleLLM(), prompts, "resolution-v2").check(thanks)
+    assert result.status == "resolved_confirmed" and result.adjusted is None and result.confirmation_quote == "감사합니다"
+    left, _ = await _checker(RuleLLM(), prompts, "resolution-v2").check(thanks[:2])
+    assert left.status == "resolved_assumed" and left.confidence == "high"
