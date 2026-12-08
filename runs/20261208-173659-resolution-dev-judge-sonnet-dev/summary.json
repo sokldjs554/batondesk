@@ -1,0 +1,92 @@
+{
+  "split": "dev",
+  "items": 24,
+  "reps": 3,
+  "labels": {
+    "resolved_confirmed": 6,
+    "resolved_assumed": 5,
+    "unresolved": 7,
+    "pending_customer": 3,
+    "not_applicable": 3
+  },
+  "rows_scored": 72,
+  "rows_errored": 0,
+  "accuracy_5class": {
+    "mean": 1.0,
+    "lo": 1.0,
+    "hi": 1.0,
+    "cases": 24,
+    "rows": 72
+  },
+  "confusion": {
+    "resolved_confirmed": {
+      "resolved_confirmed": 18,
+      "resolved_assumed": 0,
+      "unresolved": 0,
+      "pending_customer": 0,
+      "not_applicable": 0
+    },
+    "resolved_assumed": {
+      "resolved_confirmed": 0,
+      "resolved_assumed": 15,
+      "unresolved": 0,
+      "pending_customer": 0,
+      "not_applicable": 0
+    },
+    "unresolved": {
+      "resolved_confirmed": 0,
+      "resolved_assumed": 0,
+      "unresolved": 21,
+      "pending_customer": 0,
+      "not_applicable": 0
+    },
+    "pending_customer": {
+      "resolved_confirmed": 0,
+      "resolved_assumed": 0,
+      "unresolved": 0,
+      "pending_customer": 9,
+      "not_applicable": 0
+    },
+    "not_applicable": {
+      "resolved_confirmed": 0,
+      "resolved_assumed": 0,
+      "unresolved": 0,
+      "pending_customer": 0,
+      "not_applicable": 9
+    }
+  },
+  "resolved_vs_unresolved": {
+    "tp": 21,
+    "fp": 0,
+    "fn": 0,
+    "tn": 33,
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "specificity": 1.0,
+    "f1": 1.0
+  },
+  "said_resolved_when_unresolved": [],
+  "wrong_items": [],
+  "needs_review": null,
+  "adjusted_by_code": {},
+  "items_with_same_verdict_every_rep": 1.0,
+  "usage": {
+    "calls": 72,
+    "input_tokens": 9753,
+    "output_tokens": 7725,
+    "cost_usd": 0.10532,
+    "latency_ms_p50": 1290.0,
+    "latency_ms_p95": 2138.1,
+    "models_served": {
+      "claude-sonnet-5-5": 72
+    }
+  },
+  "checker": {
+    "model": "claude-sonnet-5-5",
+    "prompt": "resolution-v1",
+    "prompt_sha256": "0a4797d8768a",
+    "effort": "low"
+  },
+  "wall_clock_s": 26.0
+}
