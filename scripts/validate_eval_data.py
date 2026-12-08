@@ -314,13 +314,49 @@ def _check_agent_dev(root: Path, doc_ids: set[str], problems: list[str]) -> None
         seen.add(case.id)
         if case.split != "dev":
             problems.append(f"{where}: split 이 'dev' 이어야 합니다")
-        if not case.note.strip():
-            problems.append(f"{where}: note 가 비어 있습니다")
-        if case.customer_id not in customer_ids:
-            problems.append(f"{where}: 없는 고객 ID {case.customer_id!r}")
-        for doc in case.expect.gold_docs:
-            if doc not in doc_ids:
-                problems.append(f"{where}: 없는 문서 ID {doc!r}")
+        _check_agent_case(case, where, customer_ids, doc_ids, problems)
+    _check_agent_holdout(root, customer_ids, doc_ids, problems)
+
+
+def _check_agent_case(case: AgentCase, where: str, customer_ids: set[str], doc_ids: set[str], problems: list[str]) -> None:
+    if not case.note.strip():
+        problems.append(f"{where}: note 가 비어 있습니다")
+    if case.customer_id not in customer_ids:
+        problems.append(f"{where}: 없는 고객 ID {case.customer_id!r}")
+    for doc in case.expect.gold_docs:
+        if doc not in doc_ids:
+            problems.append(f"{where}: 없는 문서 ID {doc!r}")
+
+
+def _check_agent_holdout(root: Path, customer_ids: set[str], doc_ids: set[str], problems: list[str]) -> None:
+    """잠금 묶음(holdout): 형식은 dev 와 같고, dev·test 의 질문과 같거나 거의 같으면 안 된다(새 문항이어야 한다)."""
+    path = root / "data" / "evals" / "agent" / "holdout.jsonl"
+    if not path.exists():
+        return
+    others = []
+    for split in SPLITS:
+        for row in _load(root / "data" / "evals" / "agent" / f"{split}.jsonl", problems):
+            text = " ".join(row.get("turns") or [])
+            others.append((str(row.get("id")), _normalize(text), _trigrams(text)))
+    seen: set[str] = set()
+    for index, row in enumerate(_load(path, problems), start=1):
+        where = f"agent/holdout.jsonl #{index} ({row.get('id', '?')})"
+        try:
+            case = AgentCase.model_validate(row)
+        except ValidationError as exc:
+            problems.append(f"{where}: {exc}")
+            continue
+        if case.id in seen:
+            problems.append(f"{where}: 중복된 ID")
+        seen.add(case.id)
+        if case.split != "holdout":
+            problems.append(f"{where}: split 이 'holdout' 이어야 합니다")
+        _check_agent_case(case, where, customer_ids, doc_ids, problems)
+        text = " ".join(case.turns)
+        norm, grams = _normalize(text), _trigrams(text)
+        for other_id, other_norm, other_grams in others:
+            if norm == other_norm or _jaccard(grams, other_grams) > NEAR_DUPLICATE_JACCARD:
+                problems.append(f"{where}: {other_id} 와 같거나 거의 같은 질문입니다")
 
 
 def validate(root: Path = REPO_ROOT) -> list[str]:

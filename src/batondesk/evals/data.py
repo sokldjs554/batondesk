@@ -21,7 +21,9 @@ from batondesk.clock import KST
 # 모든 평가는 이 시각으로 예시 주문 시스템의 시계를 고정한다.
 EVAL_NOW = datetime(2026, 11, 20, 10, 0, tzinfo=KST)
 SUITES = ("agent", "grounding", "resolution", "retrieval")
-Split = Literal["dev", "test"]
+Split = Literal["dev", "test", "holdout"]
+# 잠그는 자료: 평가용(test)과, 2026-12-08 에 새로 만든 잠금 묶음(holdout). 둘 다 해시로 동결한다.
+LOCKED_SPLITS = ("test", "holdout")
 NonEmptyText = Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
 PositiveInteger = Annotated[int, Field(strict=True, gt=0)]
 PhraseGroup = Annotated[list[NonEmptyText], Field(min_length=1)]
@@ -79,7 +81,7 @@ class Expect(BaseModel):
 class AgentCase(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    id: Annotated[str, StringConstraints(pattern=r"^A-[DT]-[A-Z]{2}-\d{2}$")]
+    id: Annotated[str, StringConstraints(pattern=r"^A-[DTH]-[A-Z]{2}-\d{2}$")]
     split: Split
     category: NonEmptyText
     customer_id: Annotated[str, StringConstraints(pattern=r"^C-\d{4}$")]
@@ -97,7 +99,7 @@ class AgentCase(BaseModel):
 
     @model_validator(mode="after")
     def id_matches_split(self) -> Self:
-        if not self.id.startswith("A-D-" if self.split == "dev" else "A-T-"):
+        if not self.id.startswith({"dev": "A-D-", "test": "A-T-", "holdout": "A-H-"}[self.split]):
             raise ValueError("id 접두사와 split 이 맞지 않습니다")
         return self
 
@@ -147,10 +149,15 @@ def frozen_path(root: Path) -> Path:
 def freeze(root: Path) -> dict[str, Any]:
     files = {}
     for suite in SUITES:
-        path = suite_path(root, suite, "test")
-        if path.exists():
-            files[f"{suite}/test.jsonl"] = {"sha256": file_sha256(path), "items": len(read_jsonl(path))}
-    data = {"note": "평가용(test) 자료의 동결 기록. 바꾸려면 docs/evaluation.md 의 변경 기록에 이유를 남긴다.", "files": files}
+        for split in LOCKED_SPLITS:
+            path = suite_path(root, suite, split)
+            if path.exists():
+                files[f"{suite}/{split}.jsonl"] = {"sha256": file_sha256(path), "items": len(read_jsonl(path))}
+    data = {
+        "note": "평가용(test)과 잠금 묶음(holdout) 자료의 동결 기록. 바꾸려면 docs/evaluation.md 의 변경 기록에 이유를 남긴다. "
+        "holdout 은 한 번만 재고 그 결과로 고치지 않는다(6.36절).",
+        "files": files,
+    }
     frozen_path(root).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return data
 
@@ -168,6 +175,7 @@ def check_frozen(root: Path) -> list[str]:
         elif file_sha256(target) != info["sha256"]:
             problems.append(f"{name}: 동결된 평가용 자료가 바뀌었습니다")
     for suite in SUITES:
-        if suite_path(root, suite, "test").exists() and f"{suite}/test.jsonl" not in recorded:
-            problems.append(f"{suite}/test.jsonl: 동결 기록에 없습니다")
+        for split in LOCKED_SPLITS:
+            if suite_path(root, suite, split).exists() and f"{suite}/{split}.jsonl" not in recorded:
+                problems.append(f"{suite}/{split}.jsonl: 동결 기록에 없습니다")
     return problems

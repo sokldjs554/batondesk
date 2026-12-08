@@ -121,7 +121,21 @@ def _finish(out: Path, manifest: dict[str, Any], summary: dict[str, Any]) -> Non
             handle.write(report.markdown_for_run(manifest, summary) + "\n")
 
 
+HOLDOUT_RECORD = DATA / "agent" / "HOLDOUT_MEASURED.json"
+
+
+def holdout_refusal(split: str, engine: str, record: Path = HOLDOUT_RECORD) -> str | None:
+    """잠금 묶음은 실제 모델로 한 번만 잰다. 잰 기록이 있으면 다시 돌리지 않는다(규칙 엔진은 비용·정보가 없어 허용)."""
+    if split != "holdout" or engine != "live" or not record.exists():
+        return None
+    return f"잠금 묶음은 이미 한 번 쟀습니다({record.name}). 다시 재지 않습니다. docs/evaluation.md 6.36절을 보세요."
+
+
 def cmd_agent(args: argparse.Namespace) -> int:
+    refusal = holdout_refusal(args.split, args.engine)
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return 2
     settings = Settings()
     prompts = PromptRegistry(settings.prompts_dir)
     cases = load_agent_cases(DATA, args.split)
@@ -323,7 +337,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     def common(p: argparse.ArgumentParser, *, llm: bool = True) -> None:
-        p.add_argument("--split", choices=["dev", "test"], required=True)
+        p.add_argument("--split", choices=["dev", "test", "holdout"], required=True)
         p.add_argument("--out", default=None)
         if llm:
             p.add_argument("--reps", type=int, default=1)

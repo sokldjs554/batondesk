@@ -40,11 +40,11 @@ def _run(**overrides: Any) -> dict[str, Any]:
 
 def test_agent_cases_are_well_formed() -> None:
     dev, test = load_agent_cases(DATA, "dev"), load_agent_cases(DATA, "test")
-    assert (len(dev), len(test)) == (64, 64)
+    assert (len(dev), len(test)) == (71, 64)
     ids = [c.id for c in dev + test]
     assert len(ids) == len(set(ids))
-    # 두 자료는 같은 분류로 구성한다. business_day 는 평가용을 동결한 뒤(2026-12-05)에 생긴 분류라 개발용에만 있다.
-    assert {c.category for c in dev} - {"business_day"} == {c.category for c in test}
+    # 두 자료는 같은 분류로 구성한다. business_day(12-05)와 adversarial(12-08)은 평가용을 동결한 뒤에 생긴 분류라 개발용에만 있다.
+    assert {c.category for c in dev} - {"business_day", "adversarial"} == {c.category for c in test}
     assert not {t for c in dev for t in c.turns} & {t for c in test for t in c.turns}, "개발용과 평가용에 같은 질문이 있으면 안 된다"
     for case in dev + test:
         assert case.id.startswith("A-D-" if case.split == "dev" else "A-T-") and case.note
@@ -436,3 +436,16 @@ def test_round_two_kit_is_blind_new_and_found_by_its_kit() -> None:
     labels.write_text(json.dumps({"kit": "없는표본", "labels": {}}), encoding="utf-8")
     with pytest.raises(ValueError, match="정답표"):
         human.find_key(labels, review)
+
+
+def test_holdout_is_locked_and_measured_only_once(tmp_path: Path) -> None:
+    from batondesk.evals.__main__ import holdout_refusal
+
+    cases = load_agent_cases(DATA, "holdout")
+    assert cases and all(c.id.startswith("A-H-") and c.split == "holdout" for c in cases)
+    assert check_frozen(DATA) == [], "holdout 도 FROZEN.json 의 해시로 잠근다"
+    record = tmp_path / "HOLDOUT_MEASURED.json"
+    assert holdout_refusal("holdout", "live", record) is None  # 아직 재지 않음
+    record.write_text("{}", encoding="utf-8")
+    assert holdout_refusal("holdout", "live", record) is not None  # 한 번 잰 뒤에는 거절
+    assert holdout_refusal("holdout", "rule", record) is None and holdout_refusal("dev", "live", record) is None
