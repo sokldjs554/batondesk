@@ -43,7 +43,7 @@
 | 공고 문장 | 상태 | 내용 |
 |---|---|---|
 | 프롬프트 엔지니어링 프레임워크(예: LangChain) 사용 경험 | ✅ LangChain | `init_chat_model`과 `bind_tools`로 Claude를 호출하고 메시지를 LangChain 형식으로 바꾼다(`llm/anthropic_llm.py`). 전환 뒤 실제 모델 평가 게이트 통과(PR #2). LangGraph 는 2026-12-09 부터 선택 실행기(`agent/lg.py`, `BATONDESK_AGENT_RUNNER=langgraph`)로만 쓴다. 기본 경로는 직접 쓴 반복문이고 LangGraph 는 불러오지 않는다. 결과는 `docs/evaluation.md` 6.37절 |
-| 클라우드 플랫폼(AWS Lambda, Vercel, GCP Cloud Functions)에 대한 이해도 | ✅ Vercel | 판정 API 두 개를 Vercel Functions 로 배포했다: <https://batondesk-judge.vercel.app> (2026-12-02, 커밋 `4a27a45`). 묶음과 검사는 `api/`, `vercel.json`, `judge_app.py`, `scripts/judge_smoke.py`. 배포본에서 규칙 검사 4항목 통과, 모델 판정 1회 응답. 계정 연결·환경 변수·프로젝트 설정은 저장소 주인이 했다 — `docs/deploy-vercel.md`. 전체 앱은 Render(Docker) 에 있다 |
+| 클라우드 플랫폼(AWS Lambda, Vercel, GCP Cloud Functions)에 대한 이해도 | ✅ Vercel, ◐ Lambda | 판정 API 두 개를 Vercel Functions 로 배포했다: <https://batondesk-judge.vercel.app> (2026-12-02, 커밋 `4a27a45`). 묶음과 검사는 `api/`, `vercel.json`, `judge_app.py`, `scripts/judge_smoke.py`. 배포본에서 규칙 검사 4항목 통과, 모델 판정 1회 응답. 계정 연결·환경 변수·프로젝트 설정은 저장소 주인이 했다 — `docs/deploy-vercel.md`. 같은 판정 API 를 AWS Lambda(Function URL)에도 한 번 올렸다(2026-12-09, 저장소 주인이 콘솔에서). 규칙 검사 경로와 토큰 거부만 확인했고 모델 판정·부하는 보지 않았으며 손으로 올린 묶음이라 평가 게이트 밖이다. GCP 는 올리지 않았다. 전체 앱은 Render(Docker) 에 있다 |
 | AI 제품 관련 UX 디자인 또는 제품 관리 경험 | ✅ | 출처 표시, 고객에게 보내지 않은 초안 표시, 인계 요약, 데이터 구분 표시, 검토 대기열, 상담원·운영 화면. 화면 방향과 제목은 저장소 주인이 정했다. 사용자 평가는 7명(2026-12-03, 12-04, 12-07 에 세 명, 12-08 에 두 명. 응답 그대로 동료·학교 3, 지인 3, 모르는 사람 1)뿐이고 일반화할 수 없다. 28개 상황 중 24개 "해결됨", 3개 "일부만", 1개 "안 됨"(지식 문서에 없는 질문). 12-08 두 명의 대화도 열어 보았다(AI 가 읽음): 폼에 적은 질문 가운데 하나씩은 그날의 서버 기록에 없었고, 기록에 있는 답 8개에서 지어낸 규정은 찾지 못했다. 12-07 세 명의 대화를 열어 답 15개를 지식 문서와 대조했고(AI 가 읽음) 지어낸 답은 찾지 못했다. 그날의 둘(P4·P5)은 서버 기록과 저장소 주인이 확인한 것이 맞지 않아 따로 표시했고(이유는 확인하지 못함), 새 사람 두 명에게 받았다(12-08 의 두 명). 두 번째 평가자가 적은 불편(상담원 연결 중 화면이 자꾸 맨 아래로 내려감)은 코드에서 원인을 찾아 고치고 화면 점검에 넣었다. 그 평가자의 네 질문을 지금 배포본에 3번씩 다시 보내, 근거 검사가 통과시킨 문서 밖의 단정 하나와 답에 섞인 내부 근거 번호를 찾아 고쳤다(문서에 규칙을 적음, 번호는 코드가 지움. 검사 자체는 그대로, `docs/user-testing.md`) |
 | Django 또는 유사한 Python 웹 프레임워크 사용 경험 | ✅ FastAPI | FastAPI 를 썼다 |
 
@@ -68,7 +68,7 @@
 | RAG, 지식 기반 | 사용 (형태소 BM25 + 문자 n-gram, 지식 문서 24건) |
 | 툴체인(Tool Calling) | 사용 (조회·확인·실행 도구 7개와 응답 제출 도구, strict 스키마) |
 | LangChain | 사용 (모델 호출, 도구 연결, 메시지 변환) |
-| AWS Lambda / Vercel / GCP Cloud Functions | Vercel Functions: 판정 API 배포 (<https://batondesk-judge.vercel.app>) |
+| AWS Lambda / Vercel / GCP Cloud Functions | Vercel Functions: 판정 API 배포 (<https://batondesk-judge.vercel.app>). AWS Lambda: 같은 API 를 한 번 올려 규칙 검사 경로만 확인(손으로 올림). GCP 는 없음 |
 | CI/CD | GitHub Actions: 테스트·화면 점검·이미지 빌드, 판정 API 단독 기동 확인, 프롬프트 변경 시 실제 모델 평가와 게이트, 검사·평가 게이트 통과 뒤 Render 배포(Deploy Hook)와 배포본 검사 |
 
 ## 협업 경험 — 저장소 주인이 알려 준 것

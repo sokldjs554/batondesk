@@ -3,13 +3,14 @@
 # CI: api/requirements.txt 만 설치한 환경에서 실행 — 배포 묶음에 빠진 의존성이 없는지 본다
 BATONDESK_LLM_MODE=off python scripts/judge_smoke.py
 
-# 배포본: 공개 주소에 같은 요청을 보낸다
+# 배포본: 공개 주소에 같은 요청을 보낸다(토큰을 건 배포는 BATONDESK_JUDGE_API_TOKEN 환경 변수에 토큰을 두면 그 값으로 해결 판정도 확인한다)
 python scripts/judge_smoke.py --url https://<프로젝트>.vercel.app [--commit <기대 커밋>]
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import runpy
 import site
 import sys
@@ -77,12 +78,23 @@ def main() -> int:
         rules.get("mode") == "rules_only" and rules.get("verdict") == "ungrounded" and surfaces == {"14일", "5,000원"},
         f"mode={rules.get('mode')} verdict={rules.get('verdict')} flags={sorted(s for s in surfaces if s)}",
     )
-    handed = client.post("/v1/checks/resolution", json={"messages": [], "handed_off": True})
-    check(
-        "POST /v1/checks/resolution (인계된 대화)",
-        handed.status_code == 200 and handed.json().get("status") == "handed_off",
-        handed.text[:120],
-    )
+    # 해결 판정은 토큰을 설정한 배포에서는 인계된 대화여도 토큰을 요구한다(모델을 부르는 길과 같은 문을 지난다).
+    token = os.environ.get("BATONDESK_JUDGE_API_TOKEN", "")
+    gated = bool(client.get("/").json().get("token_required_for_model"))
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    handed = client.post("/v1/checks/resolution", json={"messages": [], "handed_off": True}, headers=headers)
+    if gated and not token:
+        check(
+            "POST /v1/checks/resolution (토큰 없이는 거부)",
+            handed.status_code == 401 and handed.json().get("error", {}).get("code") == "token_required",
+            handed.text[:120],
+        )
+    else:
+        check(
+            "POST /v1/checks/resolution (인계된 대화)",
+            handed.status_code == 200 and handed.json().get("status") == "handed_off",
+            handed.text[:120],
+        )
 
     if not args.url:
         heavy = [m for m in ("kiwipiepy", "numpy", "sqlite3", "batondesk.service") if m in sys.modules]

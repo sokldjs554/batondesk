@@ -113,20 +113,21 @@ curl -s https://batondesk-judge.vercel.app/v1/checks/resolution \
   -d '{"messages": [{"role": "고객", "text": "반품 접수됐나요?"}, {"role": "AI", "text": "네, 접수됐습니다."}, {"role": "고객", "text": "감사합니다!"}]}'
 ```
 
-## 같은 판정 API 를 AWS Lambda·Cloud Run 으로 올리는 길 (2026-12-08, 코드만 있고 실제 계정에는 올리지 않았다)
+## 같은 판정 API 를 AWS Lambda·Cloud Run 으로 올리는 길 (Lambda 는 2026-12-09 에 한 번 올려 확인, Cloud Run 은 올려 본 적 없음)
 
-공고가 Lambda·GCP Cloud Functions 를 같이 말해서, 같은 `judge_app` 을 두 곳에도 올릴 수 있게 묶음을 만들었다. **어느 계정에도 올려 본 적이 없다.** 아래 표의 "확인한 것"만 이 컨테이너에서 확인했다.
+공고가 Lambda·GCP Cloud Functions 를 같이 말해서, 같은 `judge_app` 을 두 곳에도 올릴 수 있게 묶음을 만들었다. **Lambda 는 2026-12-09 에 저장소 주인이 AWS 콘솔에서 올렸고(Python 3.12, x86_64, Function URL), 아래 "Lambda 에서 확인한 것"만 실제 함수에 대해 확인했다. Cloud Run 은 올려 본 적이 없다.** 표의 "확인한 것"은 이 컨테이너에서 확인한 것이다.
 
 | 파일 | 역할 | 확인한 것 | 확인하지 못한 것 |
 |---|---|---|---|
-| `deploy/lambda/handler.py`, `deploy/lambda/requirements.txt` | Lambda 진입점. ASGI 앱을 Lambda 이벤트로 바꾸는 일은 Mangum(MIT)이 한다. 의존성은 `api/requirements.txt` + `mangum` | 형태소 분석기 없이 이 파일 목록만 설치한 새 가상환경에서 API Gateway HTTP API(v2) 이벤트 세 개(`/healthz`, `/v1/release`, 규칙 검사 판정)를 넣어 200 과 `ungrounded` 응답을 받았다 | 실제 Lambda 환경(콜드 스타트, 메모리·시간 제한, Function URL), 압축 크기 |
+| `deploy/lambda/handler.py`, `deploy/lambda/requirements.txt` | Lambda 진입점. ASGI 앱을 Lambda 이벤트로 바꾸는 일은 Mangum(MIT)이 한다. 의존성은 `api/requirements.txt` + `mangum` | 형태소 분석기 없이 이 파일 목록만 설치한 새 가상환경에서 API Gateway HTTP API(v2) 이벤트 세 개(`/healthz`, `/v1/release`, 규칙 검사 판정)를 넣어 200 과 `ungrounded` 응답을 받았다 | 메모리·시간 제한이 실제 모델 호출에 충분한지, 요청이 몰릴 때의 동작(아래 "Lambda 에서 확인한 것" 참고) |
 | `deploy/judge/Dockerfile` | Cloud Run·ECS 같은 컨테이너 호스트용 작은 이미지(판정 프롬프트만 싣는다) | 같은 시작 명령(`uvicorn --factory batondesk.judge_app:create_judge_app`)을 이 저장소에서 띄워 `/healthz`, `/v1/release` 가 답하는 것을 봤다 | **이미지를 빌드하지 못했다**(이 컨테이너에는 도커 데몬이 없다). Cloud Run 에서의 실제 동작 |
 
 ### Lambda (저장소 주인이 한다)
 
 ```bash
 # 저장소 루트에서. 묶음은 deploy/lambda/build/ 에 만든다(저장소에 넣지 않는다).
-uv pip install --target deploy/lambda/build -r deploy/lambda/requirements.txt
+# 플랫폼 지정이 있어 Mac·Windows 에서도 Lambda(Linux x86_64, Python 3.12)용 의존성을 받는다.
+uv pip install --target deploy/lambda/build --python-platform x86_64-manylinux2014 --python-version 3.12 --only-binary :all: -r deploy/lambda/requirements.txt
 cp deploy/lambda/handler.py deploy/lambda/build/
 mkdir -p deploy/lambda/build/src && cp -r src/batondesk deploy/lambda/build/src/
 cp -r prompts deploy/lambda/build/prompts
@@ -134,6 +135,21 @@ cp -r prompts deploy/lambda/build/prompts
 ```
 
 Lambda 함수를 파이썬 3.12 로 만들고 `judge.zip` 을 올린 뒤, 핸들러를 `handler.handler` 로 두고 Function URL 을 켠다. 환경 변수는 Vercel 때와 같다(`ANTHROPIC_API_KEY`, `BATONDESK_JUDGE_API_TOKEN`, 이 배포 전용 키에 Anthropic 콘솔의 지출 한도). 압축을 푼 크기가 250MB 를 넘으면 컨테이너 이미지(아래)로 올린다.
+
+#### Lambda 에서 확인한 것 (2026-12-09, 한 번, 이 컨테이너에서 Function URL 로)
+
+묶음은 이 저장소의 `src/batondesk` 와 `prompts/` 를 Linux x86_64·Python 3.12 용 의존성과 함께 압축한 것이다(압축 19MB, 푼 크기 약 82MB, 한도 250MB 의 3분의 1 안쪽). 저장소 주인이 콘솔에서 함수를 만들고 올렸으며, 환경 변수(모델 키, `BATONDESK_JUDGE_API_TOKEN`)도 콘솔에 직접 넣었다. 주소는 인증 없이 열려 있어 이 저장소에는 적지 않는다.
+
+| 확인 | 결과 |
+|---|---|
+| 핸들러를 `handler.handler` 로 바꾸기 전 | `/healthz` 가 502. 기본 핸들러 이름이 그대로여서 코드를 못 찾은 것으로 보이고, 바꾼 뒤 풀렸다(로그는 보지 않았다) |
+| `GET /healthz`, `GET /v1/release` | 200. 엔진 `live`, 프롬프트 grounding-v5·resolution-v1. 바꾼 뒤 첫 요청은 7.8초(콜드 스타트로 보이지만 따로 재지 않았다). `/v1/release` 의 `commit` 은 `unknown` 이다(커밋 번호를 묶음에 넣지 않았다) |
+| `POST /v1/checks/grounding` (규칙 검사) | 200. `ungrounded`, 어긋난 값 `14일`·`5,000원` 둘 다 잡음 |
+| 토큰 없이 모델을 쓰는 요청 | 401 `token_required`. `use_llm=true` 근거 판정과 해결 판정 둘 다 |
+
+**확인하지 않은 것.** Lambda 에서 실제 모델 판정을 부르는 요청(토큰을 붙인 `use_llm=true`)은 보내지 않았다. 메모리 512MB·제한 시간 60초는 내가 추정한 값이고 재 본 값이 아니다. 동시에 요청이 몰릴 때의 동작, 인스턴스별로 따로 세는 시간당 요청 수·하루 비용 상한, CloudWatch 로그와 지출은 보지 않았다. 이 함수는 손으로 올린 묶음이라 `main` 의 평가 게이트와 자동 배포 밖에 있고, 코드를 바꾸면 다시 만들어 올려야 한다. 모델 키에는 Anthropic 콘솔의 지출 한도가 걸려 있어야 한다.
+
+`scripts/judge_smoke.py --url <주소>` 는 토큰을 건 배포에서 해결 판정이 토큰 없이 401 을 돌려주는 것을 통과로 본다. 토큰을 환경 변수 `BATONDESK_JUDGE_API_TOKEN` 에 두고 돌리면 그 값으로 해결 판정을 확인한다. 이 한 군데는 이번에 스크립트가 토큰을 건 배포를 몰랐던 것을 고친 것이다.
 
 ### Cloud Run (저장소 주인이 한다)
 
