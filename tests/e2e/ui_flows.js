@@ -442,6 +442,67 @@ async function run(name, viewport) {
   check(L("(h) 로그아웃: 다시 자기 것만"), afterLogout === 0);
   await otherContext.close();
 
+  // 음성 채널: 브라우저의 음성 인식·합성을 가짜로 바꿔 끼우고 입력칸 채우기, 보내기는 사람이, 답 읽어 주기, 미지원 브라우저를 본다.
+  const voicePage = await context.newPage();
+  watch(voicePage, "voice");
+  await voicePage.addInitScript(() => {
+    window.__spoken = [];
+    window.__recStarts = 0;
+    window.SpeechRecognition = class {
+      start() {
+        window.__recStarts += 1;
+        this.onstart && this.onstart();
+        setTimeout(() => {
+          this.onresult && this.onresult({ results: [[{ transcript: "배송비가" }]] });
+          this.onresult && this.onresult({ results: [[{ transcript: "배송비가 얼마예요?" }]] });
+          this.onend && this.onend();
+        }, 20);
+      }
+      stop() {}
+    };
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) {
+        this.text = text;
+      }
+    };
+    Object.defineProperty(window, "speechSynthesis", { value: { speak: (u) => window.__spoken.push(u.text), cancel() {} }, configurable: true });
+  });
+  await voicePage.goto(`${BASE}/chat?customer=C-1001`);
+  await voicePage.evaluate(() => sessionStorage.clear());
+  await voicePage.reload();
+  await voicePage.waitForSelector("#greeting");
+  check(L("(v) 음성: 지원하는 브라우저에서는 말하기 버튼·읽어 주기 스위치·안내가 보임"), (await voicePage.locator("#btn-mic").isVisible()) && (await voicePage.locator("#btn-speak").isVisible()) && (await voicePage.textContent("#voice-note")).includes("브라우저 제공사의 서버"));
+  await voicePage.fill("#input", "안녕하세요.");
+  await voicePage.click("#btn-mic");
+  await voicePage.waitForFunction(() => document.querySelector("#input").value.includes("얼마예요"));
+  check(L("(v) 음성: 말한 글이 입력칸의 기존 글 뒤에 채워지고 글자 수가 갱신됨"), (await voicePage.inputValue("#input")) === "안녕하세요. 배송비가 얼마예요?" && (await voicePage.textContent("#composer-count")).startsWith("17 "));
+  check(L("(v) 음성: 말한 뒤 자동으로 보내지 않음(대화에 고객 메시지가 없음)"), (await voicePage.locator("#chat-log .msg.customer").count()) === 0 && (await voicePage.evaluate(() => window.__recStarts)) === 1);
+  check(L("(v) 음성: 읽어 주기는 처음에 꺼져 있음"), (await voicePage.getAttribute("#btn-speak", "aria-pressed")) === "false");
+  await voicePage.click("#btn-speak");
+  check(L("(v) 음성: 읽어 주기 스위치가 켜짐으로 바뀜"), (await voicePage.getAttribute("#btn-speak", "aria-pressed")) === "true" && (await voicePage.textContent("#btn-speak")).includes("켜짐"));
+  await noHScroll(voicePage, L("음성 화면"));
+  await smallTargets(voicePage, L("음성 화면"));
+  await shot(voicePage, "60-voice", false);
+  await ask(voicePage, "무료배송으로 받은 상품을 단순변심으로 반품하면 배송비가 얼마인가요?");
+  const lastAi = (await voicePage.locator("#chat-log .msg.ai:not(#greeting) .bubble").last().textContent()).replace(/\s+/g, " ").trim();
+  const spoken = await voicePage.evaluate(() => window.__spoken);
+  check(L("(v) 음성: 켜 두면 새 AI 답을 읽어 줌(한 번, 답 내용 그대로)"), spoken.length === 1 && lastAi.startsWith(spoken[0].slice(0, 20)), JSON.stringify({ n: spoken.length, head: (spoken[0] || "").slice(0, 30) }));
+  await voicePage.reload();
+  await voicePage.waitForSelector("#btn-speak:not(.hidden)");
+  check(L("(v) 음성: 읽어 주기 선택이 새로 고침 뒤에도 남음"), (await voicePage.getAttribute("#btn-speak", "aria-pressed")) === "true");
+  const bare = await context.newPage();
+  watch(bare, "voice-off");
+  await bare.addInitScript(() => {
+    window.SpeechRecognition = undefined;
+    window.webkitSpeechRecognition = undefined;
+    window.SpeechSynthesisUtterance = undefined;
+  });
+  await bare.goto(`${BASE}/chat?customer=C-1001`);
+  await bare.waitForSelector("#greeting");
+  check(L("(v) 음성: 지원하지 않는 브라우저에서는 음성 버튼과 안내가 모두 숨겨짐"), !(await bare.locator("#btn-mic").isVisible()) && !(await bare.locator("#voice-row").isVisible()));
+  await voicePage.close();
+  await bare.close();
+
   // 문서 사이트(/docs): docs/ 의 마크다운을 그대로 보여 주는 화면. 위쪽 탭 + 왼쪽 목록 + 본문 + 오른쪽 목차 + 검색.
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const docs = await context.newPage();

@@ -26,9 +26,14 @@
           <div class="chat-banner hidden" id="chat-banner"></div>
           <form class="composer" id="composer" autocomplete="off">
             <textarea id="input" rows="1" placeholder="문의 내용을 입력하세요" aria-label="문의 내용"></textarea>
+            <button class="btn" type="button" id="btn-mic" aria-pressed="false">말하기</button>
             <button class="btn btn-primary" type="submit" id="btn-send">보내기</button>
           </form>
           <div class="composer-meta"><span id="composer-msg"></span><span class="num" id="composer-count">0 / 600</span></div>
+          <div class="voice-row hidden" id="voice-row">
+            <button class="btn btn-s" type="button" id="btn-speak" aria-pressed="false">답 읽어 주기: 꺼짐</button>
+            <p class="small muted" id="voice-note">말하기는 브라우저의 음성 인식을 씁니다. 브라우저 제공사의 서버로 소리가 보내질 수 있고, 이 서비스 서버에는 글자로 바뀐 내용만 갑니다. 입력칸에 채워진 글을 확인하고 직접 보내세요.</p>
+          </div>
           <p class="chat-keep hidden" id="chat-keep"></p>
         </section>
 

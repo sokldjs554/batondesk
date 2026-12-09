@@ -112,11 +112,12 @@
 | 항목 | 상태 |
 |---|---|
 | 백엔드, 에이전트(LangChain), 판정 API, 예시 주문 시스템 | 구현. 테스트 606건 통과(모델 대역 사용). 저장소를 쓰는 44건은 Postgres 에서도 한 번 더 돈다 |
-| 화면(고객·상담원·운영·위젯) | 구현. 브라우저 점검 294항목 통과(PC 1440×900, 모바일 390×844) |
+| 화면(고객·상담원·운영·위젯) | 구현. 브라우저 점검 314항목 통과(PC 1440×900, 모바일 390×844) |
 | 실제 모델 평가 | **실행함.** `claude-haiku-5-5`, GitHub Actions. 평가 실행 100건 이상([`eval-runs` 브랜치](https://github.com/sokldjs554/batondesk/tree/eval-runs/runs)). 그중 문서에 인용한 68건의 원자료가 `eval_results/runs/` 에 있음. 2026-11-26 까지의 25건은 모델 호출 6,547회, 추정 비용 합계 약 2.4달러였고, 그 뒤의 비용은 `docs/evaluation.md` 에 실행별로 적었다 |
 | 프롬프트 버전 비교 | **실행함.** 에이전트 v1\~v4, 근거 판정 v1\~v5 를 같은 문항으로 비교. **평가용에서 v4 는 v1 보다 통과율이 높지 않았다**(위 표). 에이전트 v5\~v12 는 고칠 문제마다 기준을 먼저 적고 개발용으로 쟀고(`docs/evaluation.md` 6.14\~6.28, 6.31), v11 과 지금 서비스인 v12 를 평가용으로 한 번씩 쟀다(6.29, 6.32). 근거 판정 v5 는 실제 실행에서 판정기가 막은 초안 44건을 읽고 만들었고, 돌리기 전에 정한 기준 다섯 개를 채운 뒤에 올렸다(첫 측정은 하나를 못 채워 올리지 않았다) — [평가 4.4](docs/evaluation.md) |
 | CI | [GitHub Actions](https://github.com/sokldjs554/batondesk/actions): 단위 테스트·화면 점검·이미지 빌드. 프롬프트·에이전트가 바뀌면 실제 모델 평가와 회귀 게이트, 판정기에 닿는 변경이면 두 판정 API 의 평가도. 게이트를 넘은 커밋만 Render·Vercel 에 배포한다. 게이트가 실제로 배포를 막은 커밋은 6개(2026-12-04 주입 차단 0.875, 12-08 형식 검사 실패·모델 키 오류 등, `docs/evaluation.md` 6.34). 모델 키가 없으면 평가를 건너뛰지 않고 실패한다 |
 | Sendbird Chat 연동 | 구현. Sendbird 앱의 채널에 봇으로 붙어 고객 글에 답한다. 재전송 중복 처리, 입력 중 표시, 스트리밍 전송(기본 꺼짐). 테스트 18건. 실제 Sendbird 앱에서 2026-12-02 에 2건, 12-08 에 3건 보내 답을 확인했다. 실제 서비스 사용자와는 연결하지 않았다([docs/sendbird.md](docs/sendbird.md)) |
+| 음성 채널(브라우저) | 구현(채팅 화면만). 말하기 버튼이 브라우저의 음성 인식으로 말을 입력칸에 채우고(보내기는 사람이 누름), "답 읽어 주기"를 켜면 AI 답을 브라우저의 음성 합성으로 읽는다. 서버는 소리를 받지 않는다. 가짜 음성 API 로만 시험했고 실제 마이크·브라우저 음성 엔진으로는 확인하지 못했다 — [docs/limitations.md](docs/limitations.md) |
 | 실제 모델이 만든 저장 상담 기록 | 8건 (`data/recordings/`). 키 없이 뜬 서버에서도 읽기 전용으로 볼 수 있음 |
 | 공개 데모 | **배포됨, 실제 모델 응답 확인**: <https://batondesk.onrender.com> (Render 무료. 2026-11-26 저장소 주인이 배포, 11-27 모델 키 입력). push 마다 `live-gate` 가 배포된 커밋·API·PC/모바일 화면을 검사하고 캡처를 `live-checks` 브랜치에 남긴다. 2026-11-27 검사에서 실제 모델에 보낸 문의 2건이 근거와 함께 답했다(6.0\~6.6초) |
 | 판정 API 서버리스 배포 | **배포됨 — <https://batondesk-judge.vercel.app>** (2026-12-02, 커밋 `4a27a45`). 판정 API 두 개만 Vercel Functions 로 올렸다(`api/`, `vercel.json`, `src/batondesk/judge_app.py`). 배포본에서 규칙 검사 4항목 통과, 모델 판정 1회 응답(1.5초). CI 는 판정 API 의존성만 설치한 환경에서 뜨는지 본다 — [docs/deploy-vercel.md](docs/deploy-vercel.md) |
@@ -167,7 +168,7 @@ ANTHROPIC_API_KEY=… batondesk serve             # 실제 모델
 
 ```bash
 pytest                                             # 테스트 606건 (BATONDESK_TEST_DATABASE_URL 이 있으면 Postgres 에서 44건 더)
-tests/e2e/run.sh                                   # 브라우저 화면 점검 294항목(서버 3종)
+tests/e2e/run.sh                                   # 브라우저 화면 점검 314항목(서버 3종)
 python -m batondesk.evals retrieval --split test   # 검색 평가
 docker build -t batondesk . && docker run -p 8000:8000 batondesk
 ```

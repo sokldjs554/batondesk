@@ -1,5 +1,6 @@
 // 고객 화면: 채팅, 출처 보기, 상담원 연결, 해결 여부 피드백, 데모 도구(예시 고객·장애 재현·실행 과정·저장된 기록).
 
+import { setupVoice } from "/static/voice.js";
 import { $, ApiError, ago, api, clear, el, exampleBadge, messageView, mountChrome, ms, put, sourceBadge, toast, traceView, won } from "/static/common.js";
 
 const MAX_CHARS = 600;
@@ -22,6 +23,7 @@ const state = {
 
 const log = $("#chat-log");
 const input = $("#input");
+let voice = null;
 
 const SCENARIOS = [
   {
@@ -190,6 +192,14 @@ function bind() {
     }
   });
   input.addEventListener("input", onInput);
+  voice = setupVoice({
+    input,
+    mic: $("#btn-mic"),
+    speakToggle: $("#btn-speak"),
+    row: $("#voice-row"),
+    onChange: onInput,
+    notify: setComposerMessage,
+  });
   $("#btn-new").addEventListener("click", () => startNew());
   $("#btn-handoff").addEventListener("click", requestHandoff);
   $("#btn-reset").addEventListener("click", resetSandbox);
@@ -516,6 +526,7 @@ async function send(raw, { retry = false } = {}) {
     setComposerMessage(`메시지는 ${MAX_CHARS}자까지 보낼 수 있습니다. 지금 ${text.length}자입니다.`);
     return;
   }
+  if (voice) voice.stop();
   dropStarters();
   log.querySelectorAll(".error-bubble").forEach((node) => node.parentElement.remove());
   if (!retry || !log.querySelector(".msg.customer.pending")) {
@@ -531,6 +542,7 @@ async function send(raw, { retry = false } = {}) {
     const result = await streamMessage(state.convId, text, (event) => setStatus(event.label));
     state.conv = result.conversation;
     sync(result.conversation.messages);
+    if (voice && result.message && result.message.role === "ai") voice.speakReply(result.message.text);
     if (result.standby) {
       startPolling();
     } else {

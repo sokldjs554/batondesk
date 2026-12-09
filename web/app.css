@@ -1747,6 +1747,24 @@ button.source-chip.tool:hover {
   font-size: var(--fs-xs);
 }
 
+/* 음성: 읽어 주기 스위치와 안내 */
+.voice-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 0 16px 10px;
+}
+
+.voice-row p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.composer .btn[aria-pressed="true"] {
+  font-weight: 600;
+}
+
 /* 입력창 아래 한 줄: 대화가 저장되고 언제 지워지는지 */
 .chat-keep {
   padding: 0 16px 12px;
