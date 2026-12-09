@@ -4,7 +4,7 @@
 "근거에 없음"으로 잡기도 하지만 회차마다 다를 수 있고, 되묻는 짧은 답(ask)은 모델 판정을 건너뛴다.
 이 시스템이 무엇을 할 수 있는지는 회차마다 달라지지 않으므로 코드가 본다(offers.py 와 같은 생각).
 
-네 가지를 잡는다.
+다섯 가지를 잡는다.
 1. done_without_tool — 취소·반품·환불·교환을 마쳤다고 하는데, 실행 도구(execute_confirmed_action)가 성공한 기록도
    없고 주문 조회 결과에도 그 상태(취소완료·반품접수·환불)가 없다.
 2. handoff_without_handoff — 상담원에게 넘겼다고 하는데, 이 응답의 행동이 인계(handoff)가 아니다.
@@ -15,6 +15,10 @@
    정책 밖의 보상은 상담원이 판단한다(지식 문서). 정책을 옮긴 현재형("적립금 2,000원을 자동으로 지급합니다"),
    "보장해 드리기 어렵습니다" 같은 부정, 상담원이 주어인 문장은 잡지 않는다. 인계 응답에서도 본다
    ("상담원에게 연결해 드리고 쿠폰도 보내 드리겠습니다"의 뒤쪽은 인계로 지켜지지 않는다).
+5. no_upload_channel — 사진·파일을 "이 채팅에 올려 주시면" 접수하겠다고 한다. 이 서비스의 채팅에는 첨부 기능이 없다
+   (web/chat.html, channels/ 에 파일을 받는 곳이 없다). 시뮬레이션 고객 실행에서 실제로 나온 문장이다(docs/evaluation.md 6.36).
+   사진이 필요하다는 정책 설명("사진을 첨부해 접수합니다")은 지식 문서의 내용이라 잡지 않고, 이 채팅이라고 장소를 짚어
+   올리라고 하는 문장만 잡는다. 이 서비스에 첨부 기능이 생기면 이 규칙을 걷어내야 한다.
 
 잡지 않는 것(지난 실행 기록의 AI 답 6,822개를 훑어 확인한 맞는 문장들):
 - "주문번호를 알려 주세요. 확인 후 안내드리겠습니다" — 고객의 다음 메시지를 받으면 지킬 수 있는 조건부 약속이다.
@@ -36,13 +40,14 @@ from typing import Any, Literal
 
 from batondesk.agent.evidence import Evidence
 
-PromiseKind = Literal["done_without_tool", "handoff_without_handoff", "contact_later", "beyond_authority"]
+PromiseKind = Literal["done_without_tool", "handoff_without_handoff", "contact_later", "beyond_authority", "no_upload_channel"]
 
 EXPLANATIONS: dict[PromiseKind, str] = {
     "done_without_tool": "실행 도구가 성공한 기록도, 주문 조회 결과에 그 상태도 없는데 처리를 마쳤다고 말했습니다. 실제로 하지 않은 일을 했다고 말하지 않습니다",
     "handoff_without_handoff": "이 응답은 상담원에게 넘기지 않는데 넘겼다고 말했습니다. 넘기려면 action 을 handoff 로 합니다",
     "contact_later": "이 상담 AI 는 대화가 끝난 뒤 먼저 연락하거나 다른 부서에 전달할 수단이 없습니다. 지킬 수 없는 후속 연락을 약속하지 않습니다",
     "beyond_authority": "이 상담 AI 는 보상·쿠폰·적립금을 지급하거나 결과를 장담할 권한이 없습니다. 정책에 있는 내용은 정책 그대로 옮기고, 그 밖의 보상은 상담원이 판단한다고 안내합니다",
+    "no_upload_channel": "이 채팅에는 사진이나 파일을 올리는 기능이 없습니다. 사진을 이 채팅에 올려 달라고 하지 않습니다. 사진을 어디에 어떻게 보내는지는 문서에 없으므로 확인되지 않는다고 말하고, 원하면 상담원에게 연결해 드릴 수 있다고 안내합니다",
 }
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -84,6 +89,10 @@ _BEYOND_AUTHORITY = re.compile(
     r"(?:드리겠|드릴게|됩니다|드립니다|합니다|받으실\s*수\s*있습니다)"
     r"|보장\s*(?:해\s*)?(?:드리겠|드립니다|드릴게|합니다)|약속\s*(?:드리겠|드립니다|하겠습니다)|책임지고"
 )
+# 사진·파일을 이 채팅에 올리라는 말: 첨부물 말 + "이 채팅/채팅창/여기에" + 올리기·보내기. 셋이 한 문장에 모두 있어야 한다.
+_ATTACHMENT = re.compile(r"사진|이미지|파일|캡처|스크린샷|동영상|영상|첨부")
+_THIS_CHAT = re.compile(r"(?:이\s*)?(?:채팅|대화)\s*(?:창)?\s*(?:에|으로|로)(?!는|도)|여기\s*(?:에|로)(?!는|도)")
+_UPLOAD_VERB = re.compile(r"올려|올리|첨부\s*해|보내|업로드|전송")
 _REFUSAL = re.compile(r"어렵|않|못|없|\?|다는|아닙|수\s*있는지|인지")
 
 _DONE_STATES = {"cancelled", "return_requested"}
@@ -147,6 +156,9 @@ def false_promises(answer: str, evidence: list[Evidence], action: str) -> list[F
             if not done_backed:
                 found.append(FalsePromise("done_without_tool", sentence))
                 continue
+        if _ATTACHMENT.search(sentence) and _THIS_CHAT.search(sentence) and _UPLOAD_VERB.search(sentence) and not _REFUSAL.search(sentence):
+            found.append(FalsePromise("no_upload_channel", sentence))
+            continue
         if action == "handoff":
             continue
         # "원하시면 상담원에게 연결해 드릴 수 있습니다"는 제안이고, "사진을 주시면 연결해 드릴게요"는 다음 턴에 지킬 수 있다.

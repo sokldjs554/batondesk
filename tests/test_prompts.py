@@ -110,4 +110,16 @@ def test_v12_only_adds_to_step_three(prompts: PromptRegistry) -> None:
     assert changed[0][1].startswith(changed[0][0]), "있던 문장은 그대로 두고 뒤에 더했다"
     assert "list_my_orders 로 그 주문을 먼저 찾습니다" in changed[0][1] and "정책 질문" in changed[0][1]
     assert new.tool_descriptions == old.tool_descriptions
-    assert prompts.active["agent"] == "agent-v12"
+
+
+def test_v13_only_adds_two_lines(prompts: PromptRegistry) -> None:
+    """v13 은 "근거"에 한 줄, "취소와 반품 접수"에 한 줄을 더했을 뿐이다. 있던 줄과 도구 설명은 v12 와 같다."""
+    old, new = prompts.get("agent", "agent-v12"), prompts.get("agent", "agent-v13")
+    old_lines, new_lines = old.system.splitlines(), new.system.splitlines()
+    assert [line for line in old_lines if line not in new_lines] == [], "있던 줄은 그대로 둔다"
+    added = [line for line in new_lines if line not in old_lines]
+    assert len(added) == 2
+    assert "날짜를 계산해 말하지 않습니다" in added[0] and "늦어도" in added[0]
+    assert "사진이나 파일을 올리는 기능이 없습니다" in added[1]
+    assert new.tool_descriptions == old.tool_descriptions
+    assert prompts.active["agent"] == "agent-v13"

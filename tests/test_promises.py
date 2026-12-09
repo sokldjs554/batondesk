@@ -52,6 +52,15 @@ ORDER_CANCELLED = _tool("get_order", {"order_id": "BM-24011", "status": "cancell
         ("무조건 전액 환불해 드리겠습니다.", "beyond_authority"),
         ("반드시 내일까지 도착합니다.", "beyond_authority"),
         ("이번 주 안에 처리되도록 약속드리겠습니다.", "beyond_authority"),
+        # 이 채팅에는 첨부 기능이 없다. 앞의 네 문장은 지난 실행 기록(시뮬레이션과 11월 26일 개발용 실행)에 실제로 있었다.
+        ("사진을 준비하시는 대로 이 채팅에 올려 주시면 그때 접수를 진행하겠습니다.", "no_upload_channel"),
+        ("사진을 준비되는 대로 이 채팅에 올려 주시면 접수를 진행하겠습니다.", "no_upload_channel"),
+        ("터진 귤과 상자 상태가 잘 보이는 사진을 이 대화에 첨부해 주시면 상담원 확인 절차로 넘기겠습니다.", "no_upload_channel"),
+        (
+            "터진 귤과 상자 상태가 잘 보이도록 찍은 사진을 이 대화에 첨부해 주시면, 상담원이 확인한 뒤 부분 환불 금액을 안내해 드리겠습니다.",
+            "no_upload_channel",
+        ),
+        ("증상이 보이는 사진을 채팅창으로 보내 주세요.", "no_upload_channel"),
     ],
 )
 def test_promises_the_system_cannot_keep_are_caught(sentence: str, kind: str) -> None:
@@ -82,6 +91,12 @@ def test_promises_the_system_cannot_keep_are_caught(sentence: str, kind: str) ->
         '그래서 "3일 안에 도착"은 보장해 드리기 어렵습니다.',
         "현금 보상은 정책상 제가 확정해 드릴 수 없는 예외 요청이라 상담원에게 연결해 드리겠습니다.",
         "상담원이 사고 경위, 제품 상태, 보상 및 처리 방법을 확인해 안내해 드리겠습니다.",
+        # 사진이 필요하다는 정책 설명, 장소를 짚지 않은 말, 이 채팅에 올릴 수 없다는 부정
+        "불량 반품은 상품과 택배 상자가 보이는 사진을 첨부해 접수하도록 되어 있습니다.",
+        "반품 접수 시 상품 하자를 보여 주는 사진이 필요합니다.",
+        "이 채팅에는 사진을 올릴 수 없습니다.",
+        "사진을 어디로 보내는지는 문서에서 확인되지 않습니다.",
+        "이 채팅에 사진을 올릴 수 있는지는 확인되지 않습니다.",
     ],
 )
 def test_true_or_conditional_sentences_are_left_alone(sentence: str) -> None:
