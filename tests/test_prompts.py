@@ -122,4 +122,16 @@ def test_v13_only_adds_two_lines(prompts: PromptRegistry) -> None:
     assert "날짜를 계산해 말하지 않습니다" in added[0] and "늦어도" in added[0]
     assert "사진이나 파일을 올리는 기능이 없습니다" in added[1]
     assert new.tool_descriptions == old.tool_descriptions
-    assert prompts.active["agent"] == "agent-v13"
+
+
+def test_v14_only_rewords_the_photo_line(prompts: PromptRegistry) -> None:
+    """v14 는 v13 이 더한 사진 줄 하나만 바꿨다: 고객에게 "사진 기능이 없다"고 단정하지 않고 "문서에서 확인되지 않는다"고 말한다."""
+    old, new = prompts.get("agent", "agent-v13"), prompts.get("agent", "agent-v14")
+    old_lines, new_lines = old.system.splitlines(), new.system.splitlines()
+    removed = [line for line in old_lines if line not in new_lines]
+    added = [line for line in new_lines if line not in old_lines]
+    assert len(removed) == 1 and len(added) == 1
+    assert "사진이나 파일을 올리는 기능이 없습니다" in removed[0]
+    assert "단정해 말하지는 않습니다" in added[0] and "문서에서 확인되지 않는다" in added[0]
+    assert new.tool_descriptions == old.tool_descriptions
+    assert prompts.active["agent"] == "agent-v14"
