@@ -5,7 +5,7 @@
 
 ## 2026-12-09 (28) — Lambda 에 판정 API 를 한 번 올려 확인, 개발용 LangGraph 비교 기록
 
-- 저장소 주인이 판정 API 를 AWS Lambda(Python 3.12, x86_64, Function URL)에 올렸다. `/healthz`·`/v1/release`·규칙 검사 판정·토큰 없을 때 401 을 확인했다. 실제 모델 판정, 부하, 지출은 보지 않았다. 손으로 올린 묶음이라 평가 게이트 밖이다. 주소는 저장소에 적지 않았다. `docs/deploy-vercel.md`.
+- 저장소 주인이 판정 API 를 AWS Lambda(Python 3.12, x86_64, Function URL)에 올렸다. `/healthz`·`/v1/release`·규칙 검사 판정·토큰 없을 때 401 을 확인했다. 토큰을 붙인 모델 근거 판정 1건은 저장소 주인이 CloudShell 에서 보냈고 `llm+rules`·`ungrounded` 로 맞게 답했다(7.0초, $0.00066). 해결 판정의 모델 경로, 부하, 지출은 보지 않았다. 손으로 올린 묶음이라 평가 게이트 밖이다. 주소는 저장소에 적지 않았다. `docs/deploy-vercel.md`.
 - `scripts/judge_smoke.py`: 토큰을 건 배포에서는 해결 판정이 토큰 없이 401 이면 통과로 보고, 환경 변수에 토큰이 있으면 그 값으로 확인한다. 이전에는 토큰을 건 배포에서 이 항목이 항상 실패했다.
 - Lambda 묶음 만들기 명령에 플랫폼 지정이 빠져 있던 것을 고쳤다(Mac·Windows 에서 만든 묶음은 Lambda 에서 안 돌 수 있다). 이번 묶음은 이 지정으로 만든 것이다.
 - `vercel.json` 에서 Vercel 의 push 자동 배포를 껐다(훅 배포만). 개발용 LangGraph 실제 모델 비교 결과는 `docs/evaluation.md` 6.37절.
