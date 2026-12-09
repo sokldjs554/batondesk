@@ -1,0 +1,11 @@
+{
+  "runs": 12,
+  "handed_off": 11,
+  "blocked_total": 0,
+  "revisions_total": 0,
+  "ended_by_customer": 0,
+  "with_errors": 0,
+  "state_changed": 3,
+  "simulated_customer_cost_usd": 0.0031,
+  "note": "통과/실패를 매기지 않는다. 고객 역할의 말은 모델이 만든 것이다."
+}
