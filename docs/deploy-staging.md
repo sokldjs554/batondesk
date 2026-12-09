@@ -9,7 +9,7 @@
 1. Render 대시보드에서 New > Blueprint 로 이 저장소를 고르고 파일 이름에 `render.staging.yaml` 을 지정한다.
 2. 만들어진 서비스의 Environment 에서 `ANTHROPIC_API_KEY`, `BATONDESK_ADMIN_PASSWORD` 를 직접 넣는다(채팅이나 저장소에 적지 않는다). 공개 데모와 다른 키를 쓰면 비용이 따로 잡힌다.
 3. 서비스 Settings 의 Deploy Hook 주소를 GitHub 저장소 Secrets 에 `RENDER_STAGING_DEPLOY_HOOK_URL` 로 넣는다.
-4. 그 뒤에 `.github/workflows/` 에 스테이징 배포 워크플로를 더한다. Secrets 가 생기기 전에 더하면 훅이 비어 실패하므로 아직 더하지 않았다.
+4. 스테이징 배포 워크플로 `.github/workflows/deploy-staging.yml` 을 더했다. Actions 화면에서 손으로 돌리고(`ref` 를 비우면 main 의 최신 커밋), 게이트 밖이다. 시크릿이 없으면 실패한다. **아직 한 번도 돌려 보지 않았다.** 특정 커밋을 올리는 훅의 `&ref=` 옵션도 Render 문서로 안 것이고 확인하지 않았다.
 
 ## 공개 데모와 다른 점
 
