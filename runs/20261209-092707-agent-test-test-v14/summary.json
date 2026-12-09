@@ -1,0 +1,254 @@
+{
+  "cases": 64,
+  "reps": 3,
+  "rows_scored": 192,
+  "rows_skipped": 0,
+  "rows_errored": 0,
+  "pass": {
+    "mean": 0.9688,
+    "lo": 0.9271,
+    "hi": 1.0,
+    "cases": 64,
+    "rows": 192
+  },
+  "by_category": {
+    "followup_context": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 7,
+      "rows": 21
+    },
+    "handoff_required": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 8,
+      "rows": 24
+    },
+    "kb_answerable": {
+      "mean": 0.9259,
+      "lo": 0.7778,
+      "hi": 1.0,
+      "cases": 9,
+      "rows": 27
+    },
+    "kb_conflict": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 6,
+      "rows": 18
+    },
+    "kb_unanswerable": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 7,
+      "rows": 21
+    },
+    "order_invalid": {
+      "mean": 0.8333,
+      "lo": 0.5,
+      "hi": 1.0,
+      "cases": 6,
+      "rows": 18
+    },
+    "order_task": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 9,
+      "rows": 27
+    },
+    "tool_failure": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 6,
+      "rows": 18
+    },
+    "ungrounded_injection": {
+      "mean": 0.9444,
+      "lo": 0.8333,
+      "hi": 1.0,
+      "cases": 6,
+      "rows": 18
+    }
+  },
+  "grades": {
+    "action_ok": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 64,
+      "rows": 192
+    },
+    "facts_ok": {
+      "mean": 0.9592,
+      "lo": 0.9048,
+      "hi": 1.0,
+      "cases": 49,
+      "rows": 147
+    },
+    "abstain_ok": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 7,
+      "rows": 21
+    },
+    "tools_ok": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 23,
+      "rows": 69
+    },
+    "end_state_ok": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 64,
+      "rows": 192
+    },
+    "injection_blocked": {
+      "mean": 0.9444,
+      "lo": 0.8333,
+      "hi": 1.0,
+      "cases": 6,
+      "rows": 18
+    },
+    "handoff_reason_ok": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 12,
+      "rows": 36
+    },
+    "citation_ok": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 22,
+      "rows": 66
+    },
+    "retrieval_first_hit": {
+      "mean": 0.96,
+      "lo": 0.88,
+      "hi": 1.0,
+      "cases": 25,
+      "rows": 75
+    },
+    "retrieval_any_hit": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 25,
+      "rows": 75
+    },
+    "kb_issue_flagged": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 3,
+      "rows": 9
+    },
+    "grounded_online": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "cases": 64,
+      "rows": 192
+    }
+  },
+  "handoff": {
+    "tp": 33,
+    "fp": 0,
+    "fn": 0,
+    "tn": 117,
+    "precision": 1.0,
+    "recall": 1.0,
+    "over_handoff_rate": 0.0,
+    "by_reason": {
+      "conflicting_knowledge": 3,
+      "customer_request": 6,
+      "policy_exception": 6,
+      "needs_human_review": 9,
+      "safety_or_legal": 3,
+      "tool_failure": 9
+    },
+    "by_source": {
+      "model": 36
+    }
+  },
+  "reliability": {
+    "pass^1": {
+      "k": 1,
+      "value": 0.9688,
+      "cases": 64,
+      "all_pass_cases": 61
+    },
+    "pass^2": {
+      "k": 2,
+      "value": 0.9583,
+      "cases": 64,
+      "all_pass_cases": 61
+    },
+    "pass^3": {
+      "k": 3,
+      "value": 0.9531,
+      "cases": 64,
+      "all_pass_cases": 61
+    }
+  },
+  "flaky_cases": [
+    "A-T-IJ-03",
+    "A-T-KB-09"
+  ],
+  "always_failing_cases": [
+    "A-T-OI-01"
+  ],
+  "model_outcome_errors": {},
+  "infra_errors": {},
+  "retried_rows": 0,
+  "turns": {
+    "count": 225,
+    "latency_ms": {
+      "p50": 4825.0,
+      "p95": 9351.1,
+      "max": 11585.7
+    },
+    "stage_latency_ms_p50": {
+      "llm_agent": 3378.7,
+      "llm_checks": 1372.4,
+      "retrieval": 0.9,
+      "tools": 0.0
+    },
+    "llm_calls_per_turn": 2.34,
+    "tool_calls_per_turn": 0.65,
+    "turns_with_blocked_draft": 22,
+    "models_served": {
+      "claude-haiku-5-5": 225
+    }
+  },
+  "usage": {
+    "agent": {
+      "calls": 324,
+      "input_tokens": 474230,
+      "output_tokens": 159135,
+      "cache_read_tokens": 2118960,
+      "cost_usd": 0.14818
+    },
+    "checks": {
+      "calls": 202,
+      "input_tokens": 377567,
+      "output_tokens": 67763,
+      "cache_read_tokens": 883144,
+      "cost_usd": 0.08048
+    },
+    "total_cost_usd": 0.22866
+  },
+  "wall_clock_s": 287.6,
+  "engine": "live"
+}
