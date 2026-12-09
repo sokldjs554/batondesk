@@ -7,5 +7,10 @@
       "excludeFiles": "{web,kb,data,eval_results,tests,docs,scripts,var,reports,research_notes}/**"
     }
   },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }],
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  }
 }

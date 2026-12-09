@@ -73,6 +73,8 @@ Vercel·AWS Lambda·GCP Cloud Functions 는 요청이 많아지면 인스턴스�
 3. 그 뒤 `deploy` 워크플로가 게이트를 통과한 커밋에서 Render 훅 다음에 이 훅을 부른다(`.github/workflows/deploy.yml`). 시크릿이 없으면 알림만 남기고 넘어간다.
 4. 훅으로 배포되는 것을 한 번 확인한 뒤 `vercel.json` 에 `"git": {"deploymentEnabled": {"main": false}}` 를 넣어 Vercel 의 push 자동 배포를 끈다. 이 순서를 지키지 않으면 판정 API 가 새 커밋을 받지 못한다.
 
+이 저장소의 상태(2026-12-09): `deploy` 실행 로그에 `Vercel Deploy Hook → 201` 이 찍히는 것을 확인했고, 그 뒤 `vercel.json` 에 위 설정을 넣었다. 이 설정을 넣은 커밋이 훅으로 실제 배포되는지는 다음 `deploy` 실행에서 다시 확인한다.
+
 훅은 부르는 순간의 `main` 머리를 배포한다. `deploy` 는 그사이 `main` 에 더 새 커밋이 올라왔으면 배포하지 않으므로(그 커밋이 자기 게이트를 지난 뒤 배포된다) 게이트를 지나지 않은 커밋이 올라가지는 않는다. 다만 판단과 훅 호출 사이의 몇 초 안에 새 커밋이 올라오면 그 커밋이 먼저 배포될 수 있다.
 
 ### 4. 확인과 배포 검사 연결
