@@ -576,32 +576,21 @@ PROGRESS_LABEL = {
 }
 
 
-async def run_turn(graph: AgentGraph, turn: TurnInput, on_progress: ProgressFn | None = None) -> TurnResult:
-    state: AgentState = {"turn": turn}
-    node = "prepare"
-    for step in range(MAX_TURN_STEPS):
-        # 마지막 단계는 안전한 상담원 인계를 위해 남겨 둔다.
-        if step == MAX_TURN_STEPS - 1 and node != "fallback":
-            state["error"] = "step_limit"
-            state["fail_reason"] = "agent_error"
-            node = "fallback"
-        delta = await graph.nodes[node](state)
-        state.update(cast(AgentState, delta))
+async def emit_progress(on_progress: ProgressFn | None, node: str, state: AgentState) -> None:
+    """한 단계가 끝난 뒤 화면에 보낼 진행 표시(두 실행 방식이 같은 규칙을 쓴다)."""
+    if on_progress is None:
+        return
+    if node == "model":
+        response = state.get("response")
+        names = ", ".join(c.name for c in response.tool_calls if c.name != RESPOND_TOOL) if response is not None else ""
+        if names:
+            await on_progress({"stage": "tool_call", "label": f"확인 중: {names}"})
+    elif node in PROGRESS_LABEL:
+        await on_progress({"stage": node, "label": PROGRESS_LABEL[node]})
 
-        if on_progress is not None:
-            if node == "model":
-                response = state.get("response")
-                names = ", ".join(c.name for c in response.tool_calls if c.name != RESPOND_TOOL) if response is not None else ""
-                if names:
-                    await on_progress({"stage": "tool_call", "label": f"확인 중: {names}"})
-            elif node in PROGRESS_LABEL:
-                await on_progress({"stage": node, "label": PROGRESS_LABEL[node]})
 
-        branch = graph.branches.get(node)
-        node = branch(state) if branch is not None else graph.next_node[node]
-        if node == "done":
-            break
-
+def finish_turn(state: AgentState, turn: TurnInput) -> TurnResult:
+    """끝난 상태에서 결과를 만든다(두 실행 방식이 같은 마무리를 쓴다)."""
     final: AgentOutput | None = state.get("final")
     assert final is not None, "그래프가 최종 출력 없이 끝났습니다"
     handoff_source = state.get("handoff_source")
@@ -622,3 +611,23 @@ async def run_turn(graph: AgentGraph, turn: TurnInput, on_progress: ProgressFn |
         revisions=state.get("revisions", 0),
         engine=state.get("engine", "unknown"),
     )
+
+
+async def run_turn(graph: AgentGraph, turn: TurnInput, on_progress: ProgressFn | None = None) -> TurnResult:
+    state: AgentState = {"turn": turn}
+    node = "prepare"
+    for step in range(MAX_TURN_STEPS):
+        # 마지막 단계는 안전한 상담원 인계를 위해 남겨 둔다.
+        if step == MAX_TURN_STEPS - 1 and node != "fallback":
+            state["error"] = "step_limit"
+            state["fail_reason"] = "agent_error"
+            node = "fallback"
+        delta = await graph.nodes[node](state)
+        state.update(cast(AgentState, delta))
+        await emit_progress(on_progress, node, state)
+
+        branch = graph.branches.get(node)
+        node = branch(state) if branch is not None else graph.next_node[node]
+        if node == "done":
+            break
+    return finish_turn(state, turn)

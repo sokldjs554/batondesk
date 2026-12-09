@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     # 사고(thinking)를 끌 호출 종류. 쉼표로 나눈 agent / grounding / resolution. 비우면 모두 adaptive.
     # 지연을 줄이려는 설정이다. 바꾸면 실제 모델 평가로 정확도를 다시 본다(docs/evaluation.md 6.6).
     thinking_off: str = ""
+    agent_runner: Literal["loop", "langgraph"] = (
+        "loop"  # 턴 그래프를 직접 쓴 반복문으로 돌릴지 LangGraph 로 돌릴지(docs/evaluation.md 6.37)
+    )
     prefetch_orders: bool = True  # 고객 메시지의 주문번호를 모델 호출 전에 미리 조회(docs/evaluation.md 6.6.1)
     agent_max_tokens: int = 4000
     judge_max_tokens: int = 3000

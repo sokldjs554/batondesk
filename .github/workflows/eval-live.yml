@@ -64,6 +64,11 @@ on:
       judge_model:
         description: "판정 모델"
         default: "claude-haiku-5-5"
+      agent_runner:
+        description: "턴 실행기 (loop = 직접 쓴 반복문, langgraph = LangGraph)"
+        type: choice
+        options: [loop, langgraph]
+        default: loop
       agent_effort:
         description: "에이전트 effort"
         type: choice
@@ -106,6 +111,7 @@ env:
   BATONDESK_AGENT_MODEL: ${{ inputs.agent_model || 'claude-haiku-5-5' }}
   BATONDESK_JUDGE_MODEL: ${{ inputs.judge_model || 'claude-haiku-5-5' }}
   BATONDESK_AGENT_EFFORT: ${{ inputs.agent_effort || 'low' }}
+  BATONDESK_AGENT_RUNNER: ${{ inputs.agent_runner || 'loop' }}
   BATONDESK_GROUNDING_MODE: ${{ inputs.grounding_mode || 'block' }}
   BATONDESK_THINKING_OFF: ${{ inputs.thinking_off }}
   BATONDESK_PREFETCH_ORDERS: ${{ inputs.prefetch_orders || 'true' }}

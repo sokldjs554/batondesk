@@ -32,8 +32,18 @@ SUPPORTED = {"claims": [{"claim": "c", "label": "supported", "evidence_ids": ["K
 CONTRADICTED = {"claims": [{"claim": "14일 이내 반품", "label": "contradicted", "evidence_ids": ["K1"], "reason": "근거는 7일"}]}
 
 
+@pytest.fixture(params=["loop", "langgraph"])
+def runner(request: pytest.FixtureRequest):  # type: ignore[no-untyped-def]
+    """이 파일의 모든 시험을 직접 쓴 반복문과 LangGraph 실행기 둘 다로 돌린다."""
+    if request.param == "loop":
+        return run_turn
+    from batondesk.agent.lg import run_turn_langgraph
+
+    return run_turn_langgraph
+
+
 @pytest.fixture
-def run(executor: ToolExecutor, prompts: PromptRegistry, llm: QueueLLM):  # type: ignore[no-untyped-def]
+def run(executor: ToolExecutor, prompts: PromptRegistry, llm: QueueLLM, runner):  # type: ignore[no-untyped-def]
     async def _run(
         text: str,
         *,
@@ -50,7 +60,7 @@ def run(executor: ToolExecutor, prompts: PromptRegistry, llm: QueueLLM):  # type
             "conv", len(history or []) // 2 + 1, customer, "김하늘", "test", FIXED_NOW, history or [], text,
             pool if pool is not None else EvidencePool(), inject_draft=inject_draft,
         )  # fmt: skip
-        return await run_turn(graph, turn, on_progress)
+        return await runner(graph, turn, on_progress)
 
     return _run
 

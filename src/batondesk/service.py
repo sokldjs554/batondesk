@@ -318,7 +318,12 @@ class SupportService:
         graph, config = self._graph()
         started_at = utcnow()
         started = time.perf_counter()
-        result = await run_turn(graph, turn, on_progress)
+        if self.settings.agent_runner == "langgraph":
+            from batondesk.agent.lg import run_turn_langgraph  # langgraph 는 고를 때만 불러온다
+
+            result = await run_turn_langgraph(graph, turn, on_progress)
+        else:
+            result = await run_turn(graph, turn, on_progress)
         latency_ms = round((time.perf_counter() - started) * 1000, 1)
 
         record = self._turn_record(result, config, started_at, latency_ms)
@@ -406,6 +411,7 @@ class SupportService:
                 "stage_latency_ms": {k: round(v, 1) for k, v in stage.items()},
                 "fresh_evidence_ids": result.fresh_evidence_ids,
                 "cited": result.output.citations,
+                "runner": self.settings.agent_runner,
             },
         }
 

@@ -16,9 +16,13 @@
 
 ## 한 턴의 상태 전이
 
-한 턴은 `src/batondesk/agent/graph.py` 의 `run_turn` 이 도는 **직접 쓴 비동기 루프**다. 그래프 라이브러리를 쓰지 않는다. 단계 함수와 다음 단계는 `build_agent_graph` 가 돌려주는 표 세 개(`nodes`, `next_node`, `branches`)에 있고, 루프는 단계를 실행한 뒤 그 표에서 다음 단계를 고른다. 아래 그림은 그 표를 손으로 옮긴 것이다. 2026-12-08 에 코드의 전이와 하나씩 대조했다.
+한 턴은 `src/batondesk/agent/graph.py` 의 `run_turn` 이 도는 **직접 쓴 비동기 루프**다. 기본 실행기는 그래프 라이브러리를 쓰지 않는다(`BATONDESK_AGENT_RUNNER=langgraph` 로 고르는 선택 실행기는 같은 표를 LangGraph `StateGraph` 에 얹어 돌린다, 아래 "LangGraph 선택 실행기"). 단계 함수와 다음 단계는 `build_agent_graph` 가 돌려주는 표 세 개(`nodes`, `next_node`, `branches`)에 있고, 루프는 단계를 실행한 뒤 그 표에서 다음 단계를 고른다. 아래 그림은 그 표를 손으로 옮긴 것이다. 2026-12-08 에 코드의 전이와 하나씩 대조했다.
 
 > 2026-12-01 까지는 LangGraph 로 돌렸고 이 그림도 그때 라이브러리가 그려 준 것에서 시작했다. 그날 턴 실행을 직접 쓴 루프로 바꿨는데(`docs/design-decisions.md` D1) 이 문서의 설명은 2026-12-08 까지 옛 문장으로 남아 있었다. 단계와 전이는 그대로다.
+
+### LangGraph 선택 실행기
+
+`src/batondesk/agent/lg.py` 의 `run_turn_langgraph` 는 위 표 세 개(`nodes`, `next_node`, `branches`)를 그대로 LangGraph `StateGraph` 의 노드와 조건부 간선으로 옮겨 돌린다. 노드 함수, 분기, 진행 표시, 마무리(`finish_turn`)는 반복문과 같은 코드를 쓰고, 60단계 제한은 노드 래퍼가 같은 규칙으로 지킨다. `BATONDESK_AGENT_RUNNER=langgraph` 로 고를 때만 불러오고(기본은 `loop`), 턴 기록의 `detail.runner` 에 어느 쪽으로 돌았는지 남는다. 같은 결과를 내는지는 `tests/test_agent_graph.py`(모든 시험이 두 실행기로 돈다)와 `tests/test_langgraph_runner.py`(서비스 전체, 개발용 문항, 규칙 엔진 대역)로 맞췄고, 실제 모델로는 `docs/evaluation.md` 6.37절에서 쟀다. 서비스의 기본값은 바꾸지 않았다.
 
 ```mermaid
 graph TD

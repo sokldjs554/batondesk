@@ -13,6 +13,7 @@ dependencies = [
   "fastapi>=0.115",
   "uvicorn[standard]>=0.30",
   "langchain[anthropic]>=1.5,<2",
+  "langgraph>=1.2,<2",  # 선택 실행기(BATONDESK_AGENT_RUNNER=langgraph). langchain 이 가져오는 간접 의존성이기도 하다
   "kiwipiepy>=0.20",
   "pydantic>=2.7",
   "pydantic-settings>=2.3",
