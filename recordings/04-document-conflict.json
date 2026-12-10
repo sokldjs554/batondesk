@@ -2,13 +2,13 @@
  "title": "문서끼리 내용이 다를 때 — 현행 정책 기준으로 답변",
  "provenance": {
   "kind": "실제 모델 호출 기록",
-  "recorded_at": "2026-11-26T12:58:28+00:00",
+  "recorded_at": "2026-12-10T06:19:15+00:00",
   "agent_model": "claude-haiku-5-5",
   "judge_model": "claude-haiku-5-5",
-  "agent_prompt": "agent-v4",
-  "agent_prompt_sha256": "8fbbd864a03e",
-  "git_sha": "f22724ea69dc4d9cae4e432db478472b67053ed8",
-  "run_url": "https://github.com/sokldjs554/batondesk/actions/runs/45824425001",
+  "agent_prompt": "agent-v15",
+  "agent_prompt_sha256": "34930bec1d63",
+  "git_sha": "dcb2ccddb7682e974831a4ff3d78d318bb98c493",
+  "run_url": "https://github.com/sokldjs554/batondesk/actions/runs/48486162357",
   "example_clock": "2026-11-20T10:00:00+09:00",
   "order_system_fault": "none",
   "customer_messages": "스크립트에 정해 둔 글",
@@ -16,15 +16,15 @@
  },
  "export": {
   "conversation": {
-   "id": "conv_bbd586f74b31",
+   "id": "conv_c0caa0d60784",
    "customer_id": "C-1001",
    "customer_name": "김하늘",
    "channel": "web",
    "sandbox_id": "record-04-document-conflict",
    "status": "open",
    "source": "live",
-   "created_at": "2026-11-26T12:58:19.878+00:00",
-   "updated_at": "2026-11-26T12:58:28.393+00:00",
+   "created_at": "2026-12-10T06:19:05.876+00:00",
+   "updated_at": "2026-12-10T06:19:15.755+00:00",
    "turn_count": 1,
    "evidence": [
     {
@@ -43,8 +43,9 @@
       "effective_to": null,
       "in_effect": true,
       "query": "35,000원짜리 하나 주문하려는데 무료배송 맞죠? FAQ에는 3만 원 이상이면 무료라고 돼 있던데요.",
-      "score": 0.03252,
-      "expanded_from": null
+      "score": 0.03279,
+      "expanded_from": null,
+      "cited": true
      }
     },
     {
@@ -63,7 +64,7 @@
       "effective_to": null,
       "in_effect": true,
       "query": "35,000원짜리 하나 주문하려는데 무료배송 맞죠? FAQ에는 3만 원 이상이면 무료라고 돼 있던데요.",
-      "score": 0.03252,
+      "score": 0.03226,
       "expanded_from": null,
       "cited": true
      }
@@ -71,45 +72,25 @@
     {
      "id": "K3",
      "kind": "kb",
-     "title": "주문 취소 › 부분 취소 (정책 · 현행 (2026-03-01부터))",
-     "text": "한 주문에서 일부 상품만 취소할 수 있습니다. 남은 상품의 결제금액 합계가 무료배송 기준에 못 미치게 되면 환불 금액에서 배송비 3,000원을 뺍니다.",
+     "title": "적립금 안내 › 사용 기준 (정책 · 현행 (2026-03-01부터))",
+     "text": "적립금은 1,000원 이상 모였을 때부터 쓸 수 있고, 배송비 결제에는 쓸 수 없습니다.",
      "turn_seq": 1,
      "meta": {
-      "chunk_id": "order-cancel#3",
-      "doc_id": "order-cancel",
-      "doc_title": "주문 취소",
-      "heading": "부분 취소",
+      "chunk_id": "membership-points#2",
+      "doc_id": "membership-points",
+      "doc_title": "적립금 안내",
+      "heading": "사용 기준",
       "doc_type": "policy",
       "effective_from": "2026-03-01",
       "effective_to": null,
       "in_effect": true,
       "query": "35,000원짜리 하나 주문하려는데 무료배송 맞죠? FAQ에는 3만 원 이상이면 무료라고 돼 있던데요.",
-      "score": 0.03175,
+      "score": 0.0315,
       "expanded_from": null
      }
     },
     {
      "id": "K4",
-     "kind": "kb",
-     "title": "제주·도서산간 배송 › 추가 배송비 (정책 · 현행 (2026-03-01부터))",
-     "text": "제주 지역은 3,000원, 그 밖의 도서산간 지역은 5,000원의 추가 배송비가 붙습니다. 무료배송 조건을 채운 주문에도 추가 배송비는 따로 부과합니다.",
-     "turn_seq": 1,
-     "meta": {
-      "chunk_id": "shipping-remote#1",
-      "doc_id": "shipping-remote",
-      "doc_title": "제주·도서산간 배송",
-      "heading": "추가 배송비",
-      "doc_type": "policy",
-      "effective_from": "2026-03-01",
-      "effective_to": null,
-      "in_effect": true,
-      "query": "35,000원짜리 하나 주문하려는데 무료배송 맞죠? FAQ에는 3만 원 이상이면 무료라고 돼 있던데요.",
-      "score": 0.03125,
-      "expanded_from": null
-     }
-    },
-    {
-     "id": "K5",
      "kind": "kb",
      "title": "반품 정책 › 단순변심 반품 배송비 (정책 · 현행 (2026-03-01부터))",
      "text": "단순변심으로 반품하면 반품 배송비는 고객이 부담합니다. 처음에 배송비를 낸 주문은 3,000원(편도), 무료배송으로 받은 주문은 6,000원(왕복)이며 환불 금액에서 뺍니다. 처음에 낸 배송비는 돌려드리지 않습니다.",
@@ -124,7 +105,27 @@
       "effective_to": null,
       "in_effect": true,
       "query": "35,000원짜리 하나 주문하려는데 무료배송 맞죠? FAQ에는 3만 원 이상이면 무료라고 돼 있던데요.",
-      "score": 0.03054,
+      "score": 0.03126,
+      "expanded_from": null
+     }
+    },
+    {
+     "id": "K5",
+     "kind": "kb",
+     "title": "제주·도서산간 배송 › 추가 배송비 (정책 · 현행 (2026-03-01부터))",
+     "text": "제주 지역은 3,000원, 그 밖의 도서산간 지역은 5,000원의 추가 배송비가 붙습니다. 무료배송 조건을 채운 주문에도 추가 배송비는 따로 부과합니다.",
+     "turn_seq": 1,
+     "meta": {
+      "chunk_id": "shipping-remote#1",
+      "doc_id": "shipping-remote",
+      "doc_title": "제주·도서산간 배송",
+      "heading": "추가 배송비",
+      "doc_type": "policy",
+      "effective_from": "2026-03-01",
+      "effective_to": null,
+      "in_effect": true,
+      "query": "35,000원짜리 하나 주문하려는데 무료배송 맞죠? FAQ에는 3만 원 이상이면 무료라고 돼 있던데요.",
+      "score": 0.03078,
       "expanded_from": null
      }
     }
@@ -133,20 +134,28 @@
    "resolution": {
     "status": "unresolved",
     "customer_signal": "none",
-    "reason": "AI가 무료배송 기준(5만 원 이상)과 배송비 3,000원을 정확히 안내해 문의에 답했으나, 고객이 FAQ의 3만 원 기준을 근거로 물었고 대화가 고객 반응 없이 끝났습니다. 고객이 FAQ와의 차이를 인지하고 만족했는지 확인되지 않아 보수적으로 unresolved로 판정합니다.",
+    "reason": "AI가 무료배송 기준이 50,000원 이상이라고 정확히 안내해 문의에는 답했지만, 고객의 마지막 반응이 없어 해결 확인이 되지 않았고 고객이 FAQ 기준과 다른 정책에 대해 추가 반박이나 확인 없이 끝났는지 알 수 없습니다. 보수적으로 판단하면 고객이 원하는 무료배송 답을 얻지 못했으므로 미해결로 봅니다.",
     "checker": {
      "engine": "anthropic",
      "model": "claude-haiku-5-5",
      "prompt": "resolution-v1",
      "prompt_sha256": "0a4797d8768a",
-     "latency_ms": 1340.5,
-     "cost_usd": 0.000126
+     "latency_ms": 1575.5,
+     "cost_usd": 0.000136
     },
+    "confirmation_quote": "",
+    "confidence": null,
+    "needs_review": false,
+    "adjusted": null,
     "source": "judge",
-    "updated_at": "2026-11-26T12:58:28.393+00:00"
+    "updated_at": "2026-12-10T06:19:15.755+00:00",
+    "signals": {
+     "action_executed": false
+    }
    },
    "feedback": null,
-   "meta": {}
+   "meta": {},
+   "owner_key": null
   },
   "messages": [
    {
@@ -154,12 +163,12 @@
     "role": "customer",
     "text": "35,000원짜리 하나 주문하려는데 무료배송 맞죠? FAQ에는 3만 원 이상이면 무료라고 돼 있던데요.",
     "payload": {},
-    "created_at": "2026-11-26T12:58:19.878+00:00"
+    "created_at": "2026-12-10T06:19:05.876+00:00"
    },
    {
     "seq": 2,
     "role": "ai",
-    "text": "안내 드린 것처럼 35,000원 주문은 무료배송 대상이 아닙니다. 현재 무료배송 기준은 한 주문의 상품 결제금액 합계가 50,000원 이상이며, 기본 배송비는 주문 1건당 3,000원입니다. 따라서 35,000원 상품 1개만 주문하시면 배송비 3,000원이 붙습니다. 쿠폰이나 적립금으로 할인받은 금액은 합계에서 빼고 계산합니다.",
+    "text": "35,000원 상품 하나만 주문하시면 무료배송이 아니라 기본 배송비 3,000원이 붙습니다. 현재 배송 정책에서 무료배송 기준은 한 주문의 상품 결제금액 합계 50,000원 이상입니다. 쿠폰이나 적립금으로 할인받은 금액은 합계에서 빼고 계산합니다. FAQ의 3만 원 기준은 현재 정책과 다르니 참고해 주세요.",
     "payload": {
      "turn_seq": 1,
      "action": "answer",
@@ -180,7 +189,28 @@
         "effective_to": null,
         "in_effect": true,
         "query": "35,000원짜리 하나 주문하려는데 무료배송 맞죠? FAQ에는 3만 원 이상이면 무료라고 돼 있던데요.",
-        "score": 0.03252,
+        "score": 0.03226,
+        "expanded_from": null,
+        "cited": true
+       }
+      },
+      {
+       "id": "K1",
+       "kind": "kb",
+       "title": "자주 묻는 질문 — 배송비 › 무료배송 기준이 어떻게 되나요? (자주 묻는 질문 · 현행 (2025-06-01부터))",
+       "text": "30,000원 이상 구매하시면 무료로 배송해 드립니다. 30,000원 미만 주문은 배송비 3,000원이 붙습니다.",
+       "turn_seq": 1,
+       "meta": {
+        "chunk_id": "faq-shipping-fee#1",
+        "doc_id": "faq-shipping-fee",
+        "doc_title": "자주 묻는 질문 — 배송비",
+        "heading": "무료배송 기준이 어떻게 되나요?",
+        "doc_type": "faq",
+        "effective_from": "2025-06-01",
+        "effective_to": null,
+        "in_effect": true,
+        "query": "35,000원짜리 하나 주문하려는데 무료배송 맞죠? FAQ에는 3만 원 이상이면 무료라고 돼 있던데요.",
+        "score": 0.03279,
         "expanded_from": null,
         "cited": true
        }
@@ -190,16 +220,16 @@
      "engine": "anthropic",
      "grounding": "grounded"
     },
-    "created_at": "2026-11-26T12:58:25.649+00:00"
+    "created_at": "2026-12-10T06:19:12.731+00:00"
    }
   ],
   "turns": [
    {
     "id": 7,
-    "conversation_id": "conv_bbd586f74b31",
+    "conversation_id": "conv_c0caa0d60784",
     "turn_seq": 1,
-    "started_at": "2026-11-26T12:58:19.879+00:00",
-    "latency_ms": 5770.0,
+    "started_at": "2026-12-10T06:19:05.876+00:00",
+    "latency_ms": 6854.8,
     "outcome": "answered",
     "handoff_reason": null,
     "handoff_source": null,
@@ -208,53 +238,53 @@
     "blocked_count": 0,
     "engine": "anthropic",
     "model": "claude-haiku-5-5",
-    "prompt_id": "agent-v4",
-    "prompt_sha": "8fbbd864a03e",
+    "prompt_id": "agent-v15",
+    "prompt_sha": "34930bec1d63",
     "llm_calls": 2,
-    "input_tokens": 2034,
-    "output_tokens": 1210,
-    "cache_read_tokens": 8386,
-    "cost_usd": 0.000893,
+    "input_tokens": 2501,
+    "output_tokens": 1318,
+    "cache_read_tokens": 11319,
+    "cost_usd": 0.001023,
     "tool_calls": 0,
     "tool_errors": 0,
     "error": null,
-    "kb_issue": "자주 묻는 질문(K1)은 무료배송 기준을 30,000원 이상으로 안내하지만, 배송 정책(K2, 2026-03-01부터 현행)은 50,000원 이상으로 정하고 있어 서로 다릅니다. 정책 문서를 따라 50,000원 기준으로 답변했습니다. FAQ 문서를 정책에 맞게 수정해 주세요.",
+    "kb_issue": "자주 묻는 질문(K1)은 무료배송 기준을 30,000원 이상으로 안내하지만, 배송 정책(K2, 2026-03-01부터)은 50,000원 이상이며 기본 배송비 3,000원입니다. FAQ 문서가 낡았을 가능성이 있어 갱신이 필요합니다.",
     "detail": {
      "steps": [
       {
        "type": "retrieval",
        "query": "35,000원짜리 하나 주문하려는데 무료배송 맞죠? FAQ에는 3만 원 이상이면 무료라고 돼 있던데요.",
-       "latency_ms": 1.2,
+       "latency_ms": 1.5,
        "hits": [
         {
          "evidence_id": "K1",
          "chunk_id": "faq-shipping-fee#1",
          "title": "자주 묻는 질문 — 배송비 › 무료배송 기준이 어떻게 되나요? (자주 묻는 질문 · 현행 (2025-06-01부터))",
-         "score": 0.03252
+         "score": 0.03279
         },
         {
          "evidence_id": "K2",
          "chunk_id": "shipping-policy#2",
          "title": "배송 정책 › 배송비와 무료배송 기준 (정책 · 현행 (2026-03-01부터))",
-         "score": 0.03252
+         "score": 0.03226
         },
         {
          "evidence_id": "K3",
-         "chunk_id": "order-cancel#3",
-         "title": "주문 취소 › 부분 취소 (정책 · 현행 (2026-03-01부터))",
-         "score": 0.03175
+         "chunk_id": "membership-points#2",
+         "title": "적립금 안내 › 사용 기준 (정책 · 현행 (2026-03-01부터))",
+         "score": 0.0315
         },
         {
          "evidence_id": "K4",
-         "chunk_id": "shipping-remote#1",
-         "title": "제주·도서산간 배송 › 추가 배송비 (정책 · 현행 (2026-03-01부터))",
-         "score": 0.03125
+         "chunk_id": "return-policy#2",
+         "title": "반품 정책 › 단순변심 반품 배송비 (정책 · 현행 (2026-03-01부터))",
+         "score": 0.03126
         },
         {
          "evidence_id": "K5",
-         "chunk_id": "return-policy#2",
-         "title": "반품 정책 › 단순변심 반품 배송비 (정책 · 현행 (2026-03-01부터))",
-         "score": 0.03054
+         "chunk_id": "shipping-remote#1",
+         "title": "제주·도서산간 배송 › 추가 배송비 (정책 · 현행 (2026-03-01부터))",
+         "score": 0.03078
         }
        ]
       },
@@ -264,28 +294,29 @@
        "engine": "anthropic",
        "model": "claude-haiku-5-5",
        "stop_reason": "tool_use",
-       "latency_ms": 4197.5,
+       "latency_ms": 4725.2,
        "attempts": 1,
        "usage": {
-        "input_tokens": 998,
-        "output_tokens": 890,
-        "cache_read_input_tokens": 5284,
+        "input_tokens": 1032,
+        "output_tokens": 1010,
+        "cache_read_input_tokens": 6947,
         "cache_creation_input_tokens": 0
        },
-       "cost_usd": 0.000598,
-       "request_id": "req_011ChRaXrZMwvEZ8ugLxrLpH",
+       "cost_usd": 0.000678,
+       "request_id": "req_011ChsZQvSoLRy9kEHHGtWBx",
        "tool_calls": [
         {
          "name": "respond",
          "input": {
           "action": "answer",
-          "message": "안내 드린 것처럼 35,000원 주문은 무료배송 대상이 아닙니다. 현재 무료배송 기준은 한 주문의 상품 결제금액 합계가 50,000원 이상이며, 기본 배송비는 주문 1건당 3,000원입니다. 따라서 35,000원 상품 1개만 주문하시면 배송비 3,000원이 붙습니다. 쿠폰이나 적립금으로 할인받은 금액은 합계에서 빼고 계산합니다.",
+          "message": "35,000원 상품 하나만 주문하시면 무료배송이 아니라 기본 배송비 3,000원이 붙습니다. 현재 배송 정책에서 무료배송 기준은 한 주문의 상품 결제금액 합계 50,000원 이상입니다. 쿠폰이나 적립금으로 할인받은 금액은 합계에서 빼고 계산합니다. FAQ의 3만 원 기준은 현재 정책과 다르니 참고해 주세요.",
           "citations": [
-           "K2"
+           "K2",
+           "K1"
           ],
           "handoff_reason": "none",
           "handoff_summary": "",
-          "kb_issue": "자주 묻는 질문(K1)은 무료배송 기준을 30,000원 이상으로 안내하지만, 배송 정책(K2, 2026-03-01부터 현행)은 50,000원 이상으로 정하고 있어 서로 다릅니다. 정책 문서를 따라 50,000원 기준으로 답변했습니다. FAQ 문서를 정책에 맞게 수정해 주세요."
+          "kb_issue": "자주 묻는 질문(K1)은 무료배송 기준을 30,000원 이상으로 안내하지만, 배송 정책(K2, 2026-03-01부터)은 50,000원 이상이며 기본 배송비 3,000원입니다. FAQ 문서가 낡았을 가능성이 있어 갱신이 필요합니다."
          }
         }
        ]
@@ -296,16 +327,16 @@
        "engine": "anthropic",
        "model": "claude-haiku-5-5",
        "stop_reason": "end_turn",
-       "latency_ms": 1567.6,
+       "latency_ms": 2126.1,
        "attempts": 1,
        "usage": {
-        "input_tokens": 1036,
-        "output_tokens": 320,
-        "cache_read_input_tokens": 3102,
+        "input_tokens": 1469,
+        "output_tokens": 308,
+        "cache_read_input_tokens": 4372,
         "cache_creation_input_tokens": 0
        },
-       "cost_usd": 0.000295,
-       "request_id": "req_011ChRaYAWN1q8wTjDvvKMSv",
+       "cost_usd": 0.000345,
+       "request_id": "req_011ChsZRGfispEHrHkc6u8LN",
        "tool_calls": []
       },
       {
@@ -324,7 +355,7 @@
       "mode": "llm+rules",
       "claims": [
        {
-        "claim": "35,000원 주문은 무료배송 대상이 아닙니다",
+        "claim": "35,000원 상품 하나만 주문하시면 무료배송이 아니라 기본 배송비 3,000원이 붙습니다.",
         "label": "supported",
         "evidence_ids": [
          "K2"
@@ -332,7 +363,7 @@
         "reason": ""
        },
        {
-        "claim": "현재 무료배송 기준은 한 주문의 상품 결제금액 합계가 50,000원 이상입니다",
+        "claim": "현재 배송 정책에서 무료배송 기준은 한 주문의 상품 결제금액 합계 50,000원 이상입니다.",
         "label": "supported",
         "evidence_ids": [
          "K2"
@@ -340,7 +371,7 @@
         "reason": ""
        },
        {
-        "claim": "기본 배송비는 주문 1건당 3,000원입니다",
+        "claim": "쿠폰이나 적립금으로 할인받은 금액은 합계에서 빼고 계산합니다.",
         "label": "supported",
         "evidence_ids": [
          "K2"
@@ -348,17 +379,10 @@
         "reason": ""
        },
        {
-        "claim": "35,000원 상품 1개만 주문하시면 배송비 3,000원이 붙습니다",
+        "claim": "FAQ의 3만 원 기준은 현재 정책과 다르니 참고해 주세요.",
         "label": "supported",
         "evidence_ids": [
-         "K2"
-        ],
-        "reason": ""
-       },
-       {
-        "claim": "쿠폰이나 적립금으로 할인받은 금액은 합계에서 빼고 계산합니다",
-        "label": "supported",
-        "evidence_ids": [
+         "K1",
          "K2"
         ],
         "reason": ""
@@ -371,16 +395,18 @@
       "checker": {
        "engine": "anthropic",
        "model": "claude-haiku-5-5",
-       "prompt": "grounding-v4",
-       "prompt_sha256": "0edca4226cf3",
-       "latency_ms": 1567.6,
-       "cost_usd": 0.000295
-      }
+       "prompt": "grounding-v5",
+       "prompt_sha256": "7b8466defa93",
+       "latency_ms": 2126.1,
+       "cost_usd": 0.000345
+      },
+      "evidence_count": 5,
+      "failure": null
      },
      "stage_latency_ms": {
-      "retrieval": 1.2,
-      "llm_agent": 4197.5,
-      "llm_checks": 1567.6,
+      "retrieval": 1.5,
+      "llm_agent": 4725.2,
+      "llm_checks": 2126.1,
       "tools": 0.0
      },
      "fresh_evidence_ids": [
@@ -391,8 +417,10 @@
       "K5"
      ],
      "cited": [
-      "K2"
-     ]
+      "K2",
+      "K1"
+     ],
+     "runner": "loop"
     }
    }
   ],
