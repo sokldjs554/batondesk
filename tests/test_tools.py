@@ -4,7 +4,7 @@ import json
 
 from batondesk.agent.evidence import EvidencePool
 from batondesk.commerce.store import CommerceStore
-from batondesk.tools.executor import ToolContext, ToolExecutor
+from batondesk.tools.executor import PendingAction, ToolContext, ToolExecutor
 from batondesk.tools.specs import TOOL_NAMES, tool_definitions
 
 from .conftest import FIXED_NOW
@@ -162,3 +162,28 @@ async def test_an_ended_notice_is_not_attached(executor: ToolExecutor) -> None:
     ctx = ToolContext(customer_id="C-1002", sandbox_id="test", turn_seq=1, today=date(2027, 1, 5), pool=EvidencePool())
     found = executor.search("주말에 결제하면 언제쯤 도착해요?", ctx)
     assert not any(e.meta["doc_id"] == "notice-2026-winter-shipping" for e in found)
+
+
+async def test_photo_required_returns_are_not_accepted_in_chat(executor: ToolExecutor) -> None:
+    """불량·오배송·파손 반품은 사진 첨부가 필요한데 이 서비스에는 사진을 받는 곳이 없다. 확인 코드를 주지 않고, 코드를 억지로 만들어도 실행되지 않는다."""
+    for reason in ("defective", "wrong_item", "damaged_in_transit"):
+        ctx = _ctx("C-1002", turn=1)
+        check = await executor.run("check_return", {"order_id": "BM-24021", "item_id": "I-1", "reason": reason}, ctx)
+        data = json.loads(check.content)["result"]
+        assert data.get("allowed") is True and data["photo_required"] is True and data["accepted_in_chat"] is False
+        assert "confirmation_code" not in data, reason
+        assert "접수하지 않습니다" in data["next_step"]
+        assert not ctx.pending, "실행 대기 건이 만들어지지 않는다"
+    # 방어: 어떻게든 만들어진 대기 건이 있어도 실행하지 않는다.
+    ctx = _ctx("C-1002", turn=1)
+    ctx.pending["X1"] = PendingAction("X1", "return", "BM-24021", "I-1", "defective", 1)
+    ctx.turn_seq = 2
+    result = await executor.run("execute_confirmed_action", {"confirmation_code": "X1"}, ctx)
+    assert result.status == "denied" and "사진" in result.content
+
+
+async def test_change_of_mind_return_still_gets_a_code(executor: ToolExecutor) -> None:
+    ctx = _ctx("C-1002", turn=1)
+    check = await executor.run("check_return", {"order_id": "BM-24021", "item_id": "I-1", "reason": "change_of_mind"}, ctx)
+    data = json.loads(check.content)["result"]
+    assert "confirmation_code" in data and "photo_required" not in data

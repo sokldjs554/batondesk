@@ -23,7 +23,7 @@ from batondesk.agent.evidence import Evidence, EvidencePool
 from batondesk.kb.models import Chunk, SearchHit
 from batondesk.kb.retriever import KnowledgeBase
 from batondesk.tools.client import CallOutcome, CommerceClient
-from batondesk.tools.specs import RETURN_REASONS, TOOL_NAMES
+from batondesk.tools.specs import PHOTO_REQUIRED_REASONS, RETURN_REASONS, TOOL_NAMES
 
 _ORDER_ID_RE = re.compile(r"^BM-\d{5}$")
 
@@ -262,7 +262,17 @@ class ToolExecutor:
             customer_id=ctx.customer_id,
             json_body={"item_id": item_id, "reason": reason, "dry_run": True},
         )
-        if outcome.ok and outcome.data.get("allowed") and not outcome.data.get("needs_agent_review"):
+        if outcome.ok and outcome.data.get("allowed") and reason in PHOTO_REQUIRED_REASONS:
+            # 불량·오배송·파손 반품은 사진을 첨부해야 접수된다(kb/defective-items.md). 이 서비스에는 사진을 받는 곳이 없어
+            # 사진 없이 접수하지 않는다(저장소 주인의 결정, 2026-12-10). 확인 코드를 주지 않으므로 실행도 되지 않는다.
+            outcome.data["photo_required"] = True
+            outcome.data["accepted_in_chat"] = False
+            outcome.data["next_step"] = (
+                "이 반품은 사진 첨부가 필요한 사유라서 이 채팅에서는 접수하지 않습니다(사진을 받는 곳이 없습니다). "
+                "환불 예상 금액은 안내해도 되지만 접수했다거나 접수하겠다고 말하지 마세요. 사진을 보내는 방법은 문서에서 "
+                "확인되지 않는다고 말하고, 상담원에게 넘겨 드릴지 물어보세요."
+            )
+        elif outcome.ok and outcome.data.get("allowed") and not outcome.data.get("needs_agent_review"):
             outcome.data["confirmation_code"] = self._issue(ctx, "return", order_id, item_id, reason)
             outcome.data["next_step"] = (
                 "고객에게 반품 배송비와 환불 예상 금액을 알리고 접수할지 물어보세요. 고객이 다음 메시지에서 동의하면 execute_confirmed_action 을 부르세요."
@@ -285,6 +295,13 @@ class ToolExecutor:
                 "execute_confirmed_action",
                 clean,
                 "이 코드는 방금 발급되었습니다. 고객에게 내용을 안내하고 고객의 동의 메시지를 받은 다음 턴에 실행할 수 있습니다.",
+                started,
+            )
+        if pending.action == "return" and pending.reason in PHOTO_REQUIRED_REASONS:
+            return self._denied(
+                "execute_confirmed_action",
+                clean,
+                "불량·오배송·파손 반품은 사진 첨부가 필요한데 이 채팅에서는 사진을 받을 수 없어 접수하지 않습니다. 상담원 연결을 안내하세요.",
                 started,
             )
         body: dict[str, Any]
