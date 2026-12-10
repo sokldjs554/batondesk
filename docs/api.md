@@ -141,6 +141,7 @@ curl -s -X POST $BASE/v1/conversations/$CID/messages -H 'content-type: applicati
 | `GET` | `/v1/prompts/{version_id}` | 프롬프트 버전 본문 |
 | `GET` | `/v1/evals` | 저장소에 커밋된 평가 결과 요약 |
 | `GET` | `/v1/metrics/summary` | 운영 지표 |
+| `PUT` | `/v1/review/{conversation_id}/{turn_seq}` | 검토 대기열의 처리 상태 남기기(관리자 전용) |
 | `GET` | `/v1/events` | 최근 운영 이벤트(로그) |
 
 **데모 제어**
