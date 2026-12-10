@@ -1,0 +1,53 @@
+{
+  "suite": "agent",
+  "split": "holdout2",
+  "label": "holdout2-first",
+  "engine": "live",
+  "quality_numbers": true,
+  "started_at": "2026-12-10T06:55:08+00:00",
+  "git_sha": "fb70d9e1763af021e3889e4a3abe10697f144d23",
+  "github_run_url": "https://github.com/sokldjs554/batondesk/actions/runs/48491153521",
+  "environment": "github-actions ubuntu",
+  "dataset": {
+    "path": "data/evals/agent/holdout2.jsonl",
+    "sha256": "ea5c653c08b0c7846b33b3c6dfd5946dfec063c9418be0fad334b467b65d6755",
+    "items": 37
+  },
+  "config": {
+    "agent_model": "claude-haiku-5-5",
+    "judge_model": "claude-haiku-5-5",
+    "agent_effort": "low",
+    "judge_effort": "low",
+    "thinking_off": [],
+    "prefetch_orders": true,
+    "agent_runner": "loop",
+    "agent_prompt": {
+      "id": "agent-v15",
+      "sha256": "34930bec1d6380f137b2ee4f5b72242c7203a6ea6a9b82ad5b9b25940b26d2ab"
+    },
+    "grounding_prompt": {
+      "id": "grounding-v5",
+      "sha256": "7b8466defa93f118eba2f7de7bcf82f45daafee4d94d518d613598db7579a147"
+    },
+    "resolution_prompt": {
+      "id": "resolution-v1",
+      "sha256": "0a4797d8768a043f859ff256ff7c5fe48da285f4715d790b5b1df1f1bfb5ea1e"
+    },
+    "grounding_mode": "block",
+    "max_revisions": 1,
+    "retrieval_k": 5,
+    "tool_timeout_s": 2.5,
+    "tool_retries": 1
+  },
+  "reps": 3,
+  "concurrency": 4,
+  "clock": "2026-11-20T10:00:00+09:00",
+  "runtime": {
+    "python": "3.12.16",
+    "anthropic": "2.19.0",
+    "langchain": "1.5.3",
+    "langchain_anthropic": "1.9.0"
+  },
+  "cases_run": 37,
+  "finished_at": "2026-12-10T06:58:05+00:00"
+}
