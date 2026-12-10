@@ -17,6 +17,7 @@ import logging
 import secrets
 from datetime import datetime
 from typing import Any
+from urllib.parse import unquote
 
 import httpx
 
@@ -33,7 +34,8 @@ def parse_headers(raw: str | None) -> dict[str, str]:
     for part in (raw or "").split(","):
         key, sep, value = part.partition("=")
         if sep and key.strip():
-            out[key.strip()] = value.strip()
+            # OTEL_EXPORTER_OTLP_HEADERS 형식은 값을 URL 인코딩한다(예: `Authorization=Basic%20…`). 수집기가 보여 주는 값을 그대로 붙여 넣을 수 있게 푼다.
+            out[key.strip()] = unquote(value.strip())
     return out
 
 

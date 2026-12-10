@@ -16,6 +16,8 @@ from .test_service_api import RESOLVED, SUPPORTED
 def test_headers_are_parsed_leniently() -> None:
     assert otlp.parse_headers("authorization=Bearer abc, x-team = a") == {"authorization": "Bearer abc", "x-team": "a"}
     assert otlp.parse_headers("") == {} and otlp.parse_headers(None) == {} and otlp.parse_headers("novalue") == {}
+    # 수집기가 보여 주는 OTEL_EXPORTER_OTLP_HEADERS 값(공백이 %20)을 그대로 넣어도 된다.
+    assert otlp.parse_headers("Authorization=Basic%20abc123") == {"Authorization": "Basic abc123"}
 
 
 def test_trace_has_a_root_span_and_children_with_measured_lengths() -> None:
