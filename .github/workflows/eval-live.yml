@@ -45,9 +45,9 @@ on:
         options: [agent, grounding, resolution, judges, all, simulate, smoke-only, record-demo]
         default: agent
       split:
-        description: "자료 (holdout 은 에이전트만, 한 번만 잰다)"
+        description: "자료 (holdout·holdout2 는 에이전트만, 각각 한 번만 잰다)"
         type: choice
-        options: [dev, test, both, holdout]
+        options: [dev, test, both, holdout, holdout2]
         default: dev
       agent_prompt:
         description: "에이전트 프롬프트 버전 (비우면 manifest 의 active)"

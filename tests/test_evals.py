@@ -449,3 +449,18 @@ def test_holdout_is_locked_and_measured_only_once(tmp_path: Path) -> None:
     record.write_text("{}", encoding="utf-8")
     assert holdout_refusal("holdout", "live", record) is not None  # 한 번 잰 뒤에는 거절
     assert holdout_refusal("holdout", "rule", record) is None and holdout_refusal("dev", "live", record) is None
+
+
+def test_second_holdout_is_locked_separately_and_not_mixed_with_the_first() -> None:
+    from batondesk.evals.__main__ import holdout_refusal
+
+    first = load_agent_cases(DATA, "holdout")
+    second = load_agent_cases(DATA, "holdout2")
+    assert second and all(c.id.startswith("A-H2-") and c.split == "holdout2" for c in second)
+    assert not {c.id for c in first} & {c.id for c in second}
+    assert not {" ".join(c.turns) for c in first} & {" ".join(c.turns) for c in second}
+    assert "agent/holdout2.jsonl" in json.loads((DATA / "FROZEN.json").read_text(encoding="utf-8"))["files"]
+    # 묶음마다 자기 기록 파일이 있어야 하고, 한쪽 기록이 다른 쪽을 막지 않는다
+    assert holdout_refusal("holdout2", "rule") is None  # 규칙 엔진은 언제나 허용
+    measured = DATA / "agent" / "HOLDOUT2_MEASURED.json"
+    assert (holdout_refusal("holdout2", "live") is not None) == measured.exists()

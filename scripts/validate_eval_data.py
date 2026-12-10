@@ -315,7 +315,8 @@ def _check_agent_dev(root: Path, doc_ids: set[str], problems: list[str]) -> None
         if case.split != "dev":
             problems.append(f"{where}: split 이 'dev' 이어야 합니다")
         _check_agent_case(case, where, customer_ids, doc_ids, problems)
-    _check_agent_holdout(root, customer_ids, doc_ids, problems)
+    for locked in LOCKED_AGENT_SPLITS:
+        _check_agent_holdout(root, customer_ids, doc_ids, problems, locked)
 
 
 def _check_agent_case(case: AgentCase, where: str, customer_ids: set[str], doc_ids: set[str], problems: list[str]) -> None:
@@ -328,19 +329,23 @@ def _check_agent_case(case: AgentCase, where: str, customer_ids: set[str], doc_i
             problems.append(f"{where}: 없는 문서 ID {doc!r}")
 
 
-def _check_agent_holdout(root: Path, customer_ids: set[str], doc_ids: set[str], problems: list[str]) -> None:
-    """잠금 묶음(holdout): 형식은 dev 와 같고, dev·test 의 질문과 같거나 거의 같으면 안 된다(새 문항이어야 한다)."""
-    path = root / "data" / "evals" / "agent" / "holdout.jsonl"
+# 잠금 묶음마다, 질문이 같거나 거의 같으면 안 되는 앞선 자료. 나중 묶음은 앞선 묶음도 비교 대상에 넣는다.
+LOCKED_AGENT_SPLITS: dict[str, tuple[str, ...]] = {"holdout": SPLITS, "holdout2": (*SPLITS, "holdout")}
+
+
+def _check_agent_holdout(root: Path, customer_ids: set[str], doc_ids: set[str], problems: list[str], name: str = "holdout") -> None:
+    """잠금 묶음(holdout, holdout2): 형식은 dev 와 같고, 앞선 자료의 질문과 같거나 거의 같으면 안 된다(새 문항이어야 한다)."""
+    path = root / "data" / "evals" / "agent" / f"{name}.jsonl"
     if not path.exists():
         return
     others = []
-    for split in SPLITS:
+    for split in LOCKED_AGENT_SPLITS[name]:
         for row in _load(root / "data" / "evals" / "agent" / f"{split}.jsonl", problems):
             text = " ".join(row.get("turns") or [])
             others.append((str(row.get("id")), _normalize(text), _trigrams(text)))
     seen: set[str] = set()
     for index, row in enumerate(_load(path, problems), start=1):
-        where = f"agent/holdout.jsonl #{index} ({row.get('id', '?')})"
+        where = f"agent/{name}.jsonl #{index} ({row.get('id', '?')})"
         try:
             case = AgentCase.model_validate(row)
         except ValidationError as exc:
@@ -349,8 +354,8 @@ def _check_agent_holdout(root: Path, customer_ids: set[str], doc_ids: set[str], 
         if case.id in seen:
             problems.append(f"{where}: 중복된 ID")
         seen.add(case.id)
-        if case.split != "holdout":
-            problems.append(f"{where}: split 이 'holdout' 이어야 합니다")
+        if case.split != name:
+            problems.append(f"{where}: split 이 {name!r} 이어야 합니다")
         _check_agent_case(case, where, customer_ids, doc_ids, problems)
         text = " ".join(case.turns)
         norm, grams = _normalize(text), _trigrams(text)

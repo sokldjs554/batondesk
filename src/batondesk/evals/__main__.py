@@ -27,7 +27,16 @@ from pathlib import Path
 from typing import Any
 
 from batondesk.evals import agent_runner, component, report
-from batondesk.evals.data import EVAL_NOW, check_frozen, file_sha256, freeze, load_agent_cases, read_jsonl, suite_path
+from batondesk.evals.data import (
+    EVAL_NOW,
+    MEASURED_ONCE,
+    check_frozen,
+    file_sha256,
+    freeze,
+    load_agent_cases,
+    read_jsonl,
+    suite_path,
+)
 from batondesk.kb.retriever import KnowledgeBase
 from batondesk.llm.base import LLMClient
 from batondesk.prompts.registry import PromptRegistry
@@ -122,14 +131,16 @@ def _finish(out: Path, manifest: dict[str, Any], summary: dict[str, Any]) -> Non
             handle.write(report.markdown_for_run(manifest, summary) + "\n")
 
 
-HOLDOUT_RECORD = DATA / "agent" / "HOLDOUT_MEASURED.json"
+def holdout_refusal(split: str, engine: str, record: Path | None = None) -> str | None:
+    """잠금 묶음은 실제 모델로 한 번만 잰다. 잰 기록이 있으면 다시 돌리지 않는다(규칙 엔진은 비용·정보가 없어 허용).
 
-
-def holdout_refusal(split: str, engine: str, record: Path = HOLDOUT_RECORD) -> str | None:
-    """잠금 묶음은 실제 모델로 한 번만 잰다. 잰 기록이 있으면 다시 돌리지 않는다(규칙 엔진은 비용·정보가 없어 허용)."""
-    if split != "holdout" or engine != "live" or not record.exists():
+    record 를 주면 그 파일을 쓰고(시험용), 아니면 묶음마다 정해진 기록 파일(MEASURED_ONCE)을 쓴다."""
+    if split not in MEASURED_ONCE or engine != "live":
         return None
-    return f"잠금 묶음은 이미 한 번 쟀습니다({record.name}). 다시 재지 않습니다. docs/evaluation.md 6.36절을 보세요."
+    path = record if record is not None else DATA / "agent" / MEASURED_ONCE[split]
+    if not path.exists():
+        return None
+    return f"잠금 묶음({split})은 이미 한 번 쟀습니다({path.name}). 다시 재지 않습니다. docs/evaluation.md 6.36절·6.44절을 보세요."
 
 
 def cmd_agent(args: argparse.Namespace) -> int:
@@ -393,7 +404,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     def common(p: argparse.ArgumentParser, *, llm: bool = True) -> None:
-        p.add_argument("--split", choices=["dev", "test", "holdout"], required=True)
+        p.add_argument("--split", choices=["dev", "test", "holdout", "holdout2"], required=True)
         p.add_argument("--out", default=None)
         if llm:
             p.add_argument("--reps", type=int, default=1)
