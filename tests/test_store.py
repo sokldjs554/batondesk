@@ -227,3 +227,21 @@ def test_placeholder_translation_for_postgres() -> None:
     assert to_postgres("SELECT * FROM t WHERE a = ? AND b LIKE '50%' LIMIT ?") == "SELECT * FROM t WHERE a = %s AND b LIKE '50%%' LIMIT %s"
     with pytest.raises(ValueError, match="스키마 이름"):
         PostgresDatabase("postgresql://unused.invalid/x", schema="x; DROP SCHEMA public")
+
+
+def test_review_marks_are_replaced_cleared_and_deleted_with_the_conversation(db: Store) -> None:
+    repo = Repo(db)
+    cid = repo.create_conversation(customer_id="C-1001", customer_name="김하늘", channel="web", sandbox_id="s", source="live")["id"]
+    assert repo.review_marks([(cid, 1)]) == {}
+    repo.set_review_mark(cid, 1, "checked", "봤음")
+    repo.set_review_mark(cid, 1, "fixed", "고침")
+    assert repo.review_marks([(cid, 1), (cid, 2)]) == {
+        (cid, 1): {"status": "fixed", "note": "고침", "updated_at": repo.review_marks([(cid, 1)])[(cid, 1)]["updated_at"]}
+    }
+    with pytest.raises(ValueError):
+        repo.set_review_mark(cid, 1, "done")
+    repo.set_review_mark(cid, 1, None)
+    assert repo.review_marks([(cid, 1)]) == {}
+    repo.set_review_mark(cid, 2, "no_action")
+    repo.delete_conversation(cid)
+    assert repo.review_marks([(cid, 2)]) == {}

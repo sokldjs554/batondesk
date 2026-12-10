@@ -105,6 +105,12 @@ def _first_pass(turns: list[dict[str, Any]]) -> dict[str, Any]:
     return {"checked": len(checked), "passed": passed, "rate": _ratio(passed, len(checked))}
 
 
+def _with_review_marks(repo: Repo, flagged: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """보여 줄 검토 대상마다 처리 상태(`review`)를 붙인다. 표시가 없으면 None 이다."""
+    marks = repo.review_marks([(f["conversation_id"], f["turn_seq"]) for f in flagged])
+    return [{**f, "review": marks.get((f["conversation_id"], f["turn_seq"]))} for f in flagged]
+
+
 def compute_metrics(repo: Repo, source: str | None = None, owner_key: str | None = None) -> dict[str, Any]:
     """`owner_key` 를 주면 그 방문자가 만든 대화와 저장된 예시 기록만으로 계산한다."""
     conditions: list[str] = []
@@ -275,5 +281,5 @@ def compute_metrics(repo: Repo, source: str | None = None, owner_key: str | None
             "failures": tool_status["timeout"] + tool_status["unavailable"],
         },
         "retrieval": {"zero_hit_turns": zero_hit, "cited_kb": doc_use["K"], "cited_tool": doc_use["T"]},
-        "flagged": flagged[-50:][::-1],
+        "flagged": _with_review_marks(repo, flagged[-50:][::-1]),
     }

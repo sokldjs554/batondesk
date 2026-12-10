@@ -278,6 +278,7 @@ async function run(name, viewport) {
   await ops.click('#tabs [data-tab="review"]');
   await ops.waitForSelector("#flag-list .flag");
   check(L("(e) 검토 대기 목록"), (await ops.locator("#flag-list .flag").count()) >= 1 && (await ops.textContent("#flag-list")).includes("주문 시스템 호출 실패"));
+  check(L("(e) 처리 상태: 방문자는 미확인만 보고 저장 칸은 없다"), (await ops.textContent("#flag-list")).includes("처리 상태: 미확인") && (await ops.locator("#flag-list .review-row select").count()) === 0);
   await shot(ops, "16-ops-review");
   await ops.click('#tabs [data-tab="prompts"]');
   await ops.waitForSelector("#prompt-list .prompt-item");
@@ -436,6 +437,15 @@ async function run(name, viewport) {
   const adminTotal = await other.evaluate(async () => (await fetch("/v1/metrics/summary").then((r) => r.json())).conversations.total);
   check(L("(h) 관리자: 운영 지표가 모든 대화로 계산됨"), adminTotal >= 1, `대화 ${adminTotal}건`);
   await noHScroll(other, L("운영 화면(관리자)"));
+  await other.click('#tabs [data-tab="review"]');
+  await other.waitForSelector("#flag-list .review-row select");
+  await other.selectOption("#flag-list .review-row select", "fixed");
+  await other.fill("#flag-list .review-row input[type=text]", "점검: 주문 시스템 장애 흐름 확인");
+  await other.click("#flag-list .review-row button:has-text('저장')");
+  await other.waitForFunction(() => document.querySelector("#flag-list .review-row")?.textContent.includes("처리 상태: 고침"));
+  const savedNote = await other.evaluate(async () => (await fetch("/v1/metrics/summary").then((r) => r.json())).flagged.filter((f) => f.review).map((f) => f.review.note));
+  check(L("(h) 관리자: 검토 대기 항목에 처리 상태를 남기면 서버에 저장되고 표시가 바뀜"), savedNote.includes("점검: 주문 시스템 장애 흐름 확인"));
+  await shot(other, "25-ops-review-marked", false);
   await other.click("#btn-logout");
   await other.waitForFunction(() => document.querySelector("#viewer-role")?.textContent === "방문자");
   const afterLogout = await other.evaluate(async () => (await fetch("/v1/handoffs").then((r) => r.json())).handoffs.length);

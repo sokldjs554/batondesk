@@ -35,7 +35,7 @@ async function init() {
 
 function renderTabs() {
   const tabs = clear($("#tabs"));
-  const flagged = state.metrics ? state.metrics.flagged.length : 0;
+  const flagged = state.metrics ? state.metrics.flagged.filter((f) => !f.review).length : 0;
   for (const tab of TABS) {
     tabs.append(
       el(
@@ -366,9 +366,45 @@ function flagCard(flag, FAILURE_LABEL) {
           flag.blocked.map((draft) => el("div", { class: "draft" }, el("b", { text: "고객에게 보내지 않은 초안" }), el("div", { class: "d-text", text: draft.message }), (draft.problems || []).length ? el("ul", {}, draft.problems.map((p) => el("li", { text: p }))) : null)),
           flag.kb_issue ? el("div", { class: "ev-item cited" }, el("b", { text: "지식 문서 점검 요청: " }), flag.kb_issue) : null,
           el("div", {}, el("a", { class: "btn btn-s", href: `/chat?conversation=${encodeURIComponent(flag.conversation_id)}`, target: "_blank", rel: "noopener", text: "대화와 실행 과정 열기" }), " ", el("span", { class: "mono muted", text: flag.conversation_id })),
+          reviewRow(flag),
         )
     )
   );
+}
+
+const REVIEW_LABEL = { checked: "확인함", fixed: "고침", no_action: "손볼 것 없음" };
+
+// 처리 상태. 누구나 볼 수 있고, 남기는 것은 관리자만 한다.
+function reviewRow(flag) {
+  const row = el("div", { class: "review-row", dataset: { review: flag.review ? flag.review.status : "none" } });
+  const draw = () => {
+    const mark = flag.review;
+    const isAdmin = state.metrics && state.metrics.viewer === "admin";
+    const children = [
+      el("span", { class: `pill ${mark ? "pill-ok" : ""}`, text: mark ? `처리 상태: ${REVIEW_LABEL[mark.status] || mark.status}` : "처리 상태: 미확인" }),
+      mark && mark.note ? el("span", { class: "small", text: mark.note }) : null,
+      mark ? el("span", { class: "small muted", text: dateTime(mark.updated_at) }) : null,
+    ];
+    if (isAdmin) {
+      const select = el("select", { class: "sel", "aria-label": "처리 상태" }, ...Object.entries(REVIEW_LABEL).map(([value, label]) => el("option", { value, text: label })));
+      select.value = mark ? mark.status : "checked";
+      const note = el("input", { type: "text", maxlength: "500", placeholder: "무엇을 보고 무엇을 했는지(선택)", "aria-label": "메모", value: mark ? mark.note : "" });
+      const save = async (status) => {
+        try {
+          const saved = await api(`/v1/review/${encodeURIComponent(flag.conversation_id)}/${flag.turn_seq}`, { method: "PUT", body: { status, note: status ? note.value : "" } });
+          flag.review = saved.review;
+          draw();
+        } catch (e) {
+          toast(e.message);
+        }
+      };
+      children.push(select, note, el("button", { class: "btn btn-s", type: "button", text: "저장", onclick: () => save(select.value) }));
+      if (mark) children.push(el("button", { class: "btn btn-s", type: "button", text: "미확인으로", onclick: () => save(null) }));
+    }
+    row.replaceChildren(...children);
+  };
+  draw();
+  return row;
 }
 
 // ---- 프롬프트·평가 ----------------------------------------------------------------------

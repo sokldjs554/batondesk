@@ -258,11 +258,40 @@ class Repo:
             row = conn.execute("SELECT count FROM rate WHERE key = ? AND hour = ?", (key, hour)).fetchone()
         return int(row["count"])
 
+    # ---- 검토 대기열의 처리 상태 ---------------------------------------------------
+
+    REVIEW_STATUSES = ("checked", "fixed", "no_action")
+
+    def review_marks(self, keys: list[tuple[str, int]]) -> dict[tuple[str, int], dict[str, Any]]:
+        """(대화 번호, 턴 번호)마다 남긴 처리 상태. 표시가 없는 턴은 들어 있지 않다."""
+        if not keys:
+            return {}
+        wanted = set(keys)
+        marks: dict[tuple[str, int], dict[str, Any]] = {}
+        for conversation_id in {cid for cid, _ in keys}:
+            for row in self.db.all("SELECT * FROM review_marks WHERE conversation_id = ?", (conversation_id,)):
+                key = (row["conversation_id"], int(row["turn_seq"]))
+                if key in wanted:
+                    marks[key] = {"status": row["status"], "note": row["note"], "updated_at": row["updated_at"]}
+        return marks
+
+    def set_review_mark(self, conversation_id: str, turn_seq: int, status: str | None, note: str = "") -> None:
+        """status 가 None 이면 표시를 지운다(다시 "미확인"으로)."""
+        with self.db.tx() as conn:
+            conn.execute("DELETE FROM review_marks WHERE conversation_id = ? AND turn_seq = ?", (conversation_id, turn_seq))
+            if status is not None:
+                if status not in self.REVIEW_STATUSES:
+                    raise ValueError(f"알 수 없는 처리 상태: {status}")
+                conn.execute(
+                    "INSERT INTO review_marks (conversation_id, turn_seq, status, note, updated_at) VALUES (?, ?, ?, ?, ?)",
+                    (conversation_id, turn_seq, status, note, utcnow()),
+                )
+
     # ---- 정리 -----------------------------------------------------------------
 
     def delete_conversation(self, conversation_id: str) -> None:
         with self.db.tx() as conn:
-            for table in ("messages", "turns", "handoffs"):
+            for table in ("messages", "turns", "handoffs", "review_marks"):
                 conn.execute(f"DELETE FROM {table} WHERE conversation_id = ?", (conversation_id,))
             conn.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
 

@@ -148,11 +148,24 @@ CREATE TABLE IF NOT EXISTS channel_receipts (
 )
 """
 
+# 검토 대기열의 처리 상태. 막힌 초안이 있던 턴마다 한 줄이다. 대화를 지우면 같이 지운다.
+REVIEW_MARKS = """
+CREATE TABLE IF NOT EXISTS review_marks (
+    conversation_id TEXT NOT NULL,
+    turn_seq INTEGER NOT NULL,
+    status TEXT NOT NULL,            -- checked | fixed | no_action
+    note TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (conversation_id, turn_seq)
+)
+"""
+
 # 1 은 버전 관리를 넣기 전부터 있던 스키마다. IF NOT EXISTS 라서, 버전 표 없이 만들어진 SQLite 파일에도 그대로 얹힌다.
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "baseline", BASELINE),
     Migration(2, "conversation_owner", OWNER_KEY),
     Migration(3, "channel_receipts", CHANNEL_RECEIPTS),
+    Migration(4, "review_marks", REVIEW_MARKS),
 )
 
 SCHEMA_VERSION = MIGRATIONS[-1].version

@@ -134,6 +134,40 @@ def test_conversations_from_a_channel_have_no_owner_and_only_the_admin_sees_them
     assert [c["id"] for c in client.get("/v1/conversations").json()["conversations"]] == [sent["conversation_id"]]
 
 
+def test_only_the_admin_can_mark_a_review_item_and_everyone_sees_the_mark(client: TestClient, llm: QueueLLM) -> None:
+    cid = str(client.post("/v1/conversations", json={"customer_id": "C-1001"}).json()["id"])
+    llm.push(
+        fake_respond(agent_payload("반품은 14일 이내입니다.", citations=["K1"])),
+        fake_final({"claims": [{"claim": "14일", "label": "contradicted", "evidence_ids": ["K1"], "reason": "7일"}]}),
+        fake_respond(agent_payload("7일 이내입니다.", citations=["K1"])),
+        fake_final(SUPPORTED),
+        fake_final(RESOLVED),
+    )
+    assert client.post(f"/v1/conversations/{cid}/messages", json={"text": "반품 기한?"}).status_code == 200
+    path = f"/v1/review/{cid}/1"
+    assert client.get("/v1/metrics/summary").json()["flagged"][0]["review"] is None
+
+    refused = client.put(path, json={"status": "checked", "note": ""})
+    assert refused.status_code == 403 and refused.json()["error"]["code"] == "admin_only"
+
+    _set_password(client)
+    assert client.post("/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    assert client.put(f"/v1/review/{cid}/9", json={"status": "checked"}).status_code == 404
+    assert client.put(path, json={"status": "done"}).status_code == 422, "정해진 상태만 받는다"
+    marked = client.put(path, json={"status": "fixed", "note": "  FAQ 문장을 고침  "}).json()["review"]
+    assert marked["status"] == "fixed" and marked["note"] == "FAQ 문장을 고침"
+    assert client.get("/v1/metrics/summary").json()["flagged"][0]["review"]["status"] == "fixed"
+    assert any(e["type"] == "review.marked" for e in client.get("/v1/events").json()["events"])
+
+    client.post("/v1/auth/logout")
+    seen = client.get("/v1/metrics/summary").json()["flagged"][0]["review"]
+    assert seen["status"] == "fixed" and seen["note"] == "FAQ 문장을 고침", "표시는 보는 사람 모두에게 보인다"
+
+    client.post("/v1/auth/login", json={"password": PASSWORD})
+    assert client.put(path, json={"status": None}).json()["review"] is None
+    assert client.get("/v1/metrics/summary").json()["flagged"][0]["review"] is None
+
+
 def test_admin_login_shows_everything_and_logout_takes_it_back(client: TestClient) -> None:
     with another_browser(client):
         cid, hid = _conversation_with_handoff(client)

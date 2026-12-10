@@ -6,10 +6,11 @@ import asyncio
 import json
 import logging
 import time
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 from batondesk import __version__
 from batondesk.api.auth import Viewer, get_viewer
@@ -90,6 +91,31 @@ async def metrics_summary(
 ) -> dict[str, Any]:
     # 방문자에게는 자기가 만든 대화와 저장된 예시 기록만으로 계산한 값을 준다.
     return {**compute_metrics(service.repo, source, owner_key=viewer.scope), "engine": service.engine_info(), "viewer": viewer.role}
+
+
+class ReviewMark(BaseModel):
+    status: Literal["checked", "fixed", "no_action"] | None = Field(
+        description="checked 확인함 · fixed 고침(지식 문서·프롬프트·코드) · no_action 손볼 것 없음. null 이면 표시를 지워 다시 미확인으로 둔다."
+    )
+    note: str = Field(default="", max_length=500, description="무엇을 봤고 무엇을 했는지 한두 문장")
+
+
+@router.put("/v1/review/{conversation_id}/{turn_seq}", summary="검토 대기열의 처리 상태 남기기(관리자 전용)")
+async def mark_review(
+    conversation_id: str,
+    turn_seq: int,
+    body: ReviewMark,
+    viewer: Viewer = Depends(get_viewer),
+    service: SupportService = Depends(get_service),
+) -> dict[str, Any]:
+    if viewer.role != "admin":
+        raise ServiceError(403, "admin_only", "처리 상태는 관리자만 남길 수 있습니다.")
+    if not any(t["turn_seq"] == turn_seq for t in service.repo.turns(conversation_id)):
+        raise ServiceError(404, "turn_not_found", "그 대화의 그 턴을 찾을 수 없습니다.")
+    service.repo.set_review_mark(conversation_id, turn_seq, body.status, body.note.strip())
+    service.repo.add_event("review.marked", conversation_id, {"turn_seq": turn_seq, "status": body.status})
+    marks = service.repo.review_marks([(conversation_id, turn_seq)])
+    return {"conversation_id": conversation_id, "turn_seq": turn_seq, "review": marks.get((conversation_id, turn_seq))}
 
 
 @router.get("/v1/events", summary="최근 운영 이벤트(로그)")
