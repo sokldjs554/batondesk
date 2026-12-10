@@ -134,4 +134,16 @@ def test_v14_only_rewords_the_photo_line(prompts: PromptRegistry) -> None:
     assert "사진이나 파일을 올리는 기능이 없습니다" in removed[0]
     assert "단정해 말하지는 않습니다" in added[0] and "문서에서 확인되지 않는다" in added[0]
     assert new.tool_descriptions == old.tool_descriptions
-    assert prompts.active["agent"] == "agent-v14"
+
+
+def test_v15_only_adds_two_grounding_bullets_to_v14(prompts: PromptRegistry) -> None:
+    """v15 는 v14 에 근거 불릿 둘(상대 날짜 계산 금지, 주문 목록만 본 단계의 "대상으로 확인했다" 금지)만 더했다."""
+    old, new = prompts.get("agent", "agent-v14"), prompts.get("agent", "agent-v15")
+    old_lines, new_lines = old.system.splitlines(), new.system.splitlines()
+    assert [line for line in old_lines if line not in new_lines] == []
+    added = [line for line in new_lines if line not in old_lines]
+    assert len(added) == 2
+    assert "상대 날짜" in added[0] and "계산하지 않습니다" in added[0]
+    assert "list_my_orders" in added[1] and "확인했다고 말하지 않습니다" in added[1]
+    assert new.tool_descriptions == old.tool_descriptions
+    assert prompts.active["agent"] == "agent-v15"
