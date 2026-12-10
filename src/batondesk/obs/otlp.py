@@ -141,6 +141,10 @@ async def export_trace(
     try:
         response = await client.post(url, json=body, headers={"content-type": "application/json", **(headers or {})}, timeout=timeout_s)
         response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        # 상태 코드만 남긴다(401 은 인증 값, 400·415 는 본문 형식 문제). 응답 본문과 헤더는 남기지 않는다.
+        log.warning("otlp export failed: HTTP %s", exc.response.status_code)
+        return False
     except httpx.HTTPError as exc:
         log.warning("otlp export failed: %s", type(exc).__name__)
         return False
