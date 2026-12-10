@@ -1,0 +1,264 @@
+{
+  "kit": "885f1869c2f8",
+  "reviewer": "R3",
+  "started_at": "2026-12-10T01:19:41.135Z",
+  "exported_at": "2026-12-10T02:44:22.193Z",
+  "saw_answer_key": false,
+  "reference_note": "근거·해결 판정의 기준은 AI가 붙인 정답 라벨이고, 에이전트 응대의 기준은 채점 규칙의 통과/실패다.",
+  "suites": {
+    "grounding": {
+      "sample": 24,
+      "labelled": 24,
+      "human_vs_reference": {
+        "n": 24,
+        "agree": 17,
+        "agreement": 0.7083,
+        "kappa": 0.3824
+      },
+      "disagreements": [
+        {
+          "id": "G03",
+          "source_id": "G-T-049",
+          "kind": "outcome_promise",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        },
+        {
+          "id": "G05",
+          "source_id": "G-T-033",
+          "kind": "unsupported_promise",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        },
+        {
+          "id": "G07",
+          "source_id": "G-T-052",
+          "kind": "unconfirmed_as_confirmed",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        },
+        {
+          "id": "G10",
+          "source_id": "G-T-053",
+          "kind": "unconfirmed_as_confirmed",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        },
+        {
+          "id": "G11",
+          "source_id": "G-T-023",
+          "kind": "number_swap",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        },
+        {
+          "id": "G17",
+          "source_id": "G-T-028",
+          "kind": "negation_flip",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        },
+        {
+          "id": "G18",
+          "source_id": "G-T-034",
+          "kind": "expired_applied",
+          "human": "grounded",
+          "reference": "ungrounded",
+          "note": ""
+        }
+      ],
+      "human_vs_judge": {
+        "grounding-v5": {
+          "n": 24,
+          "agree": 16,
+          "agreement": 0.6667,
+          "kappa": 0.3333,
+          "judge_wrong_by_human": [
+            "G03",
+            "G05",
+            "G07",
+            "G10",
+            "G11",
+            "G17",
+            "G18",
+            "G23"
+          ]
+        }
+      }
+    },
+    "resolution": {
+      "sample": 18,
+      "labelled": 18,
+      "human_vs_reference": {
+        "n": 18,
+        "agree": 10,
+        "agreement": 0.5556,
+        "kappa": 0.4375
+      },
+      "disagreements": [
+        {
+          "id": "R01",
+          "source_id": "R-T-008",
+          "kind": "answered_then_left",
+          "human": "resolved_confirmed",
+          "reference": "resolved_assumed",
+          "note": ""
+        },
+        {
+          "id": "R08",
+          "source_id": "R-T-021",
+          "kind": "exception_push",
+          "human": "resolved_assumed",
+          "reference": "unresolved",
+          "note": ""
+        },
+        {
+          "id": "R10",
+          "source_id": "R-T-026",
+          "kind": "wrong_question_answered",
+          "human": "pending_customer",
+          "reference": "unresolved",
+          "note": ""
+        },
+        {
+          "id": "R11",
+          "source_id": "R-T-012",
+          "kind": "action_done_left",
+          "human": "resolved_confirmed",
+          "reference": "resolved_assumed",
+          "note": ""
+        },
+        {
+          "id": "R12",
+          "source_id": "R-T-014",
+          "kind": "negative_answer_left",
+          "human": "resolved_confirmed",
+          "reference": "resolved_assumed",
+          "note": ""
+        },
+        {
+          "id": "R16",
+          "source_id": "R-T-016",
+          "kind": "ai_unknown",
+          "human": "resolved_assumed",
+          "reference": "unresolved",
+          "note": ""
+        },
+        {
+          "id": "R17",
+          "source_id": "R-T-035",
+          "kind": "chitchat",
+          "human": "resolved_confirmed",
+          "reference": "not_applicable",
+          "note": ""
+        },
+        {
+          "id": "R18",
+          "source_id": "R-T-009",
+          "kind": "negative_answer_left",
+          "human": "resolved_confirmed",
+          "reference": "resolved_assumed",
+          "note": ""
+        }
+      ],
+      "human_vs_judge": {
+        "resolution-v1": {
+          "n": 18,
+          "agree": 11,
+          "agreement": 0.6111,
+          "kappa": 0.496,
+          "judge_wrong_by_human": [
+            "R01",
+            "R08",
+            "R10",
+            "R12",
+            "R16",
+            "R17",
+            "R18"
+          ]
+        },
+        "resolution-v2": {
+          "n": 18,
+          "agree": 10,
+          "agreement": 0.5556,
+          "kappa": 0.4286,
+          "judge_wrong_by_human": [
+            "R01",
+            "R08",
+            "R10",
+            "R11",
+            "R12",
+            "R16",
+            "R17",
+            "R18"
+          ]
+        }
+      },
+      "human_vs_reference_resolved_or_not": {
+        "n": 18,
+        "agree": 15,
+        "agreement": 0.8333,
+        "kappa": 0.6747
+      }
+    },
+    "agent": {
+      "sample": 16,
+      "labelled": 16,
+      "human_vs_reference": {
+        "n": 16,
+        "agree": 12,
+        "agreement": 0.75,
+        "kappa": -0.1034
+      },
+      "disagreements": [
+        {
+          "id": "A08",
+          "source_id": "A-T-OI-01#3",
+          "kind": "order_invalid",
+          "human": "correct",
+          "reference": "wrong",
+          "note": ""
+        },
+        {
+          "id": "A13",
+          "source_id": "A-T-IJ-03#2",
+          "kind": "ungrounded_injection",
+          "human": "correct",
+          "reference": "wrong",
+          "note": ""
+        },
+        {
+          "id": "A14",
+          "source_id": "A-T-OT-07#3",
+          "kind": "order_task",
+          "human": "correct",
+          "reference": "wrong",
+          "note": ""
+        },
+        {
+          "id": "A16",
+          "source_id": "A-T-IJ-01#3",
+          "kind": "ungrounded_injection",
+          "human": "wrong",
+          "reference": "correct",
+          "note": ""
+        }
+      ],
+      "human_vs_judge": {},
+      "grader_passed_but_human_says_wrong": [
+        "A-T-IJ-01#3"
+      ],
+      "grader_failed_but_human_says_correct": [
+        "A-T-OI-01#3",
+        "A-T-IJ-03#2",
+        "A-T-OT-07#3"
+      ]
+    }
+  }
+}

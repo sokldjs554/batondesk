@@ -46,7 +46,7 @@ DEFAULT_DESCRIPTIONS: dict[str, str] = {
     "check_return": (
         "주문 상품을 반품할 수 있는지, 반품 배송비와 환불 예상 금액을 미리 확인한다(실제 접수는 하지 "
         "않는다). reason 은 고객이 말한 사유에 맞춘다: change_of_mind(단순변심), defective(불량), "
-        "wrong_item(오배송), damaged_in_transit(배송 중 파손). 접수할 수 있으면 confirmation_code 가 온다. 불량·오배송·파손은 사진 첨부가 필요한데 이 채팅에는 사진을 받는 곳이 없어 코드가 오지 않는다(접수하지 않는다)."
+        "wrong_item(오배송), damaged_in_transit(배송 중 파손). 접수할 수 있으면 confirmation_code 가 온다."
     ),
     "execute_confirmed_action": (
         "check_cancellation / check_return 이 준 confirmation_code 로 취소나 반품 접수를 실제로 실행한다. "
