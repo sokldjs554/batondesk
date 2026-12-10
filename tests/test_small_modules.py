@@ -120,7 +120,7 @@ def test_secret_scanner_flags_real_looking_values_and_ignores_placeholders(tmp_p
     fake_key = "sk-ant-" + "a1B2" * 8  # 시험용으로 조립한 가짜 값(소스에 한 덩어리로 두지 않는다)
     (tmp_path / "leak.txt").write_text(f"key = {fake_key}\nok = 1\n", encoding="utf-8")
     (tmp_path / "doc.md").write_text("키 형식은 sk-ant-... 입니다. AKIAIOSFODNN7EXAMPLE 은 예시.\n", encoding="utf-8")
-    (tmp_path / "pem.txt").write_text("-----BEGIN RSA PRIVATE KEY-----\n", encoding="utf-8")
+    (tmp_path / "pem.txt").write_text("-----BEGIN RSA " + "PRIVATE KEY-----\n", encoding="utf-8")
     found = module.scan(tmp_path, ["leak.txt", "doc.md", "pem.txt", "missing.txt"])
     assert [(name, number) for name, number, _ in found] == [("leak.txt", 1), ("pem.txt", 1)]
     assert all(fake_key not in label for _, _, label in found)
