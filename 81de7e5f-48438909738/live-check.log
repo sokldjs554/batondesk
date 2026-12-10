@@ -1,0 +1,47 @@
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+  기다리는 중… 지금 배포본: c7d82b720282 / 기대: 81de7e5f4991
+PASS  배포된 커밋  81de7e5f49913571d760aa4e60cbd24f70d83a2a
+PASS  엔진 표시  실제 모델 호출 (claude-haiku-5-5)
+PASS  지식 문서  {'documents': 24, 'chunks': 73}
+PASS  저장소 표시  {'kind': 'postgres', 'survives_redeploy': True, 'schema_version': 3, 'retention_days': 30}
+PASS  프롬프트 버전  {'id': 'agent-v14', 'sha256': 'f3bfa472be56'}
+PASS  화면 /  200
+PASS  화면 /chat  200
+PASS  화면 /cases  200
+PASS  화면 /desk  200
+PASS  화면 /ops  200
+PASS  화면 /embed-demo  200
+PASS  화면 /review  200
+PASS  화면 /docs  200
+PASS  화면 /docs/evaluation  200
+PASS  화면 /docs/limitations  200
+PASS  화면 /docs/search.json  200
+PASS  화면 /api-docs  200
+PASS  화면 /example-commerce/docs  200
+PASS  화면 /static/widget.js  200
+PASS  화면 /static/docs.js  200
+PASS  화면 /static/cases.js  200
+PASS  화면 /static/review-items.json  200
+PASS  지식 검색  return-policy#2
+PASS  예시 고객·주문  200
+PASS  저장된 상담 기록 목록  8건
+PASS  처음 온 요청은 방문자  {'role': 'visitor', 'admin_login_available': True, 'sees': '이 브라우저에서 만든 대화와 저장된 예시 기록', 'retention_days': 30}
+PASS  방문자에게 남의 대화가 보이지 않음  남의 대화 0건
