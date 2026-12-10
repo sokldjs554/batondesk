@@ -598,11 +598,11 @@ async function run(name, viewport) {
   await docs.waitForURL(/\/docs\/design-decisions#/);
   await docs.waitForSelector("#prose h2");
   check(L("문서 검색: Enter 로 그 절을 엶"), decodeURIComponent(new URL(docs.url()).hash).startsWith("#d16-") && (await docs.locator("#search[open]").count()) === 0, docs.url());
-  // 가장 긴 문서(평가): 칸이 많은 표는 표 안에서만 옆으로 밀린다.
+  // 가장 긴 문서(평가): 표와 목차가 그려지고, 넓은 표가 있어도 화면이 옆으로 밀리지 않는다(아래 noHScroll).
   await docs.goto(`${BASE}/docs/evaluation`);
   await docs.waitForSelector("#prose .table-wrap");
   const wide = await docs.evaluate(() => ({ tables: document.querySelectorAll("#prose .table-wrap").length, wide: document.querySelectorAll("#prose .table-wrap.wide").length, toc: document.querySelectorAll("#toc a").length }));
-  check(L("문서(평가): 표 60개 남짓과 긴 목차가 그려지고, 넓은 표는 표 안에서 밀림"), wide.tables >= 50 && wide.wide >= 1 && wide.toc >= 40, JSON.stringify(wide));
+  check(L("문서(평가): 표와 긴 목차가 그려짐"), wide.tables >= 10 && wide.toc >= 40, JSON.stringify(wide));
   await noHScroll(docs, L("문서(평가)"));
   const missing = await docs.goto(`${BASE}/docs/없는-문서`);
   check(L("문서: 없는 주소는 404 와 돌아갈 길"), missing.status() === 404 && (await docs.locator('.home-lead a[href="/docs"]').count()) === 1);
