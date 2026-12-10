@@ -45,6 +45,8 @@ ROUND2_KEY = ROOT / "data" / "human_review" / "round2" / "key.json"
 # 검수가 끝난 뒤에 고친 지식 문서 절의, 검수 당시 본문. 표본은 검수자가 본 그대로여야 하므로
 # 참고 문서를 보여 줄 때 이 절들은 지금의 kb/ 가 아니라 여기 적힌 본문을 쓴다(없으면 kb/ 그대로).
 PINNED_PATH = ROOT / "data" / "human_review" / "reference_pinned.json"
+# 표본을 뽑을 때의 평가용 문항(2026-12-10 채점 수정 전). 검수를 마친 표본이 뒤의 문항 수정으로 바뀌지 않게 한다.
+PINNED_CASES = ROOT / "data" / "human_review" / "pinned"
 
 SEED = 20261127
 # 판정기·채점 규칙의 결과를 읽어 올 실행(평가용, 2026-11-26). grounding-v5 는 2026-12-04 에 올린 뒤 잰 실행이다.
@@ -141,7 +143,7 @@ def _pinned_texts() -> dict[str, str]:
 
 
 def _agent(rng: random.Random, kb: KnowledgeBase) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    cases = {c.id: c for c in load_agent_cases(DATA, "test")}
+    cases = {c.id: c for c in load_agent_cases(PINNED_CASES, "test")}
     pinned = _pinned_texts()
     rows = [regrade_text_checks(cases[r["case_id"]], r) for r in _rows(RUN_AGENT) if not r.get("skipped")]
     failed_by_case: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -249,7 +251,7 @@ def _resolution_2(used: set[str]) -> tuple[list[dict[str, Any]], dict[str, Any]]
 
 
 def _agent_2(rng: random.Random, kb: KnowledgeBase, used: set[str]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    cases = {c.id: c for c in load_agent_cases(DATA, "test")}
+    cases = {c.id: c for c in load_agent_cases(PINNED_CASES, "test")}
     rows = [regrade_text_checks(cases[r["case_id"]], r) for r in _rows(RUN_AGENT_2) if not r.get("skipped")]
     failed_by_case: dict[str, list[dict[str, Any]]] = defaultdict(list)
     passed_by_case: dict[str, list[dict[str, Any]]] = defaultdict(list)

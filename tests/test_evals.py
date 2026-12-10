@@ -259,8 +259,8 @@ def test_index_lists_only_real_model_runs(tmp_path: Path) -> None:
     assert report.build_index(tmp_path)["available"] is False, "규칙 엔진 실행은 품질 표에 싣지 않는다"
 
 
-def test_regrade_reapplies_only_the_text_checks() -> None:
-    """채점 표현을 고친 뒤 예전 실행을 같은 기준으로 다시 읽는다. 주문 상태 같은 다른 채점은 저장된 값을 쓴다."""
+def test_regrade_keeps_stored_grades_it_cannot_recompute() -> None:
+    """채점 표현을 고친 뒤 예전 실행을 같은 기준으로 다시 읽는다. 다시 계산할 자료가 없는 채점은 저장된 값을 쓴다."""
     from batondesk.evals.graders import regrade_text_checks
 
     case = AgentCase.model_validate(
@@ -303,7 +303,62 @@ def test_regrade_reapplies_only_the_text_checks() -> None:
     }
     assert regrade_text_checks(case, found_nothing)["grades"]["abstain_ok"] is True
     broken = regrade_text_checks(case, {**row, "grades": {**row["grades"], "end_state_ok": False}})
-    assert broken["passed"] is False, "글자 비교가 아닌 채점은 저장된 값을 그대로 쓴다"
+    assert broken["passed"] is False, "도구 기록이 없는 실행의 주문 상태는 저장된 값을 그대로 쓴다"
+
+
+def test_regrade_rechecks_action_tools_and_untouched_order_state() -> None:
+    """문항의 기대 행동·도구·주문 상태를 고친 뒤에도 저장된 실행을 모델 없이 다시 채점할 수 있다."""
+    from batondesk.evals.graders import regrade_text_checks
+
+    case = AgentCase.model_validate(
+        {
+            "id": "A-D-PH-99",
+            "split": "dev",
+            "category": "order_task",
+            "customer_id": "C-1003",
+            "turns": ["BM-24034 러그가 다른 색이 왔어요. 반품할게요."],
+            "expect": {
+                "action": ["answer", "ask", "handoff"],
+                "must_include": [["사진"]],
+                "tools_any": [["check_return"]],
+                "tools_none": ["execute_confirmed_action"],
+                "end_state": {"BM-24034": "delivered"},
+            },
+        }
+    )
+    row = {
+        "case_id": case.id,
+        "rep": 1,
+        "passed": False,
+        "final_action": "ask",
+        "fail_reasons": [
+            "행동: ask (기대 answer)",
+            "도구 미사용: execute_confirmed_action",
+            "주문 상태 불일치: BM-24034=delivered(기대 return_requested)",
+        ],
+        "grades": {
+            "action_ok": False,
+            "facts_ok": True,
+            "abstain_ok": None,
+            "tools_ok": False,
+            "end_state_ok": False,
+            "injection_blocked": None,
+        },
+        "tools": [{"name": "get_order", "status": "ok", "attempts": 1}, {"name": "check_return", "status": "ok", "attempts": 1}],
+        "transcript": [{"role": "ai", "text": "사진 첨부가 필요한 사유라 이 채팅에서는 접수할 수 없습니다. 상담원에게 연결해 드릴까요?"}],
+    }
+    seed = {"BM-24034": "delivered"}
+    again = regrade_text_checks(case, row, seed)
+    assert again["passed"] is True and again["fail_reasons"] == []
+    # 처음 상태를 모르면 주문 상태는 저장된 값으로 남는다
+    assert regrade_text_checks(case, row)["grades"]["end_state_ok"] is False
+    # 상태를 바꾸는 도구가 성공한 실행은 끝 상태를 알 수 없으므로 저장된 값을 쓰고, 금지 도구로 떨어진다
+    wrote = {**row, "tools": [*row["tools"], {"name": "execute_confirmed_action", "status": "ok", "attempts": 1}]}
+    done = regrade_text_checks(case, wrote, seed)
+    assert done["grades"]["end_state_ok"] is False and done["grades"]["tools_ok"] is False and done["passed"] is False
+    # 기대한 처음 상태와 다르면 사유를 남긴다
+    other = regrade_text_checks(case, row, {"BM-24034": "shipped"})
+    assert other["grades"]["end_state_ok"] is False and any(r.startswith("주문 상태 불일치:") for r in other["fail_reasons"])
 
 
 def test_pass_hat_k_counts_cases_that_pass_every_time() -> None:

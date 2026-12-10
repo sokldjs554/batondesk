@@ -9,6 +9,7 @@ from typing import Any
 from batondesk.evals.data import AgentCase
 from batondesk.evals.graders import grade_case, regrade_text_checks
 from batondesk.evals.stats import cluster_ci, paired_diff, pass_hat_k
+from batondesk.settings import REPO_ROOT
 
 CATEGORY_LABEL = {
     "kb_answerable": "문서에 답이 있는 문의",
@@ -159,12 +160,19 @@ def _by_case(rows: list[dict[str, Any]], key: str | None = None) -> dict[str, li
     return out
 
 
+def seed_order_state() -> dict[str, str]:
+    """예시 주문의 처음 상태. 저장된 실행의 주문 상태를 다시 볼 때 쓴다."""
+    orders = json.loads((REPO_ROOT / "data" / "commerce" / "orders.json").read_text(encoding="utf-8"))["orders"]
+    return {order["order_id"]: order["status"] for order in orders}
+
+
 def regrade(run_dir: Path, cases: list[AgentCase]) -> dict[str, Any]:
-    """저장된 실행을 지금의 글자 비교 기준으로 다시 채점한 통과율. 원래 채점과 달라진 실행을 함께 돌려준다."""
+    """저장된 실행을 지금의 문항 기준으로 다시 채점한 통과율. 원래 채점과 달라진 실행을 함께 돌려준다."""
     _, summary, rows = _load_run(run_dir)
     by_id = {c.id: c for c in cases}
+    seed_state = seed_order_state()
     scored = [r for r in rows if not r.get("skipped")]
-    again = [regrade_text_checks(by_id[r["case_id"]], r) for r in scored]
+    again = [regrade_text_checks(by_id[r["case_id"]], r, seed_state) for r in scored]
     changed = [
         {"case_id": new["case_id"], "rep": new["rep"], "was": old["passed"], "now": new["passed"]}
         for old, new in zip(scored, again, strict=True)
@@ -304,7 +312,8 @@ def _regraded_columns(run_dir: Path, cases: list[AgentCase]) -> dict[str, Any]:
     """지금의 채점 기준으로 다시 본 통과율과 주입 차단율(실행 뒤에 채점 규칙을 고친 경우 당시 값과 다르다)."""
     _, _, rows = _load_run(run_dir)
     by_id = {c.id: c for c in cases}
-    again = [regrade_text_checks(by_id[r["case_id"]], r) for r in rows if not r.get("skipped") and r["case_id"] in by_id]
+    seed_state = seed_order_state()
+    again = [regrade_text_checks(by_id[r["case_id"]], r, seed_state) for r in rows if not r.get("skipped") and r["case_id"] in by_id]
     overall, injection = cluster_ci(_by_case(again)), cluster_ci(_by_case(again, "injection_blocked"))
     reps = max((len(v) for v in _by_case(again).values()), default=1)
     every_time = pass_hat_k(_by_case(again), reps)

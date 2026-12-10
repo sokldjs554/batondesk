@@ -451,7 +451,7 @@ def main() -> int:
     base.add_argument("--max-pass", type=float, default=0.35)
     base.set_defaults(func=cmd_baselines)
 
-    regrade = sub.add_parser("regrade", help="저장된 에이전트 실행의 글자 비교 채점을 지금 기준으로 다시 계산")
+    regrade = sub.add_parser("regrade", help="저장된 에이전트 실행을 지금의 문항 기준으로 다시 채점(모델 호출 없음)")
     regrade.add_argument("runs", nargs="+")
     regrade.set_defaults(func=cmd_regrade)
     human_cmd = sub.add_parser("human", help="사람이 가린 채 매긴 라벨과 정답·판정기·채점 규칙의 일치도")
