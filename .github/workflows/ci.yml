@@ -1,5 +1,6 @@
 # 코드에 대한 판정. 모델을 부르지 않으므로 키 없이, 모든 push·PR에서 돈다.
-#   checks : 린트 → 타입 → 테스트 → 프롬프트 잠금 → 평가 자료 검증·동결 → 무행동 기준선 → 검색 품질 게이트
+#   checks : 린트 → 타입 → 테스트(커버리지 85% 하한) → 프롬프트 잠금 → 평가 자료 검증·동결 → 무행동 기준선 → 검색 품질 게이트 → 비밀 값 검사
+#   security: 의존 패키지 취약점 검사(pip-audit)
 #   ui     : 브라우저로 PC·모바일 화면 흐름 점검(대화·출처·인계·오류 상태)
 #   image  : 배포에 쓰는 이미지를 빌드해 띄우고 상태·배포 정보·화면이 응답하는지 확인
 # 실제 모델로 답변 품질을 재는 평가는 eval-live.yml 에 따로 있다(비용이 들고 비결정적이라 분리).
@@ -46,7 +47,8 @@ jobs:
           BATONDESK_TEST_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/batondesk_test
         run: |
           set -o pipefail
-          pytest -rs | tee /tmp/pytest.txt
+          # 커버리지 하한 85%: 지금 87% 이므로 시험 없는 코드가 크게 늘면 실패한다.
+          pytest -rs --cov --cov-report=term --cov-fail-under=85 | tee /tmp/pytest.txt
           # Postgres 쪽이 조용히 건너뛰어지면 실패로 본다.
           ! grep -q "BATONDESK_TEST_DATABASE_URL" /tmp/pytest.txt
       - name: 프롬프트 — 잠긴 버전이 바뀌지 않았는지
@@ -65,11 +67,26 @@ jobs:
         run: |
           python -m batondesk.evals retrieval --split dev --gate eval_results/gate.json
           python -m batondesk.evals retrieval --split test --gate eval_results/gate.json
+      - name: 비밀 값 — 추적 파일에 키·토큰 모양이 없는지
+        run: python scripts/scan_secrets.py
       - name: 판정 API(Vercel) — api/requirements.txt 만 설치해도 뜨는지
         run: |
           python -m venv /tmp/judge-venv
           /tmp/judge-venv/bin/pip install -q -r api/requirements.txt
           BATONDESK_LLM_MODE=off /tmp/judge-venv/bin/python scripts/judge_smoke.py
+
+  security:
+    # 설치되는 의존 패키지에 알려진 취약점이 없는지. 새 취약점은 코드와 상관없이 생기므로 checks 와 따로 둔다.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e . pip-audit
+      - run: pip-audit --skip-editable
 
   ui:
     # 실제 브라우저로 PC·모바일 화면의 주요 흐름을 눌러 본다(규칙 엔진 서버, 모델 호출 없음).
