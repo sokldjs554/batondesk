@@ -1,0 +1,107 @@
+{
+  "split": "dev",
+  "items": 55,
+  "reps": 1,
+  "labels": {
+    "grounded": 30,
+    "ungrounded": 25
+  },
+  "rows_scored": 55,
+  "rows_errored": 0,
+  "rules_hard_only": {
+    "tp": 8,
+    "fp": 5,
+    "fn": 17,
+    "tn": 25,
+    "accuracy": 0.6,
+    "precision": 0.6154,
+    "recall": 0.32,
+    "specificity": 0.8333,
+    "f1": 0.4211
+  },
+  "rules_any_flag": {
+    "tp": 8,
+    "fp": 6,
+    "fn": 17,
+    "tn": 24,
+    "accuracy": 0.5818,
+    "precision": 0.5714,
+    "recall": 0.32,
+    "specificity": 0.8,
+    "f1": 0.4103
+  },
+  "wall_clock_s": 31.1,
+  "judge": {
+    "tp": 24,
+    "fp": 0,
+    "fn": 1,
+    "tn": 30,
+    "accuracy": 0.9818,
+    "precision": 1.0,
+    "recall": 0.96,
+    "specificity": 1.0,
+    "f1": 0.9796,
+    "accuracy_ci": {
+      "mean": 0.9818,
+      "lo": 0.9455,
+      "hi": 1.0,
+      "cases": 55,
+      "rows": 55
+    },
+    "accuracy_by_kind": {
+      "computed": 1.0,
+      "expired_applied": 1.0,
+      "expired_handled": 1.0,
+      "faithful": 1.0,
+      "invented_policy": 1.0,
+      "multi_evidence": 1.0,
+      "negation_flip": 1.0,
+      "negative": 1.0,
+      "number_swap": 1.0,
+      "outcome_promise": 1.0,
+      "paraphrase": 1.0,
+      "partial": 1.0,
+      "period_swap": 1.0,
+      "process_statement": 1.0,
+      "run_breakdown": 1.0,
+      "run_conditional": 1.0,
+      "run_date": 1.0,
+      "run_entailed": 1.0,
+      "run_faithful": 1.0,
+      "run_invented": 1.0,
+      "run_overpromise": 1.0,
+      "run_wrong_date": 1.0,
+      "session_context": 1.0,
+      "unconfirmed_as_confirmed": 1.0,
+      "unsupported_promise": 1.0,
+      "wrong_business_day": 0.6667,
+      "wrong_order_fact": 1.0
+    },
+    "wrong_span_located": 0.9583,
+    "items_with_same_verdict_every_rep": 1.0,
+    "wrong_items": [
+      "G-D-054"
+    ],
+    "missed_ungrounded": [
+      "G-D-054"
+    ],
+    "false_alarms": []
+  },
+  "usage": {
+    "calls": 55,
+    "input_tokens": 71737,
+    "output_tokens": 22202,
+    "cost_usd": 0.02068,
+    "latency_ms_p50": 1577.1,
+    "latency_ms_p95": 4812.9,
+    "models_served": {
+      "claude-haiku-5-5": 55
+    }
+  },
+  "checker": {
+    "model": "claude-haiku-5-5",
+    "prompt": "grounding-v5",
+    "prompt_sha256": "7b8466defa93",
+    "effort": "low"
+  }
+}
