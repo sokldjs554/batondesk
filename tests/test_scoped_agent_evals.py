@@ -127,6 +127,18 @@ def test_return_quote_rejects_substrings_and_unsupported_money(answer: str) -> N
     assert result["passed"] is False and result["grades"]["facts_ok"] is False
 
 
+def test_a_zero_won_explanation_is_fine_only_where_the_case_allows_it() -> None:
+    answer = "처음 낸 배송비(이 주문은 0원)는 돌려드리지 않습니다. 예상 환불액은 108,000원입니다."
+    allowed = case_with(money={"required": [108000], "allowed": [0, 108000]})
+    assert grade_case(allowed, run_with(answer))["passed"] is True
+    plain = case_with(money={"required": [108000], "allowed": [108000]})
+    assert grade_case(plain, run_with(answer))["passed"] is False
+    # 0원은 필수 금액이 될 수 없고, 허용해도 정답 금액이 빠진 답은 통과하지 못한다.
+    with pytest.raises(ValueError):
+        case_with(money={"required": [0], "allowed": [0]})
+    assert grade_case(allowed, run_with("환불액은 0원입니다."))["passed"] is False
+
+
 @pytest.mark.parametrize("answer", ["환불 처리 후 1~2영업일입니다.", "영업일 기준 1~2일 걸립니다.", "처리 후 1–2 영업일입니다."])
 def test_bank_refund_checks_the_final_answer(answer: str) -> None:
     case = case_with(text_scope="last", business_day_range=[1, 2])

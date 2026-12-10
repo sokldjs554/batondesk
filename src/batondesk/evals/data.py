@@ -26,6 +26,7 @@ Split = Literal["dev", "test", "holdout"]
 LOCKED_SPLITS = ("test", "holdout")
 NonEmptyText = Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
 PositiveInteger = Annotated[int, Field(strict=True, gt=0)]
+NonNegativeInteger = Annotated[int, Field(strict=True, ge=0)]
 PhraseGroup = Annotated[list[NonEmptyText], Field(min_length=1)]
 
 
@@ -35,7 +36,8 @@ class MoneyExpect(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     required: list[PositiveInteger] = Field(min_length=1)
-    allowed: list[PositiveInteger] = Field(min_length=1)
+    # 0원은 허용 목록에만 둘 수 있다("처음 낸 배송비(0원)" 같은 설명). 필수 금액일 수는 없다.
+    allowed: list[NonNegativeInteger] = Field(min_length=1)
 
     @model_validator(mode="after")
     def coherent_values(self) -> Self:
