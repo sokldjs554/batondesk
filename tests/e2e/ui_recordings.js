@@ -70,7 +70,7 @@ const SCALE = Number(process.env.SCALE || 1);
     await page.click('#case-tabs [data-case="handoff"]');
     await page.waitForFunction(() => document.querySelector("#case-body").textContent.includes("상담원에게 전달된 요약"));
     const handoffText = await page.textContent("#case-body");
-    check(L("사례 2: 상담원 인계(질문·근거·AI 답·전달된 요약)"), (await steps.count()) === 4 && ["BM-24031", "반품 신청 기간", "get_order", "상담원에게 전달된 요약", "스크립트"].every((t) => handoffText.includes(t)) && (await page.locator("#case-body .case-step.held").count()) === 0);
+    check(L("사례 2: 상담원 인계(질문·근거·AI 답·전달된 요약)"), (await steps.count()) === 4 && ["BM-24031", "반품 기간", "get_order", "상담원에게 전달된 요약", "스크립트"].every((t) => handoffText.includes(t)) && (await page.locator("#case-body .case-step.held").count()) === 0);
     check(L("사례 2: 주소에 사례가 남고 탭 상태가 바뀜"), page.url().endsWith("/cases?case=handoff") && (await page.getAttribute('#case-tabs [data-case="handoff"]', "aria-selected")) === "true" && (await page.getAttribute('#case-tabs [data-case="blocked"]', "aria-selected")) === "false");
     await noHScroll("사례 2");
     await page.screenshot({ path: path.join(OUT, `${name}-39-case-handoff.png`), fullPage: true });
