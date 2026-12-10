@@ -74,6 +74,7 @@ docker build -t batondesk . && docker run -p 8000:8000 batondesk
 - **판정 API**: <https://batondesk-judge.vercel.app> 에 Vercel Functions 로 따로 올렸습니다. ([docs/deploy-vercel.md](docs/deploy-vercel.md))
 - **대화 기록**: 기본은 SQLite, `BATONDESK_DATABASE_URL` 을 넣으면 Postgres. ([docs/deploy-postgres.md](docs/deploy-postgres.md))
 - **보호**: 하루 추정 비용 상한과 시간당 요청 수 상한. 상담원·운영 화면은 관리자 비밀번호로 전체 보기.
+- **관측**: `BATONDESK_OTLP_ENDPOINT` 를 넣으면 턴마다 트레이스(OTLP/HTTP)를 보낸다. 공개 데모는 Grafana Cloud 로 보낸다.
 
 ## 구성
 
