@@ -73,7 +73,7 @@ Cloud Run 같은 컨테이너 호스트에는 `deploy/judge/Dockerfile` 로 만�
 ## 확인한 것
 
 - Vercel: `scripts/judge_smoke.py --url` 4항목과 배포된 커밋 확인 통과, 모델 해결 판정 1회 응답.
-- Lambda: 한 번 올려 `/healthz`, 규칙 검사 판정, 토큰 없을 때 401, 토큰을 붙인 모델 근거 판정 1건을 확인했다.
+- Lambda: `/healthz`, 규칙 검사 판정, 토큰 없을 때 401, 토큰을 붙인 모델 근거 판정 1건과 모델 해결 판정 1건(resolution-v1, 첫 호출 25.7초)을 확인했다.
 - Cloud Run: 이미지를 빌드해 보지 못했고 올려 본 적이 없다.
 
 ## 한계
