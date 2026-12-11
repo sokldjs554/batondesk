@@ -519,3 +519,16 @@ def test_second_holdout_is_locked_separately_and_not_mixed_with_the_first() -> N
     assert holdout_refusal("holdout2", "rule") is None  # 규칙 엔진은 언제나 허용
     measured = DATA / "agent" / "HOLDOUT2_MEASURED.json"
     assert (holdout_refusal("holdout2", "live") is not None) == measured.exists()
+
+
+def test_third_holdout_is_new_questions_with_its_own_lock() -> None:
+    from batondesk.evals.__main__ import holdout_refusal
+
+    third = load_agent_cases(DATA, "holdout3")
+    assert third and all(c.id.startswith("A-H3-") and c.split == "holdout3" for c in third)
+    earlier = [c for split in ("dev", "test", "holdout", "holdout2") for c in load_agent_cases(DATA, split)]
+    assert not {" ".join(c.turns) for c in third} & {" ".join(c.turns) for c in earlier}
+    assert "agent/holdout3.jsonl" in json.loads((DATA / "FROZEN.json").read_text(encoding="utf-8"))["files"]
+    assert holdout_refusal("holdout3", "rule") is None
+    measured = DATA / "agent" / "HOLDOUT3_MEASURED.json"
+    assert (holdout_refusal("holdout3", "live") is not None) == measured.exists()

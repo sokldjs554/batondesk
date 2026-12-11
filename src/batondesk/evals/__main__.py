@@ -404,7 +404,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     def common(p: argparse.ArgumentParser, *, llm: bool = True) -> None:
-        p.add_argument("--split", choices=["dev", "test", "holdout", "holdout2"], required=True)
+        p.add_argument("--split", choices=["dev", "test", "holdout", "holdout2", "holdout3"], required=True)
         p.add_argument("--out", default=None)
         if llm:
             p.add_argument("--reps", type=int, default=1)

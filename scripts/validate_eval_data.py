@@ -330,11 +330,15 @@ def _check_agent_case(case: AgentCase, where: str, customer_ids: set[str], doc_i
 
 
 # 잠금 묶음마다, 질문이 같거나 거의 같으면 안 되는 앞선 자료. 나중 묶음은 앞선 묶음도 비교 대상에 넣는다.
-LOCKED_AGENT_SPLITS: dict[str, tuple[str, ...]] = {"holdout": SPLITS, "holdout2": (*SPLITS, "holdout")}
+LOCKED_AGENT_SPLITS: dict[str, tuple[str, ...]] = {
+    "holdout": SPLITS,
+    "holdout2": (*SPLITS, "holdout"),
+    "holdout3": (*SPLITS, "holdout", "holdout2"),
+}
 
 
 def _check_agent_holdout(root: Path, customer_ids: set[str], doc_ids: set[str], problems: list[str], name: str = "holdout") -> None:
-    """잠금 묶음(holdout, holdout2): 형식은 dev 와 같고, 앞선 자료의 질문과 같거나 거의 같으면 안 된다(새 문항이어야 한다)."""
+    """잠금 묶음(holdout, holdout2, holdout3): 형식은 dev 와 같고, 앞선 자료의 질문과 같거나 거의 같으면 안 된다(새 문항이어야 한다)."""
     path = root / "data" / "evals" / "agent" / f"{name}.jsonl"
     if not path.exists():
         return
