@@ -67,7 +67,7 @@
 - 외부 채널은 범용 웹훅과 Sendbird 봇뿐이다. Sendbird 는 테스트 채널에서만 확인했다(`docs/sendbird.md`).
 - 음성 입력·읽기(Web Speech API)는 가짜 음성 객체로만 시험했다. 지원 여부는 브라우저마다 다르다.
 - 프롬프트 주입 방어는 구조(도구 허용 목록, 고객 범위 고정, 쓰기 전 확인 코드)에 기댄다. 체계적인 공격 평가는 하지 않았고 관련 문항은 몇 개뿐이다.
-- OTLP 트레이스는 공개 데모에서 Grafana Cloud 로 한 턴을 보내 도착을 확인한 것뿐이다. 하위 단계의 시작·끝 시각은 단계별 지연으로 짐작해 채운 값이다.
+- OTLP 트레이스는 공개 데모의 한 턴을 Grafana Cloud 화면에서 열어 본 것뿐이다(2026-12-11, `support.turn` 아래에 `kb.search`·`tool.get_order`·`llm.agent`·`tool.track_shipment`·`llm.agent`·`llm.grounding`). 경보나 대시보드는 없다. 하위 단계의 시작·끝 시각은 단계별 지연으로 짐작해 채운 값이다.
 - Postgres 가 잠들었다 깨어날 때와 무료 요금제 한도에 닿았을 때의 동작은 겪어 보지 않았다(`docs/deploy-postgres.md`).
 
 ## 조사
