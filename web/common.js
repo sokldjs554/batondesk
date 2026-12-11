@@ -679,7 +679,10 @@ function stepView(step) {
     head.append(el("span", { class: "step-kind k-check", text: "검사" }), "근거 일치 검사", el("span", { class: `pill ${ok ? "pill-ok" : "pill-bad"}`, text: ok ? "근거와 맞음" : "근거와 어긋남" }));
     meta(step.mode === "llm+rules" ? "모델 판정 + 규칙" : "규칙만");
     if (step.problems && step.problems.length) box.append(el("ul", {}, step.problems.map((problem) => el("li", { text: problem }))));
-    if (step.fact_flags && step.fact_flags.length) box.append(el("div", { class: "kv", text: `근거에서 글자 그대로 찾지 못한 값: ${step.fact_flags.map((flag) => flag.surface).join(", ")}` }));
+    const missing = (step.fact_flags || []).filter((flag) => !flag.note);
+    const misplaced = (step.fact_flags || []).filter((flag) => flag.note);
+    if (missing.length) box.append(el("div", { class: "kv", text: `근거에서 글자 그대로 찾지 못한 값: ${missing.map((flag) => flag.surface).join(", ")}` }));
+    if (misplaced.length) box.append(el("div", { class: "kv", text: `근거에 있지만 다른 대상의 값일 수 있음: ${misplaced.map((flag) => flag.surface).join(", ")}` }));
   } else if (step.type === "revise") {
     head.append(el("span", { class: "step-kind k-warn", text: "보류" }), "초안을 고객에게 보내지 않고 다시 작성");
   } else if (step.type === "fallback") {

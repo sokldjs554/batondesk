@@ -72,6 +72,48 @@ def test_elapsed_and_remaining_durations_are_weak(answer: str, facts: set[str]) 
     assert all(not flag.hard for flag in flags)
 
 
+@pytest.mark.parametrize(
+    ("evidence", "answer", "fact"),
+    [
+        ("받은 뒤 48시간이 지나면 접수가 어렵습니다.", "받은 뒤 72시간이 지나면 접수가 어렵습니다.", "dur:72h"),
+        ("배송완료 후 7일이 지나면 자동으로 구매확정됩니다.", "배송완료 후 14일이 지나면 자동으로 구매확정됩니다.", "dur:14d"),
+        ("출고 지연이 7영업일을 넘기면 적립금을 지급합니다.", "출고 지연이 5영업일을 넘기면 적립금을 지급합니다.", "dur:5bd"),
+        ("멈춘 기간이 3영업일을 넘으면 위치 확인을 요청합니다.", "멈춘 기간이 2영업일을 넘으면 위치 확인을 요청합니다.", "dur:2bd"),
+        ("환불 처리 후 3~7영업일이 지나야 카드사에 반영됩니다.", "환불 처리 후 1~2영업일이 지나야 카드사에 반영됩니다.", "dur:1bd"),
+    ],
+)
+def test_unsupported_elapsed_condition_is_hard(evidence: str, answer: str, fact: str) -> None:
+    assert check_facts(evidence, [(evidence, False)]) == []
+    flags = check_facts(answer, [(evidence, False)])
+    assert (fact, True) in [(flag.fact, flag.hard) for flag in flags] and all(flag.hard for flag in flags)
+
+
+def test_elapsed_condition_that_repeats_the_customer_is_weak() -> None:
+    evidence = [("전자제품은 받은 날부터 14일 이내에 발견한 초기불량이면 교환합니다.", False)]
+    flags = check_facts("20일이 지나면 초기불량 교환 기간은 끝난 것입니다.", evidence, extra_context="받은 지 20일 지나면 어떻게 돼요?")
+    assert [(flag.fact, flag.hard) for flag in flags] == [("dur:20d", False)]
+    assert [(flag.fact, flag.hard) for flag in check_facts("20일이 지나면 교환이 어렵습니다.", evidence)] == [("dur:20d", True)]
+
+
+@pytest.mark.parametrize(
+    ("answer", "facts"),
+    [
+        # "~뒤", "~후"는 날짜에서 계산한 설명에도 쓴다. 실제 답변의 "출고일 기준 약 2~5영업일 뒤인 11/24(화)~11/27(금)"이 그렇다.
+        ("출고일 기준 약 2~5영업일 뒤인 11월 24일~11월 27일 사이에 받으실 수 있습니다.", {"dur:2bd", "dur:5bd"}),
+        ("포인트는 30일 뒤 소멸합니다.", {"dur:30d"}),
+        ("결제 5일 후에 출고합니다.", {"dur:5d"}),
+        ("집화된 뒤 하루 뒤인 11월 19일에 선적 대기 중입니다.", {"dur:1d"}),
+        # 조건이 아니라 지나간 시간일 수 있는 꼴
+        ("마지막 기록 뒤로 5영업일 넘게 위치 변동이 없습니다.", {"dur:5bd"}),
+        ("5영업일 가까이 멈춰 있습니다.", {"dur:5bd"}),
+    ],
+)
+def test_durations_that_may_be_computed_from_dates_stay_weak(answer: str, facts: set[str]) -> None:
+    flags = [flag for flag in check_facts(answer, RETURN_POLICY) if flag.kind == "dur"]
+    assert {flag.fact for flag in flags} == facts
+    assert all(not flag.hard for flag in flags)
+
+
 def test_elapsed_clause_does_not_weaken_later_policy_claim() -> None:
     flags = check_facts("3일이 지났고 반품은 14일 이내에 신청하면 됩니다.", RETURN_POLICY)
     assert [(flag.fact, flag.hard) for flag in flags] == [("dur:3d", False), ("dur:14d", True)]

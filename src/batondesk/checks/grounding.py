@@ -175,11 +175,20 @@ def _render_input(
     parts.append("<답변>")
     parts.append(answer)
     parts.append("</답변>")
-    if flags:
-        surfaces = ", ".join(sorted({f.surface for f in flags}))
+    # note 가 있는 표시는 값이 근거에 있기는 한 경우다(checks/facts.py). "찾지 못했다"고 하면 틀린 말이 되므로 따로 적는다.
+    missing = [f for f in flags if not f.note]
+    misplaced = [f for f in flags if f.note]
+    if missing:
+        surfaces = ", ".join(sorted({f.surface for f in missing}))
         parts.append(
             f"<참고>규칙 검사에서 다음 표현을 근거에서 글자 그대로 찾지 못했습니다: {surfaces}. "
             "근거의 값으로 계산해 나오는 값인지, 근거에 없는 값인지 직접 확인하세요.</참고>"
+        )
+    if misplaced:
+        listed = "; ".join(f"{f.surface} — {f.note}" for f in misplaced)
+        parts.append(
+            f"<참고>규칙 검사에서 다음 값은 근거에 있지만 답변이 말하는 대상의 값이 아닐 수 있습니다: {listed}. "
+            "낱말만 맞춰 본 어림이니, 답변이 이 값을 붙인 대상이 근거에서도 같은 대상인지 직접 확인하세요.</참고>"
         )
     if weekdays:
         listed = ", ".join(f"{w.surface} ({w.explanation})" for w in weekdays)
@@ -229,7 +238,7 @@ class GroundingChecker:
     ) -> tuple[GroundingResult, list[dict[str, Any]]]:
         """(판정, 실행 기록 단계들)을 돌려준다.
 
-        use_llm="auto" 는 규칙 검사에서 근거에 없는 값이 하나라도 나왔을 때만 LLM 판정을 부른다.
+        use_llm="auto" 는 규칙 검사에서 근거에 없는 값이나 근거에서 다른 대상에 붙은 값이 하나라도 나왔을 때만 LLM 판정을 부른다.
         되묻기·인계 안내처럼 사실 주장이 적은 메시지에 매번 모델을 쓰지 않기 위한 선별이다.
         도착 예정일 안내 규칙(offers)만 걸렸을 때는 모델을 부르지 않는다: 모델이 뭐라고 하든 막을 것이라
         물어볼 것이 없다.

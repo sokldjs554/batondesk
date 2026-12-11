@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from batondesk.agent.evidence import Evidence
@@ -247,7 +249,11 @@ async def test_reason_first_output_is_read_the_same_way(prompts: PromptRegistry)
         ("11월 3일 화장품 반품은 어렵습니다", []),  # "화"는 요일이 아니다
         ("1/4(월)까지 가능합니다", []),  # 11월에 말하는 1/4 은 다음 해(2027-01-04, 월)
         ("1월 4일(일)까지", ["1월 4일(일)"]),
-        ("23일(일)까지", []),  # 달이 없으면 보지 않는다
+        ("23일(일)까지", ["23일(일)"]),  # 달이 없으면 앞뒤 달까지 본다: 10·11·12월 23일은 금·월·수요일이다
+        ("23일(수)까지", []),  # 12월 23일일 수 있다
+        ("월요일(11월 24일)에 출고됩니다", ["월요일(11월 24일)"]),
+        ("다음 영업일(11월 23일, 화요일)에 출고됩니다", ["11월 23일, 화요일)"]),
+        ("다음 영업일(11월 23일, 월요일)인 월요일(11/23)에 출고됩니다", []),
         ("5/6(수) 예정", []),  # 연도 없이 120일 넘게 떨어진 날짜는 어느 해인지 몰라 보지 않는다(2026년이면 수, 2027년이면 목)
         ("2027년 3월 4일(수)", ["2027년 3월 4일(수)"]),  # 연도를 적었으면 본다(목요일)
     ],
@@ -262,6 +268,53 @@ def test_weekday_next_to_a_date_is_checked_against_the_calendar(text: str, wrong
     assert [m.surface for m in found] == wrong
     # 오늘을 모르면 연도가 적힌 날짜만 본다.
     assert [m.surface for m in check_weekdays(text, None)] == [w for w in wrong if w.startswith("20")]
+
+
+@pytest.mark.parametrize(
+    ("text", "wrong"),
+    [
+        # 같은 문장의 앞 날짜가 달을 정한다
+        ("도착 예정일은 11월 23일(월)~26일(목) 사이입니다.", []),
+        ("도착 예정일은 11월 23일(월)~26일(금) 사이입니다.", ["26일(금)"]),
+        ("11월 23일(월)부터 25일(수) 사이에 받으실 수 있습니다.", []),
+        ("11/20(금)에 출고되어 23일(일)쯤 도착합니다.", ["23일(일)"]),
+        ("2027년 2월 8일(월)과 9일(화)은 설날 연휴입니다.", []),
+        ("2027년 2월 8일(월)과 9일(수)은 설날 연휴입니다.", ["9일(수)"]),
+        # 앞 날짜보다 작은 날은 다음 달이다. 같은 달로 읽어도 맞으면 잡지 않는다
+        ("11월 28일(토)~2일(수) 사이", []),
+        ("11월 28일(토)~2일(목) 사이", ["2일(목)"]),
+        ("11월 28일(토)과 2일(월)", []),  # 11월 2일은 월요일이다
+        # 날짜가 아닌 것
+        ("주 3일 월요일, 수요일에 배송합니다.", []),
+        ("적립금은 매월 1일(월)에 지급됩니다.", []),
+        ("반품 기간 7일(일요일 포함)", []),
+        # 앞 날짜가 어느 해인지 모르면 이어 읽지 않는다
+        ("5/6(수) 예정이고 8일(월)에 도착합니다.", []),
+    ],
+)
+def test_weekday_next_to_a_day_without_a_month(text: str, wrong: list[str]) -> None:
+    from datetime import datetime
+
+    from batondesk.checks.weekdays import check_weekdays
+    from batondesk.clock import KST
+
+    assert [m.surface for m in check_weekdays(text, datetime(2026, 11, 20, 10, 0, tzinfo=KST))] == wrong
+
+
+def test_a_day_without_a_month_needs_today_or_a_dated_neighbour() -> None:
+    from batondesk.checks.weekdays import check_weekdays
+
+    assert check_weekdays("23일(일)까지 가능합니다.", None) == []
+    assert check_weekdays("11월 23일(월)~26일(금)", None) == []
+    found = check_weekdays("2026년 11월 23일(월)~26일(금)", None)
+    assert [(m.surface, m.explanation) for m in found] == [("26일(금)", "달력으로는 2026년 11월 26일이 목요일입니다")]
+
+
+def test_dates_that_do_not_exist_are_facts_like_any_other_date() -> None:
+    evidence = [("2026년 11월 10일부터 12월 31일까지 출고하는 주문에 적용합니다.", False)]
+    assert check_facts("12월 31일까지 출고하는 주문에 적용됩니다.", evidence) == []
+    flags = check_facts("12월 32일까지 출고하는 주문에 적용됩니다.", evidence)
+    assert [(f.fact, f.surface, f.hard) for f in flags] == [("md:12-32", "12월 32일", True)]
 
 
 async def test_wrong_weekday_blocks_the_answer_even_when_the_judge_passes_it(prompts: PromptRegistry) -> None:
@@ -301,3 +354,11 @@ async def test_wrong_weekday_blocks_the_answer_even_when_the_judge_passes_it(pro
     # 요일이 맞으면 아무 일도 없다.
     result, _ = await _checker(QueueLLM([fake_final({"claims": []})]), prompts).check("기한은 2026-11-23(월)입니다.", [ORDER], today=today)
     assert result.verdict == "grounded" and result.problems == []
+
+
+@pytest.mark.parametrize("digits", ["9" * 6000, "1," * 6000])
+def test_a_very_long_run_of_digits_is_checked_quickly_and_flagged(digits: str) -> None:
+    started = time.perf_counter()
+    flags = check_facts(f"환불 금액은 {digits}원입니다.", [("배송비는 3,000원입니다.", False)])
+    assert time.perf_counter() - started < 1.0
+    assert [f.hard for f in flags] == [True]
