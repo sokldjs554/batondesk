@@ -419,7 +419,7 @@ async def test_model_sees_the_notice_that_changes_a_retrieved_section(run, llm: 
     ranked = [h["chunk_id"] for h in retrieval["hits"]]
     assert "shipping-policy#4" in ranked and not any(c.startswith("notice-") for c in ranked), "전제: 공지는 순위 밖이다"
     assert len(ranked) == 5, "순위 기록은 그대로 둔다"
-    assert retrieval["amendments"] == ["notice-2026-winter-shipping#1", "notice-2026-winter-shipping#2"]
+    assert retrieval["amendments"] == ["notice-2026-winter-shipping#1", "notice-2026-winter-shipping#2", "notice-2026-winter-shipping#3"]
     context = llm.requests[0].messages[-1]["content"][1]["text"]
     assert context.count("1~2영업일 더 걸릴 수 있습니다") == 1
 
@@ -502,7 +502,7 @@ async def test_a_section_brought_along_also_brings_its_notice(run, llm: QueueLLM
     assert not any(c.startswith("notice-2026-winter") for c in ranked), "전제: 공지는 순위 밖이다"
     # 이 질문에는 "주문제작 상품의 취소" 절("결제 다음 영업일 오전 10시")도 순위 안에 들어, 그 절과 묶인 "취소할 수 있는 단계"도 딸려 온다(2026-12-08).
     assert retrieval["read_together"] == ["shipping-policy#4", "order-cancel#1"]
-    assert retrieval["amendments"] == ["notice-2026-winter-shipping#1", "notice-2026-winter-shipping#2"]
+    assert retrieval["amendments"] == ["notice-2026-winter-shipping#1", "notice-2026-winter-shipping#2", "notice-2026-winter-shipping#3"]
     context = llm.requests[0].messages[-1]["content"][1]["text"]
     assert context.count("출고 후 1~3영업일 안에 도착합니다") == 1
     assert context.count("1~2영업일 더 걸릴 수 있습니다") == 1

@@ -47,6 +47,8 @@ ROUND2_KEY = ROOT / "data" / "human_review" / "round2" / "key.json"
 PINNED_PATH = ROOT / "data" / "human_review" / "reference_pinned.json"
 # 표본을 뽑을 때의 평가용 문항(2026-12-10 채점 수정 전). 검수를 마친 표본이 뒤의 문항 수정으로 바뀌지 않게 한다.
 PINNED_CASES = ROOT / "data" / "human_review" / "pinned"
+# 표본을 뽑고 참고 문서를 보여 줄 때의 지식 문서(2026-12-11 문서 보완 전). 검수자가 보는 표본이 뒤의 kb/ 수정으로 바뀌지 않게 한다.
+PINNED_KB = PINNED_CASES / "kb"
 
 SEED = 20261127
 # 판정기·채점 규칙의 결과를 읽어 올 실행(평가용, 2026-11-26). grounding-v5 는 2026-12-04 에 올린 뒤 잰 실행이다.
@@ -371,7 +373,7 @@ def _counts(items: list[dict[str, Any]]) -> dict[str, int]:
 def build() -> tuple[dict[str, Any], dict[str, Any]]:
     """1회차. 검수를 마친 표본이라 바뀌면 안 된다(--check 가 지킨다)."""
     rng = random.Random(SEED)
-    kb = KnowledgeBase.from_dir(ROOT / "kb")
+    kb = KnowledgeBase.from_dir(PINNED_KB)
     blind: list[dict[str, Any]] = []
     key: dict[str, Any] = {}
     for part in (_grounding(rng), _resolution(rng), _agent(rng, kb)):
@@ -401,7 +403,7 @@ def build() -> tuple[dict[str, Any], dict[str, Any]]:
 
 def build_round2() -> tuple[dict[str, Any], dict[str, Any]]:
     rng = random.Random(SEED_2)
-    kb = KnowledgeBase.from_dir(ROOT / "kb")
+    kb = KnowledgeBase.from_dir(PINNED_KB)
     used = _round1_sources()
     blind: list[dict[str, Any]] = []
     key: dict[str, Any] = {}

@@ -137,7 +137,11 @@ def test_documents_given_with_a_tool(kb: KnowledgeBase) -> None:
 def test_a_notice_names_the_policy_section_it_changes(kb: KnowledgeBase) -> None:
     """공지가 고치는 정책 절(front matter 의 amends)이 검색되면, 시행 중일 때만 그 공지를 함께 준다."""
     in_effect = kb.amendments_for("shipping-policy#4", date(2026, 11, 20))
-    assert {c.chunk_id for c in in_effect} == {"notice-2026-winter-shipping#1", "notice-2026-winter-shipping#2"}
+    assert {c.chunk_id for c in in_effect} == {
+        "notice-2026-winter-shipping#1",
+        "notice-2026-winter-shipping#2",
+        "notice-2026-winter-shipping#3",
+    }
     assert kb.get_chunk("shipping-policy#4").heading == "배송 기간", "전제: 공지가 가리키는 절"
     assert kb.amendments_for("shipping-policy#4", date(2026, 11, 9)) == [], "시행 전"
     assert kb.amendments_for("shipping-policy#4", date(2027, 1, 1)) == [], "끝난 공지"

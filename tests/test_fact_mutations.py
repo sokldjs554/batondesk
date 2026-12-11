@@ -55,9 +55,9 @@ def test_changed_amounts_and_durations_are_blocked_or_sent_to_the_judge() -> Non
             unseen += 1
             # 규칙이 못 본 변이는 바꾼 값이 같은 문서에 이미 있는 경우뿐이어야 한다.
             assert set(extract_facts(mutant)) <= set(extract_facts(body)) | _duration_facts(body), mutant
-    # 2026-12-08 기준: 변이 53개 중 규칙만으로 막음 38, 모델 판정으로 넘김 11, 규칙이 못 봄 4.
+    # 2026-12-11 기준: 변이 57개 중 규칙만으로 막음 41, 모델 판정으로 넘김 12, 규칙이 못 봄 4.
     # 규칙을 고쳐 더 잡게 되면 이 수를 올린다. 지식 문서가 바뀌면 다시 센다.
-    assert hard + soft + unseen == 53 and hard >= 38 and unseen <= 4
+    assert hard + soft + unseen == 57 and hard >= 41 and unseen <= 4
 
 
 def _duration_facts(body: str) -> set[str]:
