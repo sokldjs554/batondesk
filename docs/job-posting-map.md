@@ -43,7 +43,7 @@
 | 공고 문장 | 상태 | 내용 |
 |---|---|---|
 | 프롬프트 엔지니어링 프레임워크(예: LangChain) 사용 경험 | ✅ LangChain | `init_chat_model`과 `bind_tools`로 Claude를 호출하고 메시지를 LangChain 형식으로 바꾼다(`llm/anthropic_llm.py`). 전환 뒤 실제 모델 평가 게이트 통과(PR #2). LangGraph 는 선택 실행기(`agent/lg.py`, `BATONDESK_AGENT_RUNNER=langgraph`)로만 쓴다 — `docs/evaluation.md` 6.37절 |
-| 클라우드 플랫폼(AWS Lambda, Vercel, GCP Cloud Functions)에 대한 이해도 | ✅ Vercel, ◐ Lambda | 판정 API 두 개를 Vercel Functions 로 배포했다: <https://batondesk-judge.vercel.app> (`docs/deploy-vercel.md`). 같은 API 를 AWS Lambda 에 한 번 손으로 올려 규칙 검사·토큰 거부·모델 근거 판정 1건·모델 해결 판정 1건을 확인했다(평가 게이트 밖). 계정·환경 변수·프로젝트 설정과 Lambda 올리기는 `sokldjs554`가 했다. GCP 는 올리지 않았다. 전체 앱은 Render(Docker) 에 있다 |
+| 클라우드 플랫폼(AWS Lambda, Vercel, GCP Cloud Functions)에 대한 이해도 | ✅ Vercel·Lambda | 판정 API 두 개를 Vercel Functions 로 배포했다: <https://batondesk-judge.vercel.app> (`docs/deploy-vercel.md`). 같은 API 를 AWS Lambda 에도 올렸다. 게이트를 통과한 커밋만 GitHub Actions 가 올리고 배포 뒤에 커밋과 규칙 검사 응답을 확인한다. 모델 판정은 손으로 근거 1건·해결 1건을 불러 봤다. 계정·환경 변수·프로젝트 설정과 Lambda 올리기는 `sokldjs554`가 했다. GCP 는 올리지 않았다. 전체 앱은 Render(Docker) 에 있다 |
 | AI 제품 관련 UX 디자인 또는 제품 관리 경험 | ✅ | 출처 표시, 고객에게 보내지 않은 초안 표시, 인계 요약, 데이터 구분 표시, 검토 대기열, 상담원·운영 화면. 화면 방향과 제목은 `sokldjs554`가 정했다. 사용자 평가는 10명(동료·학교 3, 지인 3, 모르는 사람 3, 가족 1)뿐이고 일반화할 수 없다. 40개 상황 중 31개 "해결됨", 7개 "일부만", 2개 "안 됨" — `docs/user-testing.md` |
 | Django 또는 유사한 Python 웹 프레임워크 사용 경험 | ✅ FastAPI | FastAPI 를 썼다 |
 
@@ -68,7 +68,7 @@
 | RAG, 지식 기반 | 사용 (형태소 BM25 + 문자 n-gram, 지식 문서 24건) |
 | 툴체인(Tool Calling) | 사용 (조회·확인·실행 도구 7개와 응답 제출 도구, strict 스키마) |
 | LangChain | 사용 (모델 호출, 도구 연결, 메시지 변환) |
-| AWS Lambda / Vercel / GCP Cloud Functions | Vercel Functions: 판정 API 배포 (<https://batondesk-judge.vercel.app>). AWS Lambda: 같은 API 를 한 번 올려 규칙 검사·토큰 거부·모델 근거 판정 1건·모델 해결 판정 1건 확인(손으로 올림). GCP 는 없음 |
+| AWS Lambda / Vercel / GCP Cloud Functions | Vercel Functions: 판정 API 배포 (<https://batondesk-judge.vercel.app>). AWS Lambda: 같은 API 를 게이트 뒤 자동 배포, 배포 뒤 커밋·규칙 검사 확인. 모델 판정은 손으로 근거 1건·해결 1건 확인. GCP 는 없음 |
 | CI/CD | GitHub Actions: 테스트·화면 점검·이미지 빌드, 판정 API 단독 기동 확인, 프롬프트 변경 시 실제 모델 평가와 게이트, 검사·평가 게이트 통과 뒤 Render 배포(Deploy Hook)와 배포본 검사 |
 
 ## 협업 경험 — `sokldjs554`가 알려 준 것

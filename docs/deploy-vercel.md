@@ -73,7 +73,7 @@ Cloud Run 같은 컨테이너 호스트에는 `deploy/judge/Dockerfile` 로 만�
 ## 확인한 것
 
 - Vercel: `scripts/judge_smoke.py --url` 4항목과 배포된 커밋 확인 통과, 모델 해결 판정 1회 응답.
-- Lambda: `/healthz`, 규칙 검사 판정, 토큰 없을 때 401, 토큰을 붙인 모델 근거 판정 1건과 모델 해결 판정 1건(resolution-v1, 첫 호출 25.7초)을 확인했다.
+- Lambda: 손으로 올린 묶음에서 `/healthz`, 규칙 검사 판정, 토큰 없을 때 401, 토큰을 붙인 모델 근거 판정 1건과 모델 해결 판정 1건(resolution-v1, 첫 호출 25.7초)을 확인했다. 2026-12-11 `deploy` 의 `lambda` 작업이 커밋 ef74b4e 를 올렸고 `live-gate` 의 `judge-lambda` 가 배포된 커밋과 `judge_smoke.py` 4항목을 확인했다.
 - Cloud Run: 이미지를 빌드해 보지 못했고 올려 본 적이 없다.
 
 ## 한계
@@ -81,4 +81,4 @@ Cloud Run 같은 컨테이너 호스트에는 `deploy/judge/Dockerfile` 로 만�
 - 하루 비용 상한과 요청 수 제한은 인스턴스마다 따로 센다.
 - Vercel 배포본은 모델 판정에 토큰을 걸지 않았다.
 - 콜드 스타트 시간과 부하는 재지 않았다.
-- Lambda 자동 배포와 배포 뒤 확인은 위 시크릿·변수를 넣어야 돈다. 넣기 전에는 손으로 올린 묶음이 그대로 남는다.
+- Lambda 의 배포 뒤 확인은 모델을 부르지 않는다.
