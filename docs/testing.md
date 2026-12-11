@@ -27,9 +27,9 @@ pip install -e ".[dev]"
 
 모델 호출이 없는 줄은 `ci.yml`, 있는 줄과 회귀 게이트는 `eval-live.yml` 에서 돈다.
 
-## 단위·통합 테스트 (`tests/`, 717건)
+## 단위·통합 테스트 (`tests/`, 725건)
 
-실제 모델 대신 정해 둔 응답을 돌려주는 대역(`QueueLLM`)을 쓴다. 답변 품질은 말해 주지 않는다. 저장소를 쓰는 52건은 Postgres 에서도 한 번 더 돈다.
+실제 모델 대신 정해 둔 응답을 돌려주는 대역(`QueueLLM`)을 쓴다. 답변 품질은 말해 주지 않는다. 저장소를 쓰는 59건은 Postgres 에서도 한 번 더 돈다.
 
 | 파일 | 확인하는 것 |
 |---|---|
@@ -42,6 +42,7 @@ pip install -e ".[dev]"
 | `test_service_api.py` | HTTP 전체 흐름: 답변, 인계 수명 주기, 지표, SSE, 웹훅 |
 | `test_access.py` | 방문자별 접근 범위, 관리자 로그인, 보관 기간 |
 | `test_store.py` | SQLite·Postgres 저장소: 스키마 버전, 동시 쓰기, 정리 |
+| `test_multi_server.py` | 서버 두 대가 저장소 하나를 쓸 때: 확인 코드를 A 가 내고 B 가 실행, 같은 주문 동시 취소는 한 번만, 요청 한도·비용 상한 합산, 프로세스 두 개를 띄워 번갈아 요청 |
 | `test_anthropic_llm.py` | Claude 호출부의 요청 본문, 응답 해석, 재시도 |
 | `test_prompts.py` | 버전 로딩, 잠금, 변경 이유 필수 |
 | `test_evals.py` | 채점기, 기준선, 신뢰구간, 평가용 동결, 사람 검수 표본 |

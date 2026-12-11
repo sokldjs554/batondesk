@@ -170,9 +170,7 @@ async def demo_fault(
     body: FaultSet, viewer: Viewer = Depends(get_viewer), service: SupportService = Depends(get_service)
 ) -> dict[str, Any]:
     sandbox = service.commerce_store.sandbox(viewer.sandbox_id)
-    with sandbox.lock:
-        sandbox.fault = body.mode
-        sandbox.flaky_failures_left = 1
+    sandbox.set_fault(body.mode)
     service.repo.add_event("demo.fault_set", None, {"mode": body.mode})
     return {"fault": sandbox.fault}
 

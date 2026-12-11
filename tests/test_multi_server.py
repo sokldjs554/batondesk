@@ -1,0 +1,304 @@
+"""서버 두 대가 저장소 하나를 나눠 쓸 때.
+
+서버마다 따로 연 연결(SQLite 는 같은 파일, Postgres 는 같은 스키마)로 서비스 두 개를 만들고, 한쪽에서 한 일이
+다른 쪽에서 보이는지와 동시에 쓸 때 하나도 잃지 않는지를 본다. 맨 아래 시험은 실제로 프로세스 두 개를 띄운다.
+"""
+
+from __future__ import annotations
+
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import AsyncIterator, Callable, Iterator
+from pathlib import Path
+
+import httpx
+import pytest
+
+from batondesk.llm.scripted import QueueLLM, agent_payload, fake_final, fake_respond, fake_response
+from batondesk.service import ServiceError, SupportService
+from batondesk.settings import REPO_ROOT, Settings
+from batondesk.store.db import Database, Store
+
+from .conftest import PG_URL, needs_postgres
+
+SUPPORTED = {"claims": [{"claim": "c", "label": "supported", "evidence_ids": ["T1"], "reason": "일치"}]}
+PENDING = {"status": "pending", "customer_signal": "none", "reason": "확인 대기", "confirmation_quote": "", "confidence": "high"}
+RESOLVED = {"status": "resolved", "customer_signal": "none", "reason": "처리함", "confirmation_quote": "", "confidence": "high"}
+VISITOR = "visitor-1"
+
+
+@pytest.fixture(params=["sqlite", pytest.param("postgres", marks=needs_postgres)])
+def open_store(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Callable[[], Store]]:
+    """부를 때마다 같은 데이터베이스에 새 연결을 여는 함수. 서버 한 대가 연결 하나(Postgres 는 풀 하나)를 갖는 것과 같다."""
+    opened: list[Store] = []
+    if request.param == "sqlite":
+        path = tmp_path / "shared.sqlite3"
+
+        def connect() -> Store:
+            opened.append(Database(path))
+            return opened[-1]
+
+        yield connect
+        for store in opened:
+            store.close()
+        return
+
+    import psycopg
+
+    from batondesk.store.postgres import PostgresDatabase
+
+    assert PG_URL
+    schema = f"t_{secrets.token_hex(6)}"
+    with psycopg.connect(PG_URL, autocommit=True) as admin:
+        admin.execute(f"CREATE SCHEMA {schema}")
+
+    def connect_pg() -> Store:
+        opened.append(PostgresDatabase(PG_URL, schema=schema, pool_max=4))
+        return opened[-1]
+
+    try:
+        yield connect_pg
+    finally:
+        for store in opened:
+            store.close()
+        with psycopg.connect(PG_URL, autocommit=True) as admin:
+            admin.execute(f"DROP SCHEMA {schema} CASCADE")
+
+
+@pytest.fixture
+async def servers(open_store: Callable[[], Store], settings: Settings) -> AsyncIterator[tuple[SupportService, SupportService]]:
+    pair = (SupportService(settings, llm=QueueLLM(), db=open_store()), SupportService(settings, llm=QueueLLM(), db=open_store()))
+    for server in pair:
+        server.resolution_inline = True
+    yield pair
+    for server in pair:
+        await server.aclose()
+
+
+def llm_of(server: SupportService) -> QueueLLM:
+    inner = server.llm.inner  # type: ignore[union-attr]
+    assert isinstance(inner, QueueLLM)
+    return inner
+
+
+async def test_confirmation_code_issued_on_one_server_is_honoured_on_the_other(servers: tuple[SupportService, SupportService]) -> None:
+    a, b = servers
+    conv = a.create_conversation("C-1002", sandbox_id=VISITOR)
+    llm_of(a).push(
+        fake_response(tool_calls=[("check_cancellation", {"order_id": "BM-24022"})]),
+        fake_respond(agent_payload("취소하면 74,000원이 환불됩니다. 취소할까요?", citations=["T1"])),
+        fake_final(SUPPORTED),
+        fake_final(PENDING),
+    )
+    first = await a.handle_customer_message(conv["id"], "BM-24022 주문 취소해 주세요")
+    assert first["turn"]["outcome"] == "answered"
+    assert b.commerce_store.sandbox(VISITOR).orders["BM-24022"]["status"] == "paid"
+
+    # 두 번째 메시지는 다른 서버가 받는다. 대화·근거·확인 코드를 저장소에서 읽어 이어 간다.
+    code = next(iter(b.repo.get_conversation(conv["id"])["pending"]))
+    llm_of(b).push(
+        fake_response(tool_calls=[("execute_confirmed_action", {"confirmation_code": code})]),
+        fake_respond(agent_payload("취소했습니다.", citations=["T1"])),
+        fake_final(SUPPORTED),
+        fake_final(RESOLVED),
+    )
+    second = await b.handle_customer_message(conv["id"], "네, 취소해 주세요")
+    assert second["turn"]["outcome"] == "answered"
+
+    for server in servers:
+        sandbox = server.commerce_store.sandbox(VISITOR)
+        assert sandbox.orders["BM-24022"]["status"] == "cancelled"
+        assert sandbox.audit == [{"action": "cancel", "order_id": "BM-24022", "refund": 74000}]
+    assert [m["role"] for m in a.repo.messages(conv["id"])] == ["customer", "ai", "customer", "ai"]
+    # 다른 방문자의 샌드박스는 그대로다.
+    assert a.commerce_store.sandbox("visitor-2").orders["BM-24022"]["status"] == "paid"
+
+
+async def test_order_system_api_shares_fault_and_reset_across_servers(servers: tuple[SupportService, SupportService]) -> None:
+    a, b = servers
+    headers = {"X-Sandbox-Id": VISITOR, "X-Customer-Id": "C-1002"}
+    async with (
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=a.commerce_app), base_url="http://a", headers=headers) as on_a,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=b.commerce_app), base_url="http://b", headers=headers) as on_b,
+    ):
+        assert (await on_a.put("/sandbox/fault", json={"mode": "flaky"})).json() == {"fault": "flaky"}
+        # '한 번 실패'는 두 서버를 합쳐 한 번이다.
+        assert (await on_b.get("/orders/BM-24022")).status_code == 500
+        assert (await on_a.get("/orders/BM-24022")).status_code == 200
+        assert (await on_b.get("/sandbox")).json()["fault"] == "flaky"
+
+        assert (await on_a.put("/sandbox/fault", json={"mode": "none"})).status_code == 200
+        assert (await on_b.post("/orders/BM-24022/cancel", json={"dry_run": False})).json()["executed"] is True
+        assert (await on_a.get("/orders/BM-24022")).json()["status"] == "cancelled"
+
+        assert (await on_a.post("/sandbox/reset", json={"fixed_now": "2026-11-20T10:00:00+09:00"})).status_code == 200
+        seen = (await on_b.get("/sandbox")).json()
+        assert seen["orders"]["BM-24022"]["status"] == "paid" and seen["audit"] == [] and seen["clock_fixed"] is True
+
+
+def test_same_order_cancelled_from_two_servers_at_once_executes_once(servers: tuple[SupportService, SupportService]) -> None:
+    barrier = threading.Barrier(2)
+    results: list[dict[str, object]] = []
+
+    def cancel(server: SupportService) -> None:
+        sandbox = server.commerce_store.sandbox(VISITOR)  # 둘 다 "결제완료"인 상태를 읽은 뒤에 시작한다
+        barrier.wait()
+        results.append(sandbox.cancel(sandbox.orders["BM-24022"], dry_run=False))
+
+    threads = [threading.Thread(target=cancel, args=(server,)) for server in servers]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sorted(bool(r.get("executed")) for r in results) == [False, True]
+    assert servers[0].commerce_store.sandbox(VISITOR).audit == [{"action": "cancel", "order_id": "BM-24022", "refund": 74000}]
+
+
+def test_changes_to_different_orders_from_two_servers_are_both_kept(servers: tuple[SupportService, SupportService]) -> None:
+    a, b = servers
+    seed = a.commerce_store.sandbox(VISITOR)
+    cancellable = [o["order_id"] for o in seed.orders.values() if seed.cancel(o, dry_run=True)["allowed"]]
+    assert len(cancellable) >= 2
+    barrier = threading.Barrier(2)
+
+    def cancel(server: SupportService, order_id: str) -> None:
+        sandbox = server.commerce_store.sandbox(VISITOR)
+        barrier.wait()
+        sandbox.cancel(sandbox.orders[order_id], dry_run=False)
+
+    threads = [threading.Thread(target=cancel, args=pair) for pair in ((a, cancellable[0]), (b, cancellable[1]))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    after = b.commerce_store.sandbox(VISITOR)
+    assert {after.orders[cancellable[0]]["status"], after.orders[cancellable[1]]["status"]} == {"cancelled"}
+    assert sorted(entry["order_id"] for entry in after.audit) == sorted(cancellable[:2])
+
+
+def test_rate_limit_and_spend_are_counted_across_servers(servers: tuple[SupportService, SupportService]) -> None:
+    a, b = servers
+
+    def work(server: SupportService) -> None:
+        for _ in range(25):
+            server.repo.hit_rate("203.0.113.9")
+            server.repo.add_spend(0.01)
+
+    threads = [threading.Thread(target=work, args=(server,)) for server in servers]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert a.repo.hit_rate("203.0.113.9") == 51
+    spend = b.repo.spend_today()
+    assert spend["calls"] == 50 and spend["usd"] == pytest.approx(0.5)
+
+
+class LiveQueueLLM(QueueLLM):
+    engine = "anthropic"  # 요청 한도와 비용 상한은 실제 모델 모드에서만 건다
+
+
+async def test_hourly_limit_and_daily_cap_hold_when_requests_alternate_between_servers(
+    open_store: Callable[[], Store], settings: Settings
+) -> None:
+    limited = settings.model_copy(update={"rate_limit_per_hour": 3, "daily_usd_cap": 1.0})
+    pair = [SupportService(limited, llm=LiveQueueLLM(), db=open_store()) for _ in range(2)]
+    conv = pair[0].create_conversation("C-1002", sandbox_id=VISITOR)
+    try:
+        for turn in range(3):
+            server = pair[turn % 2]
+            server.resolution_inline = True
+            llm_of(server).push(fake_respond(agent_payload("안내드립니다.", citations=["K1"])), fake_final(SUPPORTED), fake_final(PENDING))
+            await server.handle_customer_message(conv["id"], "반품 배송비 얼마예요?", client_key="203.0.113.9")
+        with pytest.raises(ServiceError) as refused:
+            await pair[1].handle_customer_message(conv["id"], "하나만 더요", client_key="203.0.113.9")
+        assert refused.value.code == "rate_limited"
+        # 한 서버가 쓴 비용이 다른 서버의 상한 검사에 잡힌다.
+        pair[0].repo.add_spend(1.0)
+        with pytest.raises(ServiceError) as capped:
+            await pair[1].handle_customer_message(conv["id"], "하나만 더요", client_key="198.51.100.7")
+        assert capped.value.code == "budget_exhausted"
+    finally:
+        for server in pair:
+            await server.aclose()
+
+
+def test_unused_sandbox_rows_are_pruned_but_those_of_kept_conversations_stay(servers: tuple[SupportService, SupportService]) -> None:
+    a, b = servers
+    a.create_conversation("C-1002", sandbox_id=VISITOR)
+    for sandbox_id in (VISITOR, "visitor-gone"):
+        a.commerce_store.sandbox(sandbox_id).set_fault("slow")
+    assert b.commerce_store.prune("9999-01-01T00:00:00.000+00:00") == 1
+    assert b.commerce_store.sandbox(VISITOR).fault == "slow"
+    assert b.commerce_store.sandbox("visitor-gone").fault == "none"
+
+
+# ---- 실제 프로세스 두 개 -------------------------------------------------------------
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def test_two_server_processes_share_conversations_and_order_state(tmp_path: Path) -> None:
+    """`batondesk serve` 두 개를 같은 SQLite 파일로 띄우고, 요청을 번갈아 보낸다(규칙 엔진, 모델 호출 없음)."""
+    env = {
+        **os.environ,
+        "BATONDESK_LLM_MODE": "scripted",
+        "BATONDESK_LOAD_RECORDINGS": "false",
+        "BATONDESK_DB_PATH": str(tmp_path / "shared.sqlite3"),
+    }
+    env.pop("BATONDESK_DATABASE_URL", None)
+    ports = [free_port(), free_port()]
+    cli = Path(sys.executable).parent / "batondesk"
+    procs = [
+        subprocess.Popen(
+            [str(cli), "serve", "--port", str(port)], env=env, cwd=REPO_ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
+        for port in ports
+    ]
+    try:
+        bases = [f"http://127.0.0.1:{port}" for port in ports]
+        deadline = time.monotonic() + 60
+        for base in bases:
+            while True:
+                try:
+                    if httpx.get(f"{base}/healthz", timeout=2).status_code == 200:
+                        break
+                except httpx.HTTPError:
+                    pass
+                assert time.monotonic() < deadline, "서버가 뜨지 않았습니다"
+                time.sleep(0.3)
+
+        with httpx.Client(timeout=30) as visitor:  # 쿠키(방문자 식별)를 두 서버에 같이 보낸다
+            a, b = bases
+            created = visitor.post(f"{a}/v1/conversations", json={"customer_id": "C-1002"})
+            assert created.status_code == 200, created.text
+            conversation_id = created.json()["id"]
+
+            sent = visitor.post(f"{b}/v1/conversations/{conversation_id}/messages", json={"text": "반품 배송비 얼마예요?"})
+            assert sent.status_code == 200, sent.text
+            seen = visitor.get(f"{a}/v1/conversations/{conversation_id}").json()
+            assert [m["role"] for m in seen["messages"]] == ["customer", "ai"]
+
+            assert visitor.put(f"{a}/v1/demo/fault", json={"mode": "error"}).json() == {"fault": "error"}
+            assert visitor.get(f"{b}/v1/demo/sandbox").json()["fault"] == "error"
+            failing = visitor.post(f"{b}/v1/conversations/{conversation_id}/messages", json={"text": "BM-24022 주문 어디쯤이에요?"}).json()
+            # A 에서 켠 장애가 B 의 도구 호출에 걸리고, B 가 만든 인계 건을 A 가 본다.
+            assert failing["handoff"]["reason"] == "tool_failure"
+            assert visitor.get(f"{a}/v1/conversations/{conversation_id}").json()["status"] == "handed_off"
+    finally:
+        for proc in procs:
+            proc.terminate()
+        for proc in procs:
+            proc.wait(timeout=20)

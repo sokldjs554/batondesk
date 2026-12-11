@@ -160,12 +160,22 @@ CREATE TABLE IF NOT EXISTS review_marks (
 )
 """
 
+# 예시 주문 시스템의 샌드박스 상태(바뀐 주문, 장애 설정, 고정한 시각, 처리 기록). 서버가 여러 대여도 같은 상태를 본다.
+COMMERCE_SANDBOXES = """
+CREATE TABLE IF NOT EXISTS commerce_sandboxes (
+    sandbox_id TEXT PRIMARY KEY,
+    state_json {json} NOT NULL,
+    updated_at TEXT NOT NULL
+)
+"""
+
 # 1 은 버전 관리를 넣기 전부터 있던 스키마다. IF NOT EXISTS 라서, 버전 표 없이 만들어진 SQLite 파일에도 그대로 얹힌다.
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "baseline", BASELINE),
     Migration(2, "conversation_owner", OWNER_KEY),
     Migration(3, "channel_receipts", CHANNEL_RECEIPTS),
     Migration(4, "review_marks", REVIEW_MARKS),
+    Migration(5, "commerce_sandboxes", COMMERCE_SANDBOXES),
 )
 
 SCHEMA_VERSION = MIGRATIONS[-1].version

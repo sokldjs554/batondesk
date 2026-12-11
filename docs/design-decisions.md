@@ -215,3 +215,10 @@
 
 - 고른 것: `BATONDESK_AGENT_RUNNER`(기본 `loop`). `langgraph` 는 같은 노드 표를 LangGraph `StateGraph` 로 돌린다.
 - 버린 것: 루프를 대체하기, LangGraph 의 체크포인트·스트리밍.
+
+## D37. 예시 주문 상태를 저장소에 둔다 (2026-12-11)
+
+- 고른 것: 샌드박스마다 한 줄(`commerce_sandboxes`)에 처음 자료에서 바뀐 주문, 장애 설정, 고정한 시각, 처리 기록을 둔다. 쓰기는 샌드박스별 잠금 안에서 다시 읽고, 바꾸고, 저장한다(Postgres 는 advisory lock, SQLite 는 쓰기 트랜잭션).
+- 버린 것: 프로세스 메모리(서버가 둘이면 한쪽에서 한 취소가 다른 쪽에 보이지 않는다), 주문·품목을 표로 나누기.
+- 한계: 서버 두 대는 테스트로만 확인했다(`tests/test_multi_server.py`).
+

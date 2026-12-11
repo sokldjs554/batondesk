@@ -94,6 +94,9 @@ class PostgresDatabase:
     def lock_conversation(self, tx: Tx, conversation_id: str) -> None:
         tx.execute("SELECT id FROM conversations WHERE id = ? FOR UPDATE", (conversation_id,))
 
+    def lock_key(self, tx: Tx, key: str) -> None:
+        tx.execute("SELECT pg_advisory_xact_lock(hashtext(?))", (key,))
+
     def lock_migrations(self, tx: Tx) -> None:
         tx.execute("SELECT pg_advisory_xact_lock(?)", (_MIGRATION_LOCK,))
 

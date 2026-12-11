@@ -76,7 +76,8 @@ class SupportService:
         if settings.retrieval_mode == "hybrid_dense":
             self._enable_dense()
         self.prompts = PromptRegistry(settings.prompts_dir)
-        self.commerce_store = CommerceStore(settings.data_dir / "commerce" / "orders.json")
+        # 예시 주문 상태도 같은 저장소에 둔다. 서버가 여러 대여도 한 방문자의 취소·반품이 어느 서버에서나 보인다.
+        self.commerce_store = CommerceStore(settings.data_dir / "commerce" / "orders.json", db=self.db)
         self.commerce_app = create_commerce_app(self.commerce_store)
         if settings.commerce_url:
             self._http = httpx.AsyncClient(base_url=settings.commerce_url)
@@ -175,11 +176,14 @@ class SupportService:
         self._pruned_at = time.monotonic()
         now = datetime.now(tz=UTC)
         days = self.settings.retention_days
-        return self.repo.prune(
+        before = (now - timedelta(days=days)).isoformat(timespec="milliseconds") if days > 0 else ""
+        pruned = self.repo.prune(
             # 0 이면 대화는 지우지 않는다(가장 이른 시각보다 앞선 것은 없다).
-            conversations_before=(now - timedelta(days=days)).isoformat(timespec="milliseconds") if days > 0 else "",
+            conversations_before=before,
             rate_before_hour=(now - timedelta(hours=48)).strftime("%Y-%m-%dT%H"),
         )
+        pruned["sandboxes"] = self.commerce_store.prune(before)
+        return pruned
 
     def engine_info(self) -> dict[str, Any]:
         spend = self.repo.spend_today()

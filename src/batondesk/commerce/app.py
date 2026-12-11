@@ -68,11 +68,8 @@ def create_commerce_app(store: CommerceStore) -> FastAPI:
             raise HTTPException(504, {"code": "upstream_timeout", "message": "주문 시스템 응답 지연(재현)"})
         if mode == "error":
             raise HTTPException(500, {"code": "internal_error", "message": "주문 시스템 오류(재현)"})
-        if mode == "flaky":
-            with sb.lock:
-                if sb.flaky_failures_left > 0:
-                    sb.flaky_failures_left -= 1
-                    raise HTTPException(500, {"code": "internal_error", "message": "일시 오류(재현)"})
+        if mode == "flaky" and sb.take_flaky_failure():
+            raise HTTPException(500, {"code": "internal_error", "message": "일시 오류(재현)"})
         if mode == "slow":
             await asyncio.sleep(SLOW_FAULT_SECONDS)
 
@@ -145,9 +142,7 @@ def create_commerce_app(store: CommerceStore) -> FastAPI:
 
     @app.put("/sandbox/fault")
     async def set_fault(body: FaultRequest, sb: Sandbox = Depends(get_sandbox)) -> dict[str, Any]:
-        with sb.lock:
-            sb.fault = body.mode
-            sb.flaky_failures_left = 1
+        sb.set_fault(body.mode)
         return {"fault": sb.fault}
 
     @app.post("/sandbox/reset")

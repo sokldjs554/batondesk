@@ -34,6 +34,7 @@ JSON_COLUMNS = (
     "detail_json",
     "snapshot_json",
     "data_json",
+    "state_json",
 )
 
 
@@ -76,6 +77,10 @@ class Store(Protocol):
 
     def lock_conversation(self, tx: Tx, conversation_id: str) -> None:
         """같은 대화에 번호를 매기는 동안 다른 연결이 끼어들지 못하게 한다."""
+        ...
+
+    def lock_key(self, tx: Tx, key: str) -> None:
+        """이 트랜잭션이 끝날 때까지 같은 이름(key)을 잠근 다른 연결을 기다리게 한다. 줄이 아직 없어도 쓸 수 있다."""
         ...
 
     def lock_migrations(self, tx: Tx) -> None:
@@ -172,6 +177,10 @@ class Database:
 
     def lock_conversation(self, tx: Tx, conversation_id: str) -> None:
         # BEGIN IMMEDIATE 가 이미 쓰기를 한 줄로 세운다.
+        return None
+
+    def lock_key(self, tx: Tx, key: str) -> None:
+        # BEGIN IMMEDIATE 가 이미 쓰기를 한 줄로 세운다(다른 프로세스의 연결도 파일 잠금으로 기다린다).
         return None
 
     def lock_migrations(self, tx: Tx) -> None:
