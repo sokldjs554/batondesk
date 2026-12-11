@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 
-from batondesk.api.auth import Viewer, get_viewer
+from batondesk.api.auth import Viewer, get_viewer, open_conversation, require_login
 from batondesk.api.deps import client_key, get_service
 from batondesk.api.schemas import ConversationCreate, FeedbackCreate, MessageCreate
 from batondesk.channels.sendbird import stream_chunks
@@ -22,17 +22,30 @@ router = APIRouter(prefix="/v1/conversations", tags=["대화"])
 DELTA_GAP_SECONDS = 0.03
 
 
-@router.post("", summary="대화 시작")
+@router.post(
+    "",
+    summary="대화 시작",
+    description="로그인해야 한다. 고객 계정은 자기 계정에 연결된 예시 고객으로만 시작한다(`customer_id` 는 비워도 된다). "
+    "상담원·관리자는 `customer_id` 로 고객을 정한다.",
+)
 async def create_conversation(
-    body: ConversationCreate, viewer: Viewer = Depends(get_viewer), service: SupportService = Depends(get_service)
+    body: ConversationCreate, viewer: Viewer = Depends(require_login), service: SupportService = Depends(get_service)
 ) -> dict[str, Any]:
-    return service.create_conversation(body.customer_id, channel=body.channel, sandbox_id=viewer.sandbox_id, owner_key=viewer.owner_key)
+    if viewer.role == "customer":
+        if body.customer_id is not None and body.customer_id != viewer.customer_id:
+            raise ServiceError(403, "not_your_customer", "다른 고객으로는 대화를 시작할 수 없습니다.")
+        customer_id = viewer.customer_id
+    else:
+        customer_id = body.customer_id
+    if customer_id is None:
+        raise ServiceError(422, "customer_required", "customer_id 가 필요합니다.")
+    return service.create_conversation(customer_id, channel=body.channel, sandbox_id=viewer.sandbox_id, owner_key=viewer.owner_key)
 
 
 @router.get(
     "",
     summary="대화 목록",
-    description="방문자는 이 브라우저에서 만든 대화와 저장된 예시 기록만 받는다. 관리자로 로그인하면 전부 받는다.",
+    description="로그인 전에는 저장된 예시 기록만, 고객 계정은 거기에 자기 대화를 더해 받는다. 상담원·관리자는 전부 받는다.",
 )
 async def list_conversations(
     status: str | None = Query(default=None, description="open | handed_off | closed"),
@@ -44,9 +57,14 @@ async def list_conversations(
     return {"conversations": service.conversation_list(status=status, source=source, limit=limit, owner_key=viewer.scope)}
 
 
-@router.get("/{conversation_id}", summary="대화 조회")
+@router.get(
+    "/{conversation_id}",
+    summary="대화 조회",
+    description="저장된 예시 기록은 누구나, 그 밖의 대화는 만든 계정과 상담원·관리자만 연다. 남의 대화 번호는 없는 번호와 같은 404 를 받는다. "
+    "아래의 메시지·상담원 연결·피드백도 같다.",
+)
 async def get_conversation(
-    conversation_id: str,
+    conversation_id: str = Depends(open_conversation),
     after_seq: int = Query(default=0, ge=0, description="이 번호 뒤의 메시지만 받는다(새 메시지 확인용)"),
     trace: bool = Query(default=False, description="true 면 턴별 실행 기록과 근거를 함께 준다"),
     service: SupportService = Depends(get_service),
@@ -56,7 +74,7 @@ async def get_conversation(
 
 @router.post("/{conversation_id}/messages", summary="고객 메시지 보내기(응답을 한 번에 받음)")
 async def post_message(
-    conversation_id: str, body: MessageCreate, request: Request, service: SupportService = Depends(get_service)
+    body: MessageCreate, request: Request, conversation_id: str = Depends(open_conversation), service: SupportService = Depends(get_service)
 ) -> dict[str, Any]:
     return await service.handle_customer_message(conversation_id, body.text, client_key=client_key(request))
 
@@ -69,7 +87,11 @@ async def post_message(
     "이어 붙이면 `result.message.text` 와 같다.",
 )
 async def post_message_stream(
-    conversation_id: str, body: MessageCreate, request: Request, service: SupportService = Depends(get_service)
+    conversation_id: str,
+    body: MessageCreate,
+    request: Request,
+    viewer: Viewer = Depends(get_viewer),
+    service: SupportService = Depends(get_service),
 ) -> StreamingResponse:
     queue: asyncio.Queue[tuple[str, dict[str, Any]] | None] = asyncio.Queue()
     key = client_key(request)
@@ -79,6 +101,8 @@ async def post_message_stream(
 
     async def run() -> None:
         try:
+            # 볼 수 없는 대화도 다른 오류처럼 error 이벤트로 알린다(이 응답은 이미 스트림으로 시작했다).
+            open_conversation(conversation_id, viewer, service)
             result = await service.handle_customer_message(conversation_id, body.text, on_progress=on_progress, client_key=key)
             await queue.put(("result", result))
         except ServiceError as exc:
@@ -114,10 +138,14 @@ async def post_message_stream(
 
 
 @router.post("/{conversation_id}/handoff", summary="고객이 상담원 연결을 요청")
-async def request_handoff(conversation_id: str, service: SupportService = Depends(get_service)) -> dict[str, Any]:
+async def request_handoff(
+    conversation_id: str = Depends(open_conversation), service: SupportService = Depends(get_service)
+) -> dict[str, Any]:
     return await service.request_handoff(conversation_id)
 
 
 @router.post("/{conversation_id}/feedback", summary="해결 여부 피드백")
-async def feedback(conversation_id: str, body: FeedbackCreate, service: SupportService = Depends(get_service)) -> dict[str, Any]:
+async def feedback(
+    body: FeedbackCreate, conversation_id: str = Depends(open_conversation), service: SupportService = Depends(get_service)
+) -> dict[str, Any]:
     return await service.feedback(conversation_id, body.resolved)

@@ -35,6 +35,7 @@ async function main() {
     await check("recorded", "1.38회 (11건 ÷ 8건)", "recorded");
     assert.match(await panel.textContent(), /AI 응답 없이 바로 인계된 대화도 포함/);
 
+    assert.equal((await page.request.post(`${BASE}/v1/auth/trial`, { data: { customer_id: "C-1001" } })).status(), 200);
     const started = await page.request.post(`${BASE}/v1/conversations`, { data: { customer_id: "C-1001" } });
     assert.equal(started.status(), 200);
     const cid = (await started.json()).id;

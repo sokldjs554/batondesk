@@ -11,6 +11,8 @@ from batondesk.obs.metrics import compute_metrics
 from batondesk.store.db import Database
 from batondesk.store.repo import Repo
 
+from .conftest import start_conversation
+
 
 @pytest.fixture
 def repo() -> Iterator[Repo]:
@@ -48,9 +50,7 @@ def test_no_involved_conversations_has_no_response_average(repo: Repo, empty_con
 
 
 def test_direct_handoff_without_ai_reply_has_zero_average_in_api(client: TestClient) -> None:
-    started = client.post("/v1/conversations", json={"customer_id": "C-1001"})
-    assert started.status_code == 200
-    cid = started.json()["id"]
+    cid = start_conversation(client)
     handed = client.post(f"/v1/conversations/{cid}/handoff")
     assert handed.status_code == 200
     assert handed.json()["conversation"]["turn_count"] == 0

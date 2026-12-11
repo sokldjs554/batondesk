@@ -12,8 +12,35 @@ export class ApiError extends Error {
   }
 }
 
+// 쿠키를 쓸 수 없는 곳(다른 사이트에 넣은 위젯)에서만 쓰는 세션 토큰. 그 탭의 sessionStorage 에만 둔다.
+let tokenMode = false;
+let bearer = null;
+
+export function useTokenSession() {
+  tokenMode = true;
+  try {
+    bearer = sessionStorage.getItem("bd.token");
+  } catch {
+    bearer = null;
+  }
+}
+
+function keepToken(token) {
+  bearer = token || null;
+  try {
+    if (bearer) sessionStorage.setItem("bd.token", bearer);
+    else sessionStorage.removeItem("bd.token");
+  } catch {
+    /* 저장소를 못 쓰면 이 화면이 열려 있는 동안만 기억한다 */
+  }
+}
+
+export function authHeaders() {
+  return bearer ? { Authorization: `Bearer ${bearer}` } : {};
+}
+
 export async function api(path, opts = {}) {
-  const init = { method: opts.method || "GET", headers: {} };
+  const init = { method: opts.method || "GET", headers: { ...authHeaders() } };
   if (opts.body !== undefined) {
     init.headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(opts.body);
@@ -244,8 +271,118 @@ export async function mountChrome(active, { nav = true } = {}) {
   return release;
 }
 
-// ---- 보는 범위: 방문자 / 관리자 --------------------------------------------------------
-// 상담원·운영 화면 머리말 아래에 "지금 누구의 대화가 보이는지"를 적고, 관리자 로그인·로그아웃을 둔다.
+// ---- 계정: 로그인·가입·체험 계정 ------------------------------------------------------
+const ROLE_PILL = { visitor: "방문자", customer: "고객", agent: "상담원", admin: "관리자" };
+
+export async function whoAmI() {
+  try {
+    return await api("/v1/auth/me");
+  } catch {
+    return null;
+  }
+}
+
+// 로그인·가입·체험 계정 요청을 보내고, 토큰을 쓰는 화면이면 받은 토큰을 기억한다.
+async function signIn(path, body) {
+  const result = await api(path, { method: "POST", body: { ...body, token: tokenMode } });
+  if (tokenMode) keepToken(result.token);
+  return result;
+}
+
+export async function signOut() {
+  const result = await api("/v1/auth/logout", { method: "POST" });
+  keepToken(null);
+  return result;
+}
+
+// 체험 계정을 만들어 바로 로그인한다. 정해진 아이디·비밀번호는 result.credentials 에 한 번만 온다.
+export function startTrial(customerId) {
+  return signIn("/v1/auth/trial", customerId ? { customer_id: customerId } : {});
+}
+
+// 로그인·가입 창. mode: "login" | "signup". 끝나면 onDone(로그인한 뒤의 /v1/auth/me 모양)을 부른다.
+export function openAccountSheet({ mode = "login", signup = true, onDone } = {}) {
+  closeSheet();
+  let current = signup ? mode : "login";
+  const username = el("input", { type: "text", id: "login-username", class: "login-input", autocomplete: "username", autocapitalize: "none", spellcheck: "false", required: true });
+  const password = el("input", { type: "password", id: "login-password", class: "login-input", required: true });
+  const customer = el("select", { id: "signup-customer", class: "login-input" });
+  const customerRow = el("div", { class: "login-row" }, el("label", { for: "signup-customer", text: "예시 고객" }), customer, el("p", { class: "small muted", text: "가입한 계정은 가상의 예시 고객 한 명의 주문으로 문의합니다. 로그인한 뒤에 바꿀 수 있습니다." }));
+  const problem = el("p", { class: "login-error", id: "login-error", role: "alert" });
+  const submit = el("button", { class: "btn btn-primary", type: "submit", id: "login-submit" });
+  const note = el("p", { class: "small muted", id: "login-note" });
+  const tabs = el(
+    "div",
+    { class: "seg login-tabs", role: "group", "aria-label": "로그인 또는 가입" },
+    el("button", { type: "button", id: "tab-login", onclick: () => show("login"), text: "로그인" }),
+    signup ? el("button", { type: "button", id: "tab-signup", onclick: () => show("signup"), text: "가입" }) : null,
+  );
+
+  function show(next) {
+    current = next;
+    const joining = current === "signup";
+    $("#tab-login", tabs).classList.toggle("on", !joining);
+    if (signup) $("#tab-signup", tabs).classList.toggle("on", joining);
+    customerRow.classList.toggle("hidden", !joining);
+    password.setAttribute("autocomplete", joining ? "new-password" : "current-password");
+    submit.textContent = joining ? "가입하고 시작" : "로그인";
+    note.textContent = joining
+      ? "아이디는 영문 소문자·숫자 3~32자, 비밀번호는 8자 이상입니다. 비밀번호는 해시로만 저장됩니다. 실제로 쓰는 비밀번호는 넣지 마세요."
+      : "상담원·관리자 계정도 여기서 로그인합니다.";
+    problem.textContent = "";
+  }
+
+  const form = el(
+    "form",
+    {
+      class: "login-form",
+      onsubmit: async (event) => {
+        event.preventDefault();
+        submit.disabled = true;
+        problem.textContent = "";
+        try {
+          const body = { username: username.value, password: password.value };
+          if (current === "signup" && customer.value) body.customer_id = customer.value;
+          const next = await signIn(current === "signup" ? "/v1/auth/signup" : "/v1/auth/login", body);
+          closeSheet();
+          if (onDone) await onDone(next);
+        } catch (error) {
+          problem.textContent = error.message;
+          submit.disabled = false;
+          password.select();
+        }
+      },
+    },
+    tabs,
+    el("div", { class: "login-row" }, el("label", { for: "login-username", text: "아이디" }), username),
+    el("div", { class: "login-row" }, el("label", { for: "login-password", text: "비밀번호" }), password),
+    customerRow,
+    problem,
+    el("div", { class: "msg-actions" }, submit, el("button", { class: "btn btn-quiet", type: "button", onclick: closeSheet, text: "취소" })),
+    note,
+  );
+  const sheet = el(
+    "div",
+    { class: "sheet sheet-narrow", role: "dialog", "aria-modal": "true", "aria-label": "로그인" },
+    el("div", { class: "sheet-head" }, el("div", {}, el("h3", { text: "로그인" })), el("button", { class: "btn btn-s", type: "button", id: "sheet-close", onclick: closeSheet, text: "닫기" })),
+    el("div", { class: "sheet-body" }, form),
+  );
+  const back = el("div", { class: "sheet-back center", id: "sheet-back", onclick: (event) => event.target === back && closeSheet() }, sheet);
+  document.body.append(back);
+  document.addEventListener("keydown", escClose);
+  show(current);
+  if (signup) {
+    api("/v1/demo/customers")
+      .then(({ customers }) => {
+        for (const c of customers) customer.append(el("option", { value: c.customer_id, text: `${c.name} (${c.region})` }));
+      })
+      .catch(() => {});
+  }
+  username.focus();
+}
+
+// ---- 보는 범위: 방문자 / 고객 / 상담원 / 관리자 -----------------------------------------
+// 상담원·운영 화면 머리말 아래에 "지금 누구로 보고 있고 무엇이 보이는지"를 적고, 로그인·로그아웃을 둔다.
 // 역할이 바뀌면 onChange 를 불러 화면이 목록을 다시 받게 한다.
 export async function mountViewerBar(anchor, onChange) {
   const bar = el("div", { class: "viewer-bar", id: "viewer-bar", role: "note" });
@@ -258,15 +395,17 @@ export async function mountViewerBar(anchor, onChange) {
       bar.append(el("span", { class: "viewer-text", text: "보는 범위를 확인하지 못했습니다. 새로 고쳐 주세요." }));
       return;
     }
-    const admin = me.role === "admin";
+    const staff = me.role === "admin" || me.role === "agent";
     bar.dataset.role = me.role;
     const keep = me.retention_days ? ` 대화는 ${me.retention_days}일이 지나면 지워집니다.` : "";
+    const sees = { visitor: "로그인 전에는 저장된 예시 기록만 보입니다.", customer: "내 계정으로 만든 대화와 저장된 예시 기록만 보입니다.", agent: "모든 대화와 인계 건이 보입니다.", admin: "모든 대화와 인계 건이 보입니다." }[me.role];
     bar.append(
-      el("span", { class: `pill ${admin ? "pill-ink" : ""}`, id: "viewer-role", text: admin ? "관리자" : "방문자" }),
-      el("span", { class: "viewer-text", text: (admin ? "모든 방문자의 대화가 보입니다." : "이 브라우저에서 만든 대화와 저장된 예시 기록만 보입니다.") + keep }),
+      el("span", { class: `pill ${staff ? "pill-ink" : ""}`, id: "viewer-role", text: ROLE_PILL[me.role] || me.role }),
+      me.account ? el("span", { class: "viewer-name", id: "viewer-name", text: me.account.username }) : null,
+      el("span", { class: "viewer-text", text: sees + keep }),
     );
-    if (admin) bar.append(el("button", { class: "btn btn-s btn-quiet", type: "button", id: "btn-logout", onclick: logout, text: "로그아웃" }));
-    else if (me.admin_login_available) bar.append(el("button", { class: "btn btn-s btn-quiet", type: "button", id: "btn-login", onclick: openLogin, text: "관리자 로그인" }));
+    if (me.account) bar.append(el("button", { class: "btn btn-s btn-quiet", type: "button", id: "btn-logout", onclick: logout, text: "로그아웃" }));
+    else bar.append(el("button", { class: "btn btn-s btn-quiet", type: "button", id: "btn-login", onclick: () => openAccountSheet({ signup: me.signup_available, onDone: loggedIn }), text: "로그인" }));
   };
 
   const changed = async (next) => {
@@ -275,62 +414,21 @@ export async function mountViewerBar(anchor, onChange) {
     if (onChange) await onChange(me);
   };
 
+  async function loggedIn(next) {
+    await changed(next);
+    toast(`${ROLE_PILL[next.role]} 계정 ${next.account.username} 으로 보고 있습니다.`);
+  }
+
   async function logout() {
     try {
-      await changed(await api("/v1/auth/logout", { method: "POST" }));
+      await changed(await signOut());
       toast("로그아웃했습니다.");
     } catch (error) {
       toast(error.message);
     }
   }
 
-  function openLogin() {
-    closeSheet();
-    const input = el("input", { type: "password", id: "login-password", class: "login-input", autocomplete: "current-password", required: true });
-    const problem = el("p", { class: "login-error", id: "login-error", role: "alert" });
-    const submit = el("button", { class: "btn btn-primary", type: "submit", id: "login-submit", text: "로그인" });
-    const form = el(
-      "form",
-      {
-        class: "login-form",
-        onsubmit: async (event) => {
-          event.preventDefault();
-          submit.disabled = true;
-          problem.textContent = "";
-          try {
-            const next = await api("/v1/auth/login", { method: "POST", body: { password: input.value } });
-            closeSheet();
-            await changed(next);
-            toast("관리자로 보고 있습니다.");
-          } catch (error) {
-            problem.textContent = error.message;
-            submit.disabled = false;
-            input.select();
-          }
-        },
-      },
-      el("label", { for: "login-password", text: "관리자 비밀번호" }),
-      input,
-      problem,
-      el("div", { class: "msg-actions" }, submit, el("button", { class: "btn btn-quiet", type: "button", onclick: closeSheet, text: "취소" })),
-    );
-    const sheet = el(
-      "div",
-      { class: "sheet sheet-narrow", role: "dialog", "aria-modal": "true", "aria-label": "관리자 로그인" },
-      el("div", { class: "sheet-head" }, el("div", {}, el("h3", { text: "관리자 로그인" })), el("button", { class: "btn btn-s", type: "button", id: "sheet-close", onclick: closeSheet, text: "닫기" })),
-      el("div", { class: "sheet-body" }, el("p", { class: "small muted", text: "로그인하면 모든 방문자의 대화와 인계 건이 보입니다. 12시간 뒤 자동으로 풀립니다." }), form),
-    );
-    const back = el("div", { class: "sheet-back center", id: "sheet-back", onclick: (event) => event.target === back && closeSheet() }, sheet);
-    document.body.append(back);
-    document.addEventListener("keydown", escClose);
-    input.focus();
-  }
-
-  try {
-    me = await api("/v1/auth/me");
-  } catch {
-    me = null;
-  }
+  me = await whoAmI();
   render();
   return me;
 }

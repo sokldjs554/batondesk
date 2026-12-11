@@ -9,7 +9,11 @@ from pydantic import BaseModel, Field
 
 
 class ConversationCreate(BaseModel):
-    customer_id: str = Field(description="예시 고객 ID. GET /v1/demo/customers 로 목록을 본다.", examples=["C-1001"])
+    customer_id: str | None = Field(
+        default=None,
+        description="예시 고객 ID. 고객 계정은 비워 둔다(계정에 연결된 고객을 쓴다). 상담원·관리자는 GET /v1/demo/customers 의 값을 넣는다.",
+        examples=["C-1001"],
+    )
     channel: str = Field(default="web", description="문의가 들어온 채널(web, widget, api, webhook)")
 
 
@@ -22,7 +26,7 @@ class FeedbackCreate(BaseModel):
 
 
 class AgentAction(BaseModel):
-    agent_name: str = Field(default="데모 상담원", max_length=40)
+    agent_name: str = Field(default="데모 상담원", max_length=40, description="상담원·관리자 계정이면 쓰지 않는다(계정의 이름이 남는다)")
 
 
 class AgentReply(AgentAction):

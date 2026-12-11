@@ -2190,6 +2190,19 @@ button.source-chip.tool:hover {
   outline-offset: 1px;
 }
 
+.login-row {
+  display: grid;
+  gap: 6px;
+}
+
+.login-tabs {
+  justify-self: start;
+}
+
+select.login-input {
+  appearance: auto;
+}
+
 .login-error {
   min-height: 1.4em;
   color: var(--coral-deep);
@@ -2282,9 +2295,35 @@ button.source-chip.tool:hover {
   font-size: var(--fs-md);
 }
 
-.viewer-bar[data-role="admin"] {
+.viewer-bar[data-role="admin"],
+.viewer-bar[data-role="agent"] {
   border-color: var(--butter-line);
   background: var(--butter-tint);
+}
+
+/* 운영 화면의 계정·감사 기록 구역(관리자) */
+#tab-accounts .panel + .panel {
+  margin-top: 16px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.acct-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.acct-form .login-input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.viewer-bar .viewer-name {
+  font-weight: 600;
 }
 
 .viewer-bar .viewer-text {
@@ -2294,7 +2333,8 @@ button.source-chip.tool:hover {
   color: var(--ink-soft);
 }
 
-.viewer-bar[data-role="admin"] .viewer-text {
+.viewer-bar[data-role="admin"] .viewer-text,
+.viewer-bar[data-role="agent"] .viewer-text {
   color: var(--ink);
   font-weight: 500;
 }

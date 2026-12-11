@@ -11,7 +11,7 @@
 1. Postgres 를 하나 만든다(`postgresql://…` 주소를 주는 호스팅이면 된다). 지역은 Render 서비스와 가까운 곳으로 고른다.
 2. Render 대시보드 → Environment 에 `BATONDESK_DATABASE_URL` 을 넣는다. 주소에 비밀번호가 들어 있으니 저장소에 적지 않는다.
 3. 저장하면 Render 가 다시 띄운다. 표는 서버가 뜰 때 스스로 만든다. `https://batondesk.onrender.com/v1/release` 에 `"store": {"kind": "postgres", …}` 가 보이면 된 것이다.
-4. 기록이 남으므로 `BATONDESK_ADMIN_PASSWORD` 도 넣는다. 로그인한 관리자만 모든 방문자의 대화를 본다.
+4. 기록이 남으므로 `BATONDESK_ADMIN_PASSWORD` 도 넣는다. 서버가 뜰 때 이 비밀번호로 관리자 계정(`admin`)을 만든다. 관리자와 상담원 계정만 모든 대화를 본다.
 
 주소가 틀리거나 데이터베이스에 닿지 못하면 서버는 뜨지 않는다(30초 뒤 실패).
 
@@ -21,7 +21,10 @@
 |---|---|
 | `BATONDESK_DATABASE_URL` | Postgres 주소. 없으면 SQLite |
 | `BATONDESK_RETENTION_DAYS` | 이 기간 넘게 바뀌지 않은 대화를 지운다(기본 30일). 예시 기록은 지우지 않는다 |
-| `BATONDESK_ADMIN_PASSWORD` | 관리자 로그인 비밀번호 |
+| `BATONDESK_ADMIN_PASSWORD` | 관리자 계정의 비밀번호. 바꾸면 그 계정의 로그인이 모두 끝난다. 비우면 관리자 계정이 꺼진다 |
+| `BATONDESK_ADMIN_USERNAME` | 관리자 계정의 아이디(기본 `admin`) |
+| `BATONDESK_SIGNUP_ENABLED` | 고객 가입과 체험 계정을 받을지(기본 켬) |
+| `BATONDESK_CUSTOMER_DESK_PREVIEW` | 고객 계정이 자기 대화의 인계 건을 상담원 화면에서 받아 볼 수 있는지(기본 켬) |
 
 ## 구현
 

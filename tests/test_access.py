@@ -1,4 +1,4 @@
-"""누가 무엇을 보는가: 방문자는 자기 대화와 저장된 예시 기록만, 관리자는 전부."""
+"""누가 무엇을 보는가: 로그인 전에는 저장된 예시 기록만, 고객 계정은 자기 대화만, 상담원·관리자는 전부."""
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ from pydantic import SecretStr
 from batondesk.api import auth
 from batondesk.llm.scripted import QueueLLM, agent_payload, fake_final, fake_respond
 from batondesk.service import PRUNE_EVERY_S, SupportService
+
+from .conftest import as_customer, start_conversation
 
 SUPPORTED = {"claims": [{"claim": "c", "label": "supported", "evidence_ids": ["K1"], "reason": "일치"}]}
 RESOLVED = {
@@ -44,41 +46,50 @@ def another_browser(client: TestClient) -> Iterator[None]:
 
 
 def _set_password(client: TestClient, password: str | None = PASSWORD) -> None:
+    """설정의 관리자 비밀번호를 바꾸고, 서버가 뜰 때 하는 것처럼 관리자 계정을 거기에 맞춘다."""
     service = _service(client)
     service.settings = service.settings.model_copy(update={"admin_password": SecretStr(password) if password else None})
+    service.sync_admin_account()
+
+
+@contextmanager
+def as_admin(client: TestClient) -> Iterator[None]:
+    """다른 브라우저에서 관리자로 로그인한 요청을 보낸다."""
+    _set_password(client)
+    with another_browser(client):
+        assert client.post("/v1/auth/login", json={"password": PASSWORD}).json()["role"] == "admin"
+        yield
 
 
 def _conversation_with_handoff(client: TestClient) -> tuple[str, str]:
-    cid = str(client.post("/v1/conversations", json={"customer_id": "C-1001"}).json()["id"])
+    cid = start_conversation(client)
     handoff = client.post(f"/v1/conversations/{cid}/handoff").json()["handoff"]
     return cid, str(handoff["id"])
 
 
-def test_a_visitor_gets_a_cookie_that_scripts_cannot_read(client: TestClient) -> None:
+def test_before_login_a_visitor_gets_no_cookie_and_cannot_start_a_conversation(client: TestClient) -> None:
     first = client.get("/v1/auth/me")
-    cookie = first.headers["set-cookie"]
-    assert cookie.startswith("bd_visitor=") and "HttpOnly" in cookie and "SameSite=lax" in cookie and "Secure" not in cookie
-    assert first.json() == {
-        "role": "visitor",
-        "admin_login_available": False,
-        "sees": "이 브라우저에서 만든 대화와 저장된 예시 기록",
-        "retention_days": 30,
-    }
-    assert "set-cookie" not in client.get("/v1/auth/me").headers, "쿠키가 있으면 다시 내주지 않는다"
-    with another_browser(client):
-        behind_https = client.get("/v1/auth/me", headers={"x-forwarded-proto": "https"})
-        assert "Secure" in behind_https.headers["set-cookie"]
+    assert "set-cookie" not in first.headers, "로그인 전에는 쿠키를 두지 않는다"
+    me = first.json()
+    assert me["role"] == "visitor" and me["account"] is None and me["sees"] == "저장된 예시 기록만"
+    assert me["can"] == dict.fromkeys(me["can"], False) and "start_conversation" in me["can"]
+    refused = client.post("/v1/conversations", json={"customer_id": "C-1001"})
+    assert refused.status_code == 401 and refused.json()["error"]["code"] == "login_required"
+    for method, path in [("PUT", "/v1/demo/fault"), ("POST", "/v1/demo/reset")]:
+        assert client.request(method, path, json={"mode": "error"}).status_code == 401, "로그인 전에 보는 공용 주문 데이터는 바꿀 수 없다"
 
 
-def test_visitors_see_their_own_conversations_and_handoffs_only(client: TestClient, llm: QueueLLM) -> None:
+def test_customers_see_their_own_conversations_and_handoffs_only(client: TestClient, llm: QueueLLM) -> None:
     cid, hid = _conversation_with_handoff(client)
     assert [c["id"] for c in client.get("/v1/conversations").json()["conversations"]] == [cid]
     assert [h["id"] for h in client.get("/v1/handoffs").json()["handoffs"]] == [hid]
 
-    with another_browser(client):
-        assert client.get("/v1/conversations").json()["conversations"] == []
-        assert client.get("/v1/handoffs").json()["handoffs"] == []
-        # 남의 인계 건은 번호를 알아도 없는 것과 같은 답을 받는다.
+    before = len(client.get(f"/v1/conversations/{cid}").json()["messages"])
+
+    def refused_everything(who: str) -> None:
+        assert client.get("/v1/conversations").json()["conversations"] == [], who
+        assert client.get("/v1/handoffs").json()["handoffs"] == [], who
+        # 남의 인계 건과 대화는 번호를 알아도 없는 것과 같은 답을 받는다.
         for method, path, body in [
             ("GET", f"/v1/handoffs/{hid}", None),
             ("POST", f"/v1/handoffs/{hid}/claim", {"agent_name": "남"}),
@@ -86,27 +97,44 @@ def test_visitors_see_their_own_conversations_and_handoffs_only(client: TestClie
             ("POST", f"/v1/handoffs/{hid}/resolve", {"agent_name": "남", "note": "", "return_to_ai": False}),
         ]:
             refused = client.request(method, path, json=body)
-            assert refused.status_code == 404 and refused.json()["error"]["code"] == "handoff_not_found", path
-        assert client.get("/v1/handoffs/nope").json() == refused.json() | {"error": refused.json()["error"]}, "없는 번호와 같은 답"
-        # 대화 번호(48비트 무작위)를 아는 쪽은 대화를 열 수 있다. 위젯과 채널 웹훅이 쿠키 없이 이 길을 쓴다.
-        assert client.get(f"/v1/conversations/{cid}").status_code == 200
+            assert refused.status_code == 404 and refused.json()["error"]["code"] == "handoff_not_found", (who, path)
+        assert client.get("/v1/handoffs/nope").json() == refused.json(), "없는 번호와 같은 답"
+        for method, path, body in [
+            ("GET", f"/v1/conversations/{cid}", None),
+            ("GET", f"/v1/conversations/{cid}?trace=true", None),
+            ("POST", f"/v1/conversations/{cid}/messages", {"text": "남의 대화에 끼어들기"}),
+            ("POST", f"/v1/conversations/{cid}/handoff", None),
+            ("POST", f"/v1/conversations/{cid}/feedback", {"resolved": True}),
+        ]:
+            refused = client.request(method, path, json=body)
+            assert refused.status_code == 404 and refused.json()["error"]["code"] == "conversation_not_found", (who, path)
+        assert client.get("/v1/conversations/nope").json() == refused.json(), "없는 번호와 같은 답"
+        with client.stream("POST", f"/v1/conversations/{cid}/messages/stream", json={"text": "x"}) as stream:
+            assert "conversation_not_found" in "".join(stream.iter_text()), who
 
+    with another_browser(client):
+        refused_everything("로그인 전")
+        as_customer(client)
+        refused_everything("다른 고객 계정")
+
+    assert len(client.get(f"/v1/conversations/{cid}").json()["messages"]) == before, "남이 메시지를 넣지 못했다"
     assert client.get(f"/v1/handoffs/{hid}").json()["status"] == "waiting", "남이 건드리지 못했다"
+    # 체험 설정이 켜져 있으면 고객 계정이 자기 대화의 인계 건을 상담원 입장에서 처리해 볼 수 있다.
     assert client.post(f"/v1/handoffs/{hid}/claim", json={"agent_name": "나"}).json()["assigned_to"] == "나"
 
 
-def test_metrics_and_events_are_computed_from_what_the_visitor_can_see(client: TestClient, llm: QueueLLM) -> None:
-    cid = str(client.post("/v1/conversations", json={"customer_id": "C-1001"}).json()["id"])
+def test_metrics_and_events_are_computed_from_what_the_account_can_see(client: TestClient, llm: QueueLLM) -> None:
+    cid = start_conversation(client)
     llm.push(fake_respond(agent_payload("7일 이내입니다.", citations=["K1"])), fake_final(SUPPORTED), fake_final(RESOLVED))
     assert client.post(f"/v1/conversations/{cid}/messages", json={"text": "반품 기한?"}).status_code == 200
 
     mine = client.get("/v1/metrics/summary").json()
-    assert mine["viewer"] == "visitor" and mine["conversations"]["total"] == 1 and mine["responses"]["total"] == 1
+    assert mine["viewer"] == "customer" and mine["conversations"]["total"] == 1 and mine["responses"]["total"] == 1
     assert {e["conversation_id"] for e in client.get("/v1/events").json()["events"]} == {cid}
 
     with another_browser(client):
         theirs = client.get("/v1/metrics/summary").json()
-        assert theirs["conversations"]["total"] == 0 and theirs["responses"]["total"] == 0
+        assert theirs["viewer"] == "visitor" and theirs["conversations"]["total"] == 0 and theirs["responses"]["total"] == 0
         assert client.get("/v1/events").json()["events"] == []
 
 
@@ -119,23 +147,29 @@ async def test_recorded_examples_are_visible_to_every_visitor(client: TestClient
     with another_browser(client):
         listed = client.get("/v1/conversations").json()["conversations"]
         assert [c["id"] for c in listed] == [rid], "저장된 예시 기록은 보이고, 주인 없는 실시간 대화는 보이지 않는다"
+        assert client.get(f"/v1/conversations/{rid}?trace=true").status_code == 200, "저장된 예시 기록은 로그인 없이 연다"
+        assert client.get(f"/v1/conversations/{conv['id']}").status_code == 404
         assert client.get("/v1/metrics/summary?source=recorded").json()["conversations"]["total"] == 1
 
 
-def test_conversations_from_a_channel_have_no_owner_and_only_the_admin_sees_them(client: TestClient, llm: QueueLLM) -> None:
+def test_conversations_from_a_channel_have_no_owner_and_only_staff_see_them(client: TestClient, llm: QueueLLM) -> None:
     llm.push(fake_respond(agent_payload("7일 이내입니다.", citations=["K1"])), fake_final(SUPPORTED), fake_final(RESOLVED))
     sent = client.post(
         "/v1/channels/webhook", json={"channel": "kakao", "external_user_key": "u-1", "customer_id": "C-1001", "text": "반품 기한?"}
     ).json()
+    as_customer(client)
     assert client.get("/v1/conversations").json()["conversations"] == []
+    assert client.get(f"/v1/conversations/{sent['conversation_id']}").status_code == 404, (
+        "채널로 온 대화는 번호를 알아도 고객 계정이 열지 못한다"
+    )
 
-    _set_password(client)
-    assert client.post("/v1/auth/login", json={"password": PASSWORD}).json()["role"] == "admin"
-    assert [c["id"] for c in client.get("/v1/conversations").json()["conversations"]] == [sent["conversation_id"]]
+    with as_admin(client):
+        assert [c["id"] for c in client.get("/v1/conversations").json()["conversations"]] == [sent["conversation_id"]]
+        assert client.get(f"/v1/conversations/{sent['conversation_id']}").status_code == 200
 
 
 def test_only_the_admin_can_mark_a_review_item_and_everyone_sees_the_mark(client: TestClient, llm: QueueLLM) -> None:
-    cid = str(client.post("/v1/conversations", json={"customer_id": "C-1001"}).json()["id"])
+    cid = start_conversation(client)
     llm.push(
         fake_respond(agent_payload("반품은 14일 이내입니다.", citations=["K1"])),
         fake_final({"claims": [{"claim": "14일", "label": "contradicted", "evidence_ids": ["K1"], "reason": "7일"}]}),
@@ -149,22 +183,24 @@ def test_only_the_admin_can_mark_a_review_item_and_everyone_sees_the_mark(client
 
     refused = client.put(path, json={"status": "checked", "note": ""})
     assert refused.status_code == 403 and refused.json()["error"]["code"] == "admin_only"
+    with another_browser(client):
+        assert client.put(path, json={"status": "checked", "note": ""}).json()["error"]["code"] == "login_required"
 
-    _set_password(client)
-    assert client.post("/v1/auth/login", json={"password": PASSWORD}).status_code == 200
-    assert client.put(f"/v1/review/{cid}/9", json={"status": "checked"}).status_code == 404
-    assert client.put(path, json={"status": "done"}).status_code == 422, "정해진 상태만 받는다"
-    marked = client.put(path, json={"status": "fixed", "note": "  FAQ 문장을 고침  "}).json()["review"]
-    assert marked["status"] == "fixed" and marked["note"] == "FAQ 문장을 고침"
-    assert client.get("/v1/metrics/summary").json()["flagged"][0]["review"]["status"] == "fixed"
-    assert any(e["type"] == "review.marked" for e in client.get("/v1/events").json()["events"])
+    with as_admin(client):
+        assert client.put(f"/v1/review/{cid}/9", json={"status": "checked"}).status_code == 404
+        assert client.put(path, json={"status": "done"}).status_code == 422, "정해진 상태만 받는다"
+        marked = client.put(path, json={"status": "fixed", "note": "  FAQ 문장을 고침  "}).json()["review"]
+        assert marked["status"] == "fixed" and marked["note"] == "FAQ 문장을 고침"
+        assert client.get("/v1/metrics/summary").json()["flagged"][0]["review"]["status"] == "fixed"
+        assert any(e["type"] == "review.marked" for e in client.get("/v1/events").json()["events"])
+        entry = client.get("/v1/audit?action=review.marked").json()["entries"][0]
+        assert entry["actor"] == "admin" and entry["target"] == f"{cid}#1" and entry["data"] == {"status": "fixed"}
 
-    client.post("/v1/auth/logout")
     seen = client.get("/v1/metrics/summary").json()["flagged"][0]["review"]
-    assert seen["status"] == "fixed" and seen["note"] == "FAQ 문장을 고침", "표시는 보는 사람 모두에게 보인다"
+    assert seen["status"] == "fixed" and seen["note"] == "FAQ 문장을 고침", "표시는 그 대화를 보는 사람 모두에게 보인다"
 
-    client.post("/v1/auth/login", json={"password": PASSWORD})
-    assert client.put(path, json={"status": None}).json()["review"] is None
+    with as_admin(client):
+        assert client.put(path, json={"status": None}).json()["review"] is None
     assert client.get("/v1/metrics/summary").json()["flagged"][0]["review"] is None
 
 
@@ -172,29 +208,38 @@ def test_admin_login_shows_everything_and_logout_takes_it_back(client: TestClien
     with another_browser(client):
         cid, hid = _conversation_with_handoff(client)
 
+    assert client.get("/v1/auth/me").json()["admin_login_available"] is False
     unavailable = client.post("/v1/auth/login", json={"password": "x"})
-    assert unavailable.status_code == 503 and unavailable.json()["error"]["code"] == "admin_login_unavailable"
+    assert unavailable.status_code == 401 and unavailable.json()["error"]["code"] == "wrong_credentials", (
+        "비밀번호를 넣지 않은 서버에는 관리자 계정이 없다"
+    )
 
     _set_password(client)
     assert client.get("/v1/auth/me").json()["admin_login_available"] is True
     wrong = client.post("/v1/auth/login", json={"password": PASSWORD + "!"})
-    assert wrong.status_code == 401 and wrong.json()["error"]["code"] == "wrong_password"
-    assert "bd_admin" not in client.cookies and client.get("/v1/handoffs").json()["handoffs"] == []
+    assert wrong.status_code == 401 and wrong.json()["error"]["code"] == "wrong_credentials"
+    assert auth.SESSION_COOKIE not in client.cookies and client.get("/v1/handoffs").json()["handoffs"] == []
 
-    logged_in = client.post("/v1/auth/login", json={"password": PASSWORD})
-    cookie = next(h for h in logged_in.headers.get_list("set-cookie") if h.startswith("bd_admin="))
-    assert logged_in.json()["role"] == "admin" and logged_in.json()["sees"] == "모든 대화" and "HttpOnly" in cookie
-    assert PASSWORD not in cookie
+    logged_in = client.post("/v1/auth/login", json={"username": "Admin ", "password": PASSWORD})
+    cookie = next(h for h in logged_in.headers.get_list("set-cookie") if h.startswith(f"{auth.SESSION_COOKIE}="))
+    assert logged_in.json()["role"] == "admin" and "HttpOnly" in cookie and "SameSite=lax" in cookie and "Secure" not in cookie
+    assert logged_in.json()["sees"] == "모든 대화와 인계 건, 계정, 감사 기록" and all(logged_in.json()["can"].values())
+    assert PASSWORD not in cookie and "token" not in logged_in.json()
     assert client.get("/v1/auth/me").json()["role"] == "admin"
     assert [h["id"] for h in client.get("/v1/handoffs").json()["handoffs"]] == [hid]
     assert client.get(f"/v1/handoffs/{hid}").json()["conversation"]["id"] == cid
     assert client.get("/v1/metrics/summary").json()["viewer"] == "admin"
-    assert any(e["type"] == "auth.login" for e in client.get("/v1/events").json()["events"]), "대화에 묶이지 않은 이벤트도 본다"
+    actions = [e["action"] for e in client.get("/v1/audit").json()["entries"]]
+    assert actions.count("auth.login") == 1 and actions.count("auth.login_failed") == 2
 
     assert client.post("/v1/auth/logout").json()["role"] == "visitor"
     assert client.get("/v1/auth/me").json()["role"] == "visitor"
     assert client.get("/v1/handoffs").json()["handoffs"] == []
     assert client.get(f"/v1/handoffs/{hid}").status_code == 404
+    assert client.get("/v1/audit").status_code == 401
+
+    behind_https = client.post("/v1/auth/login", json={"password": PASSWORD}, headers={"x-forwarded-proto": "https"})
+    assert "Secure" in behind_https.headers["set-cookie"]
 
 
 def test_changing_the_password_ends_earlier_admin_sessions(client: TestClient) -> None:
@@ -203,8 +248,13 @@ def test_changing_the_password_ends_earlier_admin_sessions(client: TestClient) -
     assert client.get("/v1/auth/me").json()["role"] == "admin"
     _set_password(client, "another password")
     assert client.get("/v1/auth/me").json()["role"] == "visitor"
+    assert client.post("/v1/auth/login", json={"password": PASSWORD}).status_code == 401
+    assert client.post("/v1/auth/login", json={"password": "another password"}).json()["role"] == "admin"
     _set_password(client, None)
-    assert client.get("/v1/auth/me").json()["role"] == "visitor", "비밀번호를 지워도 옛 쿠키로는 못 들어온다"
+    assert client.get("/v1/auth/me").json()["role"] == "visitor", "비밀번호를 지우면 관리자 계정이 꺼지고 세션도 끊긴다"
+    assert client.post("/v1/auth/login", json={"password": "another password"}).status_code == 401
+    _set_password(client, "another password")
+    assert client.post("/v1/auth/login", json={"password": "another password"}).json()["role"] == "admin", "다시 넣으면 켜진다"
 
 
 def test_login_attempts_are_limited_per_hour(client: TestClient) -> None:
@@ -216,32 +266,20 @@ def test_login_attempts_are_limited_per_hour(client: TestClient) -> None:
     assert client.get("/v1/auth/me").json()["role"] == "visitor"
 
 
-def test_admin_token_rejects_tampering_expiry_and_other_keys() -> None:
-    token = auth.issue_admin_token(PASSWORD, now=1_000.0, ttl_s=60)
-    assert auth.admin_token_valid(token, PASSWORD, now=1_059.0)
-    assert not auth.admin_token_valid(token, PASSWORD, now=1_060.0), "기한이 지났다"
-    assert not auth.admin_token_valid(token, "other", now=1_000.0), "다른 비밀번호로 만든 서명"
-    version, expires, nonce, signature = token.split(".")
-    longer = f"{version}.{int(expires) + 3600}.{nonce}.{signature}"
-    assert not auth.admin_token_valid(longer, PASSWORD, now=1_000.0), "기한만 늘려 고친 토큰"
-    for bad in ["", "v1.x.y.z", "v2." + token[3:], token + ".extra", None]:
-        assert not auth.admin_token_valid(bad, PASSWORD, now=1_000.0)
-    assert not auth.admin_token_valid(token, None, now=1_000.0)
-
-
-def test_each_visitor_has_their_own_example_orders(client: TestClient) -> None:
+def test_each_account_has_its_own_example_orders(client: TestClient) -> None:
     service = _service(client)
-    cid = str(client.post("/v1/conversations", json={"customer_id": "C-1001"}).json()["id"])
+    cid = start_conversation(client)
     mine = service.repo.get_conversation(cid)
-    assert mine is not None and mine["sandbox_id"].startswith("v-") and mine["owner_key"]
+    assert mine is not None and mine["sandbox_id"].startswith("a-") and mine["owner_key"] == mine["sandbox_id"]
     assert client.put("/v1/demo/fault", json={"mode": "timeout"}).json() == {"fault": "timeout"}
     assert client.get("/v1/demo/sandbox").json()["fault"] == "timeout"
 
     with another_browser(client):
         assert client.get("/v1/demo/sandbox").json()["fault"] != "timeout", "남이 켠 장애가 넘어오지 않는다"
-        other_id = str(client.post("/v1/conversations", json={"customer_id": "C-1001"}).json()["id"])
+        other_id = start_conversation(client)
         other = service.repo.get_conversation(other_id)
         assert other is not None and other["sandbox_id"] != mine["sandbox_id"] and other["owner_key"] != mine["owner_key"]
+        assert client.get("/v1/demo/sandbox").json()["fault"] != "timeout"
 
 
 def test_requests_without_cookies_do_not_pile_up_order_sandboxes(client: TestClient) -> None:

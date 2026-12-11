@@ -1,6 +1,6 @@
 # API 설명
 
-> 모든 주문·고객·정책 데이터는 가상의 예시 쇼핑몰 "바통마켓"의 **예시 데이터**입니다. 데모 서버라 인증이 없습니다.
+> 모든 주문·고객·정책 데이터는 가상의 예시 쇼핑몰 "바통마켓"의 **예시 데이터**입니다. 대화를 시작하려면 로그인해야 합니다. 판정·검색 API 와 저장된 예시 기록은 로그인 없이 씁니다.
 
 - 대화형 문서(Swagger): 서버의 `/api-docs`, 예시 주문 시스템은 `/example-commerce/docs`. 서버의 `/docs` 는 이 글을 포함한 문서 사이트다
 - 아래 표는 `python scripts/gen_api_doc.py` 가 앱의 OpenAPI 스키마에서 만들어 넣는다. CI가 표와 코드가 같은지 확인한다.
@@ -54,12 +54,16 @@ curl -s -X POST $BASE/v1/checks/grounding -H 'content-type: application/json' -d
 - **실행 조건**: 공개 데모는 실제 모델(`claude-haiku-5-5`)로 답하고 하루 비용 상한이 있다. 키 없이 내 컴퓨터에서 보려면 `BATONDESK_LLM_MODE=scripted batondesk serve` 로 띄운다. 그때는 규칙 엔진이 답하고 응답의 `engine` 이 `rule-engine` 으로 온다(LLM 이 아니다).
 
 ```bash
-# 1) 예시 고객으로 대화 시작
-CID=$(curl -s -X POST $BASE/v1/conversations -H 'content-type: application/json' \
-  -d '{"customer_id": "C-1001"}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
+# 1) 체험 계정을 만들고 세션 토큰 받기 — 예시 고객 C-1001(김하늘)에 연결된다
+TOKEN=$(curl -s -X POST $BASE/v1/auth/trial -H 'content-type: application/json' \
+  -d '{"customer_id": "C-1001", "token": true}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')
 
-# 2) 메시지 보내기 — 응답에 답변, 출처, 턴 요약이 온다
-curl -s -X POST $BASE/v1/conversations/$CID/messages -H 'content-type: application/json' \
+# 2) 대화 시작 — 고객은 계정에 연결된 예시 고객으로 정해진다
+CID=$(curl -s -X POST $BASE/v1/conversations -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
+
+# 3) 메시지 보내기 — 응답에 답변, 출처, 턴 요약이 온다
+curl -s -X POST $BASE/v1/conversations/$CID/messages -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"text": "BM-24011 가습기를 단순변심으로 반품하면 얼마 돌려받아요?"}'
 ```
 
@@ -95,9 +99,22 @@ curl -s -X POST $BASE/v1/conversations/$CID/messages -H 'content-type: applicati
 
 | 메서드 | 경로 | 설명 |
 |---|---|---|
-| `GET` | `/v1/auth/me` | 지금 누구로 보고 있는지 |
-| `POST` | `/v1/auth/login` | 관리자 로그인 |
-| `POST` | `/v1/auth/logout` | 관리자 로그아웃 |
+| `GET` | `/v1/auth/me` | 지금 누구로 보고 있는지와 할 수 있는 일 |
+| `POST` | `/v1/auth/signup` | 고객 계정 만들기 |
+| `POST` | `/v1/auth/trial` | 체험 계정 만들기 |
+| `POST` | `/v1/auth/login` | 로그인 |
+| `POST` | `/v1/auth/logout` | 로그아웃 |
+| `PUT` | `/v1/auth/password` | 내 비밀번호 바꾸기 |
+| `PUT` | `/v1/auth/customer` | 내 계정이 쓰는 예시 고객 바꾸기 |
+
+**계정·감사 기록**
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| `GET` | `/v1/accounts` | 계정 목록(관리자 전용) |
+| `POST` | `/v1/accounts` | 계정 만들기(관리자 전용) |
+| `PATCH` | `/v1/accounts/{account_id}` | 계정 고치기(관리자 전용) |
+| `GET` | `/v1/audit` | 감사 기록(관리자 전용) |
 
 **대화**
 
@@ -222,24 +239,31 @@ AI 응답 없는 직접 인계 한 건만 있으면 `{"total": 0, "conversations
 
 | HTTP | code | 언제 |
 |---|---|---|
-| 404 | `conversation_not_found`, `handoff_not_found`, `customer_not_found`, `document_not_found`, `prompt_not_found` | 대상이 없음 |
+| 401 | `login_required` | 로그인이 필요한 요청을 로그인 없이 보냄 |
+| 401 | `wrong_credentials` | 아이디나 비밀번호가 틀림(중지된 계정도 같은 답) |
+| 403 | `admin_only`, `staff_only` | 그 역할이 할 수 없는 일 |
+| 403 | `not_your_customer` | 고객 계정이 연결되지 않은 예시 고객으로 대화를 시작하려 함 |
+| 404 | `conversation_not_found`, `handoff_not_found`, `customer_not_found`, `document_not_found`, `prompt_not_found`, `account_not_found` | 대상이 없음. 남의 대화·인계 번호도 같은 답이 온다 |
+| 409 | `username_taken` | 이미 있는 아이디로 가입하려 함 |
 | 409 | `conversation_closed` | 상담원이 종료한 대화에 메시지를 보냄 |
 | 409 | `conversation_too_long` | 한 대화의 고객 메시지 수 상한을 넘김 |
 | 409 | `recorded_conversation` | 저장된 상담 기록(읽기 전용)을 바꾸려 함 |
 | 409 | `handoff_resolved` | 종료된 인계 건에 답하려 함 |
 | 422 | `empty_message`, `message_too_long` | 메시지가 비었거나 600자를 넘음 |
+| 422 | `invalid_credentials_format` | 아이디(영문 소문자·숫자 3\~32자)나 비밀번호(8자 이상)가 규칙에 맞지 않음 |
+| 429 | `too_many_attempts`, `too_many_signups` | 같은 주소에서 로그인 시도나 가입이 시간당 상한을 넘김 |
 | 429 | `budget_exhausted` | 공개 데모의 하루 모델 호출 추정 비용 상한에 닿음 |
 | 429 | `rate_limited` | 같은 주소에서 시간당 요청 수 상한을 넘김 |
 | 503 | `llm_unavailable` | 서버에 모델 키가 없어 모델 호출이 꺼져 있음 |
 
 ## 그 밖의 사용 예
 
-대화 한 번과 근거 판정은 위 "먼저 해 볼 것"에 있다. 아래 예는 같은 `BASE` 와, 대화 예에서 만든 `CID` 를 쓴다.
+대화 한 번과 근거 판정은 위 "먼저 해 볼 것"에 있다. 아래 예는 같은 `BASE` 와, 대화 예에서 만든 `TOKEN`·`CID` 를 쓴다.
 
 ### 진행 상황을 받으며 보내기 (SSE)
 
 ```bash
-curl -N -X POST $BASE/v1/conversations/$CID/messages/stream -H 'content-type: application/json' \
+curl -N -X POST $BASE/v1/conversations/$CID/messages/stream -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"text": "그럼 접수해 주세요."}'
 # event: progress  data: {"stage": "prepare", "label": "지식 문서를 검색했습니다"}
 # event: progress  data: {"stage": "tool_call", "label": "확인 중: execute_confirmed_action"}
@@ -254,13 +278,16 @@ curl -N -X POST $BASE/v1/conversations/$CID/messages/stream -H 'content-type: ap
 ### 상담원 쪽
 
 ```bash
-curl -s "$BASE/v1/handoffs?status=waiting"                        # 대기 중인 인계
-curl -s $BASE/v1/handoffs/$HID                                     # 요약·대화·근거·도구 호출·보내지 않은 AI 초안
-curl -s -X POST $BASE/v1/handoffs/$HID/reply -H 'content-type: application/json' \
-  -d '{"agent_name": "민지", "text": "확인해 보겠습니다."}'
-curl -s -X POST $BASE/v1/handoffs/$HID/resolve -H 'content-type: application/json' \
-  -d '{"agent_name": "민지", "note": "안내 완료", "return_to_ai": false}'
+AUTH="authorization: Bearer $TOKEN"
+curl -s -H "$AUTH" "$BASE/v1/handoffs?status=waiting"             # 대기 중인 인계
+curl -s -H "$AUTH" $BASE/v1/handoffs/$HID                          # 요약·대화·근거·도구 호출·보내지 않은 AI 초안
+curl -s -X POST $BASE/v1/handoffs/$HID/reply -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"text": "확인해 보겠습니다."}'
+curl -s -X POST $BASE/v1/handoffs/$HID/resolve -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"note": "안내 완료", "return_to_ai": false}'
 ```
+
+상담원·관리자 계정은 모든 인계 건을 보고, 응대한 사람은 계정 이름으로 기록된다. 고객 계정은 자기 대화의 인계 건만 보고, 서버 설정(`BATONDESK_CUSTOMER_DESK_PREVIEW`)이 켜져 있을 때만 응대해 볼 수 있다.
 
 ### 해결 여부 판정만 따로 쓰기
 

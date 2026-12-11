@@ -19,6 +19,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from batondesk import accounts
 from batondesk.llm.scripted import QueueLLM, agent_payload, fake_final, fake_respond, fake_response
 from batondesk.service import ServiceError, SupportService
 from batondesk.settings import REPO_ROOT, Settings
@@ -241,6 +242,29 @@ def test_unused_sandbox_rows_are_pruned_but_those_of_kept_conversations_stay(ser
     assert b.commerce_store.sandbox("visitor-gone").fault == "none"
 
 
+def test_login_made_on_one_server_is_valid_on_the_other_and_ends_everywhere(servers: tuple[SupportService, SupportService]) -> None:
+    a, b = servers
+    account = a.repo.create_account(
+        account_id=accounts.new_account_id(), username="minji", password_hash=accounts.hash_password("a long password"),
+        role="agent", display_name="민지",
+    )  # fmt: skip
+    assert account is not None
+    assert b.repo.create_account(account_id="other", username="minji", password_hash="x", role="admin", display_name="x") is None, (
+        "다른 서버에서 같은 아이디로 또 만들 수 없다"
+    )
+    a.repo.create_session("session-hash", account["id"], "2999-01-01T00:00:00.000+00:00")
+    seen = b.repo.session_account("session-hash")
+    assert seen is not None and seen["username"] == "minji" and seen["role"] == "agent"
+    # B 에서 계정을 끄면 A 가 받아 둔 로그인도 바로 끊긴다. 서버 메모리에 세션을 두지 않기 때문이다.
+    b.repo.update_account(account["id"], disabled=1)
+    assert a.repo.session_account("session-hash") is None
+    b.repo.update_account(account["id"], disabled=0)
+    b.repo.delete_session("session-hash")
+    assert a.repo.session_account("session-hash") is None
+    a.audit(actor_id=account["id"], actor="minji", role="agent", action="handoff.claimed", target="ho_1")
+    assert [e["action"] for e in b.repo.audit_log(actor="minji")] == ["handoff.claimed"]
+
+
 # ---- 실제 프로세스 두 개 -------------------------------------------------------------
 
 
@@ -280,9 +304,13 @@ def test_two_server_processes_share_conversations_and_order_state(tmp_path: Path
                 assert time.monotonic() < deadline, "서버가 뜨지 않았습니다"
                 time.sleep(0.3)
 
-        with httpx.Client(timeout=30) as visitor:  # 쿠키(방문자 식별)를 두 서버에 같이 보낸다
+        with httpx.Client(timeout=30) as visitor:  # 로그인 쿠키를 두 서버에 같이 보낸다
             a, b = bases
-            created = visitor.post(f"{a}/v1/conversations", json={"customer_id": "C-1002"})
+            # A 에서 만든 계정과 로그인 세션을 B 가 그대로 알아본다(둘 다 저장소에 있다).
+            joined = visitor.post(f"{a}/v1/auth/trial", json={"customer_id": "C-1002"})
+            assert joined.status_code == 200, joined.text
+            assert visitor.get(f"{b}/v1/auth/me").json()["account"]["username"] == joined.json()["account"]["username"]
+            created = visitor.post(f"{a}/v1/conversations", json={})
             assert created.status_code == 200, created.text
             conversation_id = created.json()["id"]
 

@@ -13,7 +13,7 @@ from batondesk.llm.scripted import QueueLLM, agent_payload, fake_final, fake_res
 from batondesk.service import SupportService
 from batondesk.settings import Settings
 
-from .conftest import ACTIVE
+from .conftest import ACTIVE, as_customer, start_conversation
 
 SUPPORTED = {"claims": [{"claim": "c", "label": "supported", "evidence_ids": ["K1"], "reason": "일치"}]}
 RESOLVED = {
@@ -26,9 +26,7 @@ RESOLVED = {
 
 
 def _start(client: TestClient, customer: str = "C-1001") -> str:
-    response = client.post("/v1/conversations", json={"customer_id": customer})
-    assert response.status_code == 200
-    return str(response.json()["id"])
+    return start_conversation(client, customer)
 
 
 def _say(client: TestClient, cid: str, text: str) -> dict:
@@ -59,7 +57,9 @@ def test_answer_with_sources_and_trace(client: TestClient, llm: QueueLLM) -> Non
 
 
 def test_validation_and_missing_resources(client: TestClient) -> None:
-    assert client.post("/v1/conversations", json={"customer_id": "C-0000"}).json()["error"]["code"] == "customer_not_found"
+    assert client.post("/v1/conversations", json={"customer_id": "C-1001"}).json()["error"]["code"] == "login_required"
+    as_customer(client)
+    assert client.post("/v1/conversations", json={"customer_id": "C-0000"}).json()["error"]["code"] == "not_your_customer"
     assert client.get("/v1/conversations/nope").status_code == 404
     cid = _start(client)
     assert client.post(f"/v1/conversations/{cid}/messages", json={"text": "   "}).json()["error"]["code"] == "empty_message"
@@ -276,6 +276,7 @@ def test_server_without_a_model_refuses_new_conversations(tmp_path: Path, monkey
     settings = Settings(db_path=tmp_path / "off.sqlite3", llm_mode="auto", _env_file=None)  # type: ignore[call-arg]
     with TestClient(create_app(settings)) as off:
         assert off.get("/v1/release").json()["engine"]["engine"] == "off"
+        as_customer(off)
         refused = off.post("/v1/conversations", json={"customer_id": "C-1001"})
         assert refused.status_code == 503 and refused.json()["error"]["code"] == "llm_unavailable"
         assert off.post("/v1/kb/search", json={"query": "반품"}).status_code == 200

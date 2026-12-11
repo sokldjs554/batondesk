@@ -287,6 +287,121 @@ class Repo:
                     (conversation_id, turn_seq, status, note, utcnow()),
                 )
 
+    # ---- 계정·세션·감사 기록 -------------------------------------------------------
+
+    ACCOUNT_COLUMNS = "id, username, role, display_name, customer_id, trial, disabled, created_at, last_login_at"
+
+    def create_account(
+        self,
+        *,
+        account_id: str,
+        username: str,
+        password_hash: str,
+        role: str,
+        display_name: str,
+        customer_id: str | None = None,
+        trial: bool = False,
+    ) -> dict[str, Any] | None:
+        """계정을 만든다. 같은 아이디가 이미 있으면 None."""
+        inserted = self.db.execute(
+            "INSERT INTO accounts (id, username, password_hash, role, display_name, customer_id, trial, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (username) DO NOTHING",
+            (account_id, username, password_hash, role, display_name, customer_id, 1 if trial else 0, utcnow()),
+        )
+        return self.get_account(account_id) if inserted == 1 else None
+
+    def get_account(self, account_id: str) -> dict[str, Any] | None:
+        return self.db.one(f"SELECT {self.ACCOUNT_COLUMNS} FROM accounts WHERE id = ?", (account_id,))
+
+    def account_by_username(self, username: str, *, with_hash: bool = False) -> dict[str, Any] | None:
+        columns = self.ACCOUNT_COLUMNS + (", password_hash" if with_hash else "")
+        return self.db.one(f"SELECT {columns} FROM accounts WHERE username = ?", (username,))
+
+    def password_hash(self, account_id: str) -> str | None:
+        row = self.db.one("SELECT password_hash FROM accounts WHERE id = ?", (account_id,))
+        return str(row["password_hash"]) if row else None
+
+    def list_accounts(self, *, include_trial: bool = False, limit: int = 200) -> list[dict[str, Any]]:
+        clause = "" if include_trial else "WHERE trial = 0"
+        return self.db.all(f"SELECT {self.ACCOUNT_COLUMNS} FROM accounts {clause} ORDER BY created_at DESC LIMIT ?", (limit,))
+
+    def count_accounts(self) -> dict[str, int]:
+        rows = self.db.all("SELECT role, trial, COUNT(*) AS n FROM accounts GROUP BY role, trial")
+        out = {"customer": 0, "agent": 0, "admin": 0, "trial": 0}
+        for row in rows:
+            out["trial" if row["trial"] else row["role"]] += int(row["n"])
+        return out
+
+    def update_account(self, account_id: str, **fields: Any) -> None:
+        if not fields:
+            return
+        columns = ", ".join(f"{k} = ?" for k in fields)
+        self.db.execute(f"UPDATE accounts SET {columns} WHERE id = ?", (*fields.values(), account_id))
+
+    def create_session(self, token_hash: str, account_id: str, expires_at: str) -> None:
+        now = utcnow()
+        with self.db.tx() as conn:
+            conn.execute(
+                "INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                (token_hash, account_id, now, expires_at),
+            )
+            conn.execute("UPDATE accounts SET last_login_at = ? WHERE id = ?", (now, account_id))
+
+    def session_account(self, token_hash: str) -> dict[str, Any] | None:
+        """살아 있는 세션의 계정. 세션이 끝났거나 계정이 꺼졌으면 None."""
+        return self.db.one(
+            "SELECT a.id, a.username, a.role, a.display_name, a.customer_id, a.trial, a.disabled, a.created_at, a.last_login_at,"
+            " s.expires_at FROM sessions s JOIN accounts a ON a.id = s.account_id"
+            " WHERE s.token_hash = ? AND s.expires_at > ? AND a.disabled = 0",
+            (token_hash, utcnow()),
+        )
+
+    def delete_session(self, token_hash: str) -> None:
+        self.db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+
+    def delete_sessions_for(self, account_id: str, *, keep: str | None = None) -> int:
+        """한 계정의 세션을 모두 끊는다. `keep` 은 남길 세션(비밀번호를 바꾼 그 브라우저)."""
+        if keep is None:
+            return self.db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
+        return self.db.execute("DELETE FROM sessions WHERE account_id = ? AND token_hash != ?", (account_id, keep))
+
+    def add_audit(
+        self, *, actor_id: str | None, actor: str, role: str, action: str, target: str | None = None, data: dict[str, Any] | None = None
+    ) -> None:
+        self.db.execute(
+            "INSERT INTO audit_log (ts, actor_id, actor, role, action, target, data_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (utcnow(), actor_id, actor, role, action, target, dumps(data or {})),
+        )
+
+    def audit_log(self, *, action: str | None = None, actor: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        where, params = [], []
+        if action:
+            where.append("action = ?")
+            params.append(action)
+        if actor:
+            where.append("actor = ?")
+            params.append(actor)
+        clause = f"WHERE {' AND '.join(where)}" if where else ""
+        return self.db.all(f"SELECT * FROM audit_log {clause} ORDER BY id DESC LIMIT ?", (*params, limit))
+
+    def prune_accounts(self, *, before: str) -> dict[str, int]:
+        """끝난 세션을 지우고, `before` 가 있으면 그 전에 만들어져 남은 대화가 없는 체험 계정을 지운다."""
+        sessions = self.db.execute("DELETE FROM sessions WHERE expires_at < ?", (utcnow(),))
+        trial = 0
+        if before:
+            old = self.db.all(
+                "SELECT a.id FROM accounts a WHERE a.trial = 1 AND a.created_at < ?"
+                " AND COALESCE(a.last_login_at, a.created_at) < ?"
+                " AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.owner_key = 'a-' || a.id) LIMIT 500",
+                (before, before),
+            )
+            for row in old:
+                with self.db.tx() as conn:
+                    conn.execute("DELETE FROM sessions WHERE account_id = ?", (row["id"],))
+                    conn.execute("DELETE FROM accounts WHERE id = ?", (row["id"],))
+            trial = len(old)
+        return {"sessions": sessions, "trial_accounts": trial}
+
     # ---- 정리 -----------------------------------------------------------------
 
     def delete_conversation(self, conversation_id: str) -> None:

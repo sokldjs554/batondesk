@@ -169,6 +169,42 @@ CREATE TABLE IF NOT EXISTS commerce_sandboxes (
 )
 """
 
+# 사용자 계정, 로그인 세션, 감사 기록.
+# 비밀번호는 scrypt 해시로만 둔다. 세션은 쿠키 값의 SHA-256 만 둔다(표가 새도 그 값으로는 로그인할 수 없다).
+# 감사 기록에는 누가(계정) 무엇을 했는지를 남기고, 고치거나 지우는 API 는 두지 않는다.
+ACCOUNTS = """
+CREATE TABLE IF NOT EXISTS accounts (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL,              -- customer | agent | admin
+    display_name TEXT NOT NULL,
+    customer_id TEXT,                -- 고객 계정이 연결된 예시 고객
+    trial INTEGER NOT NULL DEFAULT 0,
+    disabled INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    last_login_at TEXT
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_account ON sessions (account_id);
+CREATE TABLE IF NOT EXISTS audit_log (
+    id {serial},
+    ts TEXT NOT NULL,
+    actor_id TEXT,
+    actor TEXT NOT NULL,
+    role TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT,
+    data_json {json} NOT NULL DEFAULT '{{}}'
+);
+CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log (ts)
+"""
+
 # 1 은 버전 관리를 넣기 전부터 있던 스키마다. IF NOT EXISTS 라서, 버전 표 없이 만들어진 SQLite 파일에도 그대로 얹힌다.
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "baseline", BASELINE),
@@ -176,6 +212,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(3, "channel_receipts", CHANNEL_RECEIPTS),
     Migration(4, "review_marks", REVIEW_MARKS),
     Migration(5, "commerce_sandboxes", COMMERCE_SANDBOXES),
+    Migration(6, "accounts", ACCOUNTS),
 )
 
 SCHEMA_VERSION = MIGRATIONS[-1].version

@@ -76,7 +76,7 @@ FastAPI 앱 (src/batondesk/api) ──▶ SupportService (service.py)
 | 지식 검색 | `kb/retriever.py`, `bm25.py`, `charngram.py`, `tokenizer.py` |
 | 예시 주문 시스템 | `commerce/app.py`, `store.py`, `policy.py` |
 | 대화·인계·피드백 처리 | `service.py` |
-| 방문자 쿠키, 관리자 로그인 | `api/auth.py` |
+| 계정·세션·역할별 권한, 감사 기록 | `accounts.py`, `api/auth.py` |
 | 저장소 | `store/repo.py`, `db.py`, `postgres.py`, `schema.py` |
 | 프롬프트 버전 | `prompts/registry.py`, 저장소 루트의 `prompts/` |
 | 평가 실행기·채점·통계 | `evals/` |

@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from batondesk import __version__
-from batondesk.api.auth import Viewer, get_viewer
+from batondesk.api.auth import Viewer, audit, get_viewer, require_admin, require_login
 from batondesk.api.deps import get_service
 from batondesk.api.schemas import FaultSet, WebhookMessage
 from batondesk.channels import sendbird
@@ -90,7 +90,7 @@ async def metrics_summary(
     viewer: Viewer = Depends(get_viewer),
     service: SupportService = Depends(get_service),
 ) -> dict[str, Any]:
-    # 방문자에게는 자기가 만든 대화와 저장된 예시 기록만으로 계산한 값을 준다.
+    # 상담원·관리자가 아니면 자기 계정의 대화와 저장된 예시 기록만으로 계산한 값을 준다.
     return {**compute_metrics(service.repo, source, owner_key=viewer.scope), "engine": service.engine_info(), "viewer": viewer.role}
 
 
@@ -106,15 +106,14 @@ async def mark_review(
     conversation_id: str,
     turn_seq: int,
     body: ReviewMark,
-    viewer: Viewer = Depends(get_viewer),
+    viewer: Viewer = Depends(require_admin),
     service: SupportService = Depends(get_service),
 ) -> dict[str, Any]:
-    if viewer.role != "admin":
-        raise ServiceError(403, "admin_only", "처리 상태는 관리자만 남길 수 있습니다.")
     if not any(t["turn_seq"] == turn_seq for t in service.repo.turns(conversation_id)):
         raise ServiceError(404, "turn_not_found", "그 대화의 그 턴을 찾을 수 없습니다.")
     service.repo.set_review_mark(conversation_id, turn_seq, body.status, body.note.strip())
     service.repo.add_event("review.marked", conversation_id, {"turn_seq": turn_seq, "status": body.status})
+    audit(service, viewer, "review.marked", f"{conversation_id}#{turn_seq}", {"status": body.status})
     marks = service.repo.review_marks([(conversation_id, turn_seq)])
     return {"conversation_id": conversation_id, "turn_seq": turn_seq, "review": marks.get((conversation_id, turn_seq))}
 
@@ -126,7 +125,7 @@ async def events(
     viewer: Viewer = Depends(get_viewer),
     service: SupportService = Depends(get_service),
 ) -> dict[str, Any]:
-    # 방문자에게는 자기 대화의 이벤트만 준다. 대화에 묶이지 않은 이벤트(서버 시작, 로그인)는 관리자만 본다.
+    # 고객 계정에는 자기 대화의 이벤트만 준다. 대화에 묶이지 않은 이벤트는 상담원·관리자만 본다.
     return {"events": service.repo.events(type, limit, owner_key=viewer.scope)}
 
 
@@ -137,7 +136,7 @@ demo = APIRouter(prefix="/v1/demo", tags=["데모 제어"])
 
 @demo.get("/customers", summary="예시 고객과 주문")
 async def demo_customers(viewer: Viewer = Depends(get_viewer), service: SupportService = Depends(get_service)) -> dict[str, Any]:
-    sandbox = service.commerce_store.sandbox(viewer.read_sandbox_id)
+    sandbox = service.commerce_store.sandbox(viewer.sandbox_id)
     out = []
     for customer in service.customers():
         orders = [sandbox.view(o) for o in sandbox.orders.values() if o["customer_id"] == customer["customer_id"]]
@@ -161,26 +160,32 @@ async def demo_customers(viewer: Viewer = Depends(get_viewer), service: SupportS
 
 @demo.get("/sandbox", summary="예시 주문 시스템 상태")
 async def demo_sandbox(viewer: Viewer = Depends(get_viewer), service: SupportService = Depends(get_service)) -> dict[str, Any]:
-    sandbox = service.commerce_store.sandbox(viewer.read_sandbox_id)
+    sandbox = service.commerce_store.sandbox(viewer.sandbox_id)
     return {"fault": sandbox.fault, "now": sandbox.now().isoformat(timespec="seconds"), "audit": list(sandbox.audit)}
 
 
-@demo.put("/fault", summary="예시 주문 시스템 장애 재현 켜기/끄기")
+@demo.put(
+    "/fault",
+    summary="예시 주문 시스템 장애 재현 켜기/끄기",
+    description="로그인한 계정의 주문 데이터에만 적용된다. 로그인 전에 보는 공용 데이터는 바꿀 수 없다.",
+)
 async def demo_fault(
-    body: FaultSet, viewer: Viewer = Depends(get_viewer), service: SupportService = Depends(get_service)
+    body: FaultSet, viewer: Viewer = Depends(require_login), service: SupportService = Depends(get_service)
 ) -> dict[str, Any]:
     sandbox = service.commerce_store.sandbox(viewer.sandbox_id)
     sandbox.set_fault(body.mode)
     service.repo.add_event("demo.fault_set", None, {"mode": body.mode})
+    audit(service, viewer, "demo.fault_set", viewer.sandbox_id, {"mode": body.mode})
     return {"fault": sandbox.fault}
 
 
-@demo.post("/reset", summary="예시 주문 데이터 초기화")
+@demo.post("/reset", summary="예시 주문 데이터 초기화", description="로그인한 계정의 주문 데이터를 처음 상태로 돌린다.")
 async def demo_reset(
-    request: Request, viewer: Viewer = Depends(get_viewer), service: SupportService = Depends(get_service)
+    request: Request, viewer: Viewer = Depends(require_login), service: SupportService = Depends(get_service)
 ) -> dict[str, Any]:
     fixed = parse_now(request.query_params.get("fixed_now"))
     service.commerce_store.reset(viewer.sandbox_id, fixed_now=fixed)
+    audit(service, viewer, "demo.reset", viewer.sandbox_id)
     return {"reset": True}
 
 

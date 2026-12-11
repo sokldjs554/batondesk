@@ -47,7 +47,7 @@ jobs:
           BATONDESK_TEST_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/batondesk_test
         run: |
           set -o pipefail
-          # 커버리지 하한 85%: 지금 87% 이므로 시험 없는 코드가 크게 늘면 실패한다.
+          # 커버리지 하한 85%: 지금 95% 이므로 시험 없는 코드가 크게 늘면 실패한다.
           pytest -rs --cov --cov-report=term --cov-fail-under=85 | tee /tmp/pytest.txt
           # Postgres 쪽이 조용히 건너뛰어지면 실패로 본다.
           ! grep -q "BATONDESK_TEST_DATABASE_URL" /tmp/pytest.txt

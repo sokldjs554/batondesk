@@ -63,7 +63,7 @@ ANTHROPIC_API_KEY=… batondesk serve             # 실제 모델
 <http://localhost:8000> 에서 `/chat`(고객), `/desk`(상담원), `/ops`(운영), `/docs`(문서), `/api-docs`(Swagger).
 
 ```bash
-pytest                                             # 테스트 725건
+pytest                                             # 테스트 825건
 tests/e2e/run.sh                                   # 브라우저 화면 점검
 python -m batondesk.evals retrieval --split test   # 검색 평가(모델 호출 없음)
 docker build -t batondesk . && docker run -p 8000:8000 batondesk
@@ -74,7 +74,7 @@ docker build -t batondesk . && docker run -p 8000:8000 batondesk
 - **데모**: Render 웹 서비스 한 개(`render.yaml`, `Dockerfile`). `main` 에 push 하면 실제 모델 평가를 넘은 커밋만 배포되고, 배포본을 다시 검사합니다.
 - **판정 API**: <https://batondesk-judge.vercel.app> 에 Vercel Functions 로 따로 올렸습니다. ([docs/deploy-vercel.md](docs/deploy-vercel.md))
 - **대화 기록**: 기본은 SQLite, `BATONDESK_DATABASE_URL` 을 넣으면 Postgres. ([docs/deploy-postgres.md](docs/deploy-postgres.md))
-- **보호**: 하루 추정 비용 상한과 시간당 요청 수 상한. 상담원·운영 화면은 관리자 비밀번호로 전체 보기.
+- **보호**: 하루 추정 비용 상한과 시간당 요청 수 상한. 대화는 로그인(고객·상담원·관리자 계정, 체험 계정은 버튼 한 번)한 뒤 시작하고, 남의 대화는 열리지 않습니다. 계정 변경과 인계 처리는 감사 기록에 남습니다.
 - **관측**: `BATONDESK_OTLP_ENDPOINT` 를 넣으면 턴마다 트레이스(OTLP/HTTP)를 보낸다. 공개 데모는 Grafana Cloud 로 보낸다.
 
 ## 구성

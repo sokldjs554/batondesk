@@ -3,7 +3,8 @@
  * 쓰는 법: 페이지 아무 곳에나 아래 한 줄을 넣는다.
  *   <script src="https://<BatonDesk 서버>/static/widget.js" data-customer="C-1001"></script>
  *
- * - data-customer: 이 페이지가 로그인으로 확인한 고객 ID(데모에서는 예시 고객 ID).
+ * - data-customer: 위젯에서 체험 계정을 만들 때 연결할 예시 고객 ID. 고객은 위젯 안에서 로그인한다
+ *                  (넣는 쪽 페이지의 로그인을 넘겨받는 연동은 없다). 다른 사이트에서는 쿠키 대신 토큰을 쓴다.
  * - data-label:    버튼 글자(기본 "상담하기").
  * - data-origin:   BatonDesk 서버 주소. 생략하면 이 스크립트를 내려받은 주소를 쓴다.
  *

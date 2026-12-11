@@ -1,13 +1,14 @@
 // 고객 화면: 채팅, 출처 보기, 상담원 연결, 해결 여부 피드백, 데모 도구(예시 고객·장애 재현·실행 과정·저장된 기록).
 
 import { setupVoice } from "/static/voice.js";
-import { $, ApiError, ago, api, clear, el, exampleBadge, messageView, mountChrome, ms, put, sourceBadge, toast, traceView, won } from "/static/common.js";
+import { $, ApiError, ago, api, authHeaders, clear, el, exampleBadge, messageView, mountChrome, ms, openAccountSheet, put, signOut, sourceBadge, startTrial, toast, traceView, useTokenSession, whoAmI, won } from "/static/common.js";
 
 const MAX_CHARS = 600;
 const params = new URLSearchParams(location.search);
 
 const state = {
   engine: "off",
+  me: null,
   customers: [],
   customerId: null,
   convId: null,
@@ -106,25 +107,32 @@ const ERROR_COPY = {
   conversation_too_long: ["대화가 길어졌습니다", "한 대화에서 보낼 수 있는 메시지 수를 넘었습니다. 새 대화를 시작해 주세요.", "new"],
   conversation_not_found: ["대화를 찾을 수 없습니다", "서버가 다시 시작되어 이전 대화가 지워졌을 수 있습니다. 새 대화를 시작해 주세요.", "new"],
   recorded_conversation: ["저장된 상담 기록입니다", "읽기 전용이라 메시지를 보낼 수 없습니다.", "new"],
+  login_required: ["로그인이 필요합니다", "로그인한 뒤 다시 보내 주세요.", null],
   internal_error: ["처리 중 오류가 났습니다", "잠시 뒤에 다시 보내 주세요.", "retry"],
 };
 
 // ---- 준비 -------------------------------------------------------------------------
 
 async function init() {
-  if (state.embed) document.body.classList.add("embed");
+  if (state.embed) {
+    document.body.classList.add("embed");
+    // 다른 사이트에 넣은 위젯에서는 브라우저가 쿠키를 막는다. 로그인 토큰을 이 탭에만 두고 헤더로 보낸다.
+    useTokenSession();
+  }
   const release = await mountChrome("chat", { nav: !state.embed });
   state.engine = release && release.engine ? release.engine.engine : "off";
   const keepDays = release && release.store ? release.store.retention_days : null;
   $("#chat-keep").textContent = `대화는 서버에 저장됩니다${keepDays ? `(${keepDays}일이 지나면 지워집니다)` : ""}. 실제 개인정보는 적지 마세요.`;
 
+  state.me = await whoAmI();
   try {
     state.customers = (await api("/v1/demo/customers")).customers;
   } catch {
     state.customers = [];
   }
-  const wanted = params.get("customer") || sessionStorage.getItem("bd.customer");
-  state.customerId = (state.customers.find((c) => c.customer_id === wanted) || state.customers[0] || {}).customer_id || null;
+  const wanted = params.get("customer") || (isCustomer() ? null : sessionStorage.getItem("bd.customer"));
+  if (isCustomer() && wanted && wanted !== state.me.account.customer_id && state.customers.some((c) => c.customer_id === wanted)) await linkCustomer(wanted);
+  pickCustomer(wanted);
 
   renderCustomers();
   renderScenarios();
@@ -225,6 +233,98 @@ function customer() {
   return state.customers.find((c) => c.customer_id === state.customerId) || null;
 }
 
+// ---- 계정 ---------------------------------------------------------------------------
+
+function loggedIn() {
+  return Boolean(state.me && state.me.account);
+}
+
+function isCustomer() {
+  return loggedIn() && state.me.role === "customer";
+}
+
+// 고객 계정은 계정에 연결된 예시 고객으로만 문의한다. 상담원·관리자와 로그인 전에는 고른 고객을 쓴다.
+function pickCustomer(wanted) {
+  const id = isCustomer() ? state.me.account.customer_id : wanted;
+  state.customerId = (state.customers.find((c) => c.customer_id === id) || state.customers[0] || {}).customer_id || null;
+}
+
+async function linkCustomer(customerId) {
+  state.me = await api("/v1/auth/customer", { method: "PUT", body: { customer_id: customerId } });
+}
+
+async function onSignedIn(next) {
+  state.me = next;
+  pickCustomer(sessionStorage.getItem("bd.customer"));
+  await reloadCustomers();
+  renderScenarios();
+  renderFaults();
+  fresh();
+  if (next.credentials) {
+    log.append(
+      el(
+        "div",
+        { class: "msg ai", id: "trial-note" },
+        el("div", { class: "who-line" }, el("span", { class: "pill", text: "계정 안내" })),
+        el("div", {
+          class: "bubble",
+          text: `체험 계정을 만들어 로그인했습니다.\n아이디 ${next.credentials.username} · 비밀번호 ${next.credentials.password}\n다른 기기에서 이어서 쓰려면 적어 두세요. 이 안내는 지금만 보입니다.`,
+        }),
+      ),
+    );
+  }
+  if (!input.disabled && !state.embed) input.focus();
+}
+
+async function beginTrial(button) {
+  button.disabled = true;
+  try {
+    await onSignedIn(await startTrial(state.customerId));
+  } catch (error) {
+    toast(error.message);
+    button.disabled = false;
+  }
+}
+
+async function logout() {
+  try {
+    state.me = await signOut();
+  } catch (error) {
+    toast(error.message);
+    return;
+  }
+  for (const c of state.customers) sessionStorage.removeItem(`bd.conv.${c.customer_id}`);
+  await reloadCustomers();
+  renderFaults();
+  fresh();
+  toast("로그아웃했습니다.");
+}
+
+// 로그인 전의 빈 대화 자리: 문의하려면 로그인해야 한다는 안내와 버튼.
+function loginGate() {
+  const canJoin = !state.me || state.me.signup_available;
+  log.append(
+    el(
+      "div",
+      { class: "msg ai", id: "login-gate" },
+      el("div", { class: "who-line" }, el("span", { class: "pill", text: "자동 안내" })),
+      el("div", {
+        class: "bubble",
+        text: canJoin
+          ? "바통마켓 고객센터입니다. 문의하려면 로그인해 주세요.\n체험 계정은 버튼 한 번으로 만들어지고, 가상의 예시 고객 주문으로 문의합니다."
+          : "바통마켓 고객센터입니다. 문의하려면 로그인해 주세요.",
+      }),
+      el(
+        "div",
+        { class: "msg-actions" },
+        canJoin ? el("button", { class: "btn btn-primary", type: "button", id: "btn-trial", onclick: (event) => beginTrial(event.currentTarget), text: "체험 계정으로 시작" }) : null,
+        el("button", { class: `btn ${canJoin ? "" : "btn-primary"}`, type: "button", id: "btn-chat-login", onclick: () => openAccountSheet({ mode: "login", signup: canJoin, onDone: onSignedIn }), text: "로그인" }),
+        canJoin ? el("button", { class: "btn", type: "button", id: "btn-chat-signup", onclick: () => openAccountSheet({ mode: "signup", onDone: onSignedIn }), text: "가입" }) : null,
+      ),
+    ),
+  );
+}
+
 // ---- 대화 상태 ----------------------------------------------------------------------
 
 function resetState() {
@@ -243,6 +343,11 @@ function resetState() {
 
 function fresh() {
   resetState();
+  if (!loggedIn() && state.engine !== "off") {
+    loginGate();
+    updateChrome();
+    return;
+  }
   const who = customer();
   log.append(
     el(
@@ -339,7 +444,10 @@ function adopt(view) {
 
 async function ensureConversation() {
   if (state.convId) return;
-  const view = await api("/v1/conversations", { method: "POST", body: { customer_id: state.customerId, channel: state.embed ? "widget" : "web" } });
+  // 고객 계정이면 서버가 계정에 연결된 고객을 쓴다. 상담원·관리자만 고객을 정해 보낸다.
+  const body = { channel: state.embed ? "widget" : "web" };
+  if (!isCustomer()) body.customer_id = state.customerId;
+  const view = await api("/v1/conversations", { method: "POST", body });
   state.convId = view.id;
   state.conv = view;
   sessionStorage.setItem(`bd.conv.${state.customerId}`, view.id);
@@ -433,6 +541,13 @@ function updateChrome() {
   } else {
     sub.append(el("span", { class: "muted", text: "예시 고객으로 문의합니다" }));
   }
+  if (loggedIn() && !state.readOnly) {
+    const label = { customer: "고객", agent: "상담원", admin: "관리자" }[state.me.role] || state.me.role;
+    sub.append(
+      el("span", { class: "pill", id: "chat-account", text: `${label} 계정 ${state.me.account.username}` }),
+      el("button", { class: "linkbtn", type: "button", id: "btn-chat-logout", onclick: logout, text: "로그아웃" }),
+    );
+  }
 
   const banner = $("#chat-banner");
   banner.className = "chat-banner hidden";
@@ -487,6 +602,9 @@ function updateChrome() {
     banner.textContent = "이 서버는 모델 호출이 꺼져 있어 새 문의에 답하지 않습니다. ‘저장된 상담 기록’에서 실제 모델로 실행한 대화를 볼 수 있습니다.";
     canType = false;
     canHandoff = false;
+  } else if (!loggedIn()) {
+    canType = false;
+    canHandoff = false;
   }
   // 읽기 전용 보기에서는 입력 영역과 상담원 연결 버튼을 아예 감춘다.
   $("#composer").classList.toggle("hidden", state.readOnly);
@@ -498,7 +616,7 @@ function updateChrome() {
   const handoffButton = $("#btn-handoff");
   handoffButton.disabled = !canHandoff || state.sending;
   handoffButton.textContent = conv && conv.status === "handed_off" ? "상담원 연결됨" : "상담원 연결";
-  input.placeholder = conv && conv.status === "handed_off" ? "상담원에게 보낼 메시지" : "문의 내용을 입력하세요";
+  input.placeholder = !loggedIn() && !state.readOnly ? "로그인하면 문의할 수 있습니다" : conv && conv.status === "handed_off" ? "상담원에게 보낼 메시지" : "문의 내용을 입력하세요";
 }
 
 function setStatus(text) {
@@ -579,7 +697,7 @@ async function streamMessage(conversationId, text, onProgress, onDelta) {
   try {
     response = await fetch(`/v1/conversations/${conversationId}/messages/stream`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...authHeaders() },
       body: JSON.stringify({ text }),
     });
   } catch {
@@ -791,8 +909,17 @@ async function reloadCustomers() {
   }
 }
 
-function switchCustomer(customerId, { silent = false } = {}) {
+async function switchCustomer(customerId, { silent = false } = {}) {
   if (customerId === state.customerId && !state.readOnly) return;
+  if (isCustomer() && customerId !== state.me.account.customer_id) {
+    // 계정이 쓰는 예시 고객을 서버에서 바꾼다. 다음 대화부터 그 고객으로 시작한다.
+    try {
+      await linkCustomer(customerId);
+    } catch (error) {
+      toast(error.message);
+      return;
+    }
+  }
   state.customerId = customerId;
   sessionStorage.setItem("bd.customer", customerId);
   renderCustomers();
@@ -836,9 +963,13 @@ function renderScenarios() {
   }
 }
 
-function useScenario(item) {
+async function useScenario(item) {
   if (state.readOnly) startNew();
-  if (item.c && item.c !== state.customerId) switchCustomer(item.c);
+  if (!loggedIn() && state.engine !== "off") {
+    toast("문의하려면 먼저 로그인해 주세요.");
+    return;
+  }
+  if (item.c && item.c !== state.customerId) await switchCustomer(item.c);
   else if (state.conv && state.conv.status !== "open") startNew();
   if (input.disabled) {
     toast("지금은 메시지를 보낼 수 없는 상태입니다.");

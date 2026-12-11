@@ -84,7 +84,8 @@ fs.mkdirSync(OUT, { recursive: true });
 
     // 2. 고객 화면: 저장된 기록
     await page.goto(`${BASE}/chat`);
-    await page.waitForSelector("#greeting");
+    // 모델이 켜진 서버는 로그인 안내를, 꺼진 서버는 인사말을 보여 준다.
+    await page.waitForSelector("#greeting, #login-gate");
     await page.click('#demo-tabs [data-pane="recordings"]');
     await page.waitForSelector("#rec-list li");
     check(L("고객 화면: 실제 모델로 만든 저장 기록 목록"), (await page.locator("#rec-list li a").count()) === recorded.length && recorded.length >= 1, `${recorded.length}건`);
@@ -105,10 +106,11 @@ fs.mkdirSync(OUT, { recursive: true });
         check(L("실제 모델 문의"), false, "서버에 모델 키가 없어 모델 호출이 꺼져 있습니다");
       } else {
         await page.goto(`${BASE}/chat?customer=C-1001`);
+        await page.waitForSelector("#login-gate");
+        check(L("로그인 전에는 입력이 막혀 있음"), await page.isDisabled("#input"));
+        await page.click("#btn-trial");
         await page.waitForSelector("#greeting");
-        await page.evaluate(() => sessionStorage.clear());
-        await page.reload();
-        await page.waitForSelector("#greeting");
+        check(L("체험 계정으로 로그인"), (await page.textContent("#chat-account")).includes("guest-"));
         const started = Date.now();
         await page.fill("#input", "무료배송으로 받은 상품을 단순변심으로 반품하면 배송비가 얼마인가요?");
         await page.click("#btn-send");

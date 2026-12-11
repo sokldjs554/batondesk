@@ -11,6 +11,7 @@ import secrets
 from collections.abc import AsyncIterator, Iterator
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -66,7 +67,15 @@ def executor(kb: KnowledgeBase, commerce: CommerceClient) -> ToolExecutor:
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     # 저장된 데모 기록(data/recordings)은 싣지 않는다. 테스트가 세는 대화 수가 기록 파일 수에 따라 달라지면 안 된다.
-    return Settings(db_path=tmp_path / "test.sqlite3", llm_mode="scripted", tool_timeout_s=0.4, load_recordings=False, _env_file=None)  # type: ignore[call-arg]
+    # 가입 한도는 넉넉히 둔다(테스트마다 계정을 만든다). 한도 자체는 test_accounts.py 가 따로 본다.
+    return Settings(  # type: ignore[call-arg]
+        db_path=tmp_path / "test.sqlite3",
+        llm_mode="scripted",
+        tool_timeout_s=0.4,
+        load_recordings=False,
+        signups_per_hour=1000,
+        _env_file=None,
+    )
 
 
 @pytest.fixture
@@ -121,3 +130,25 @@ def client(settings: Settings, llm: QueueLLM, db: Store) -> Iterator[TestClient]
         app.state.service.commerce_store.default_fixed_now = FIXED_NOW
         app.state.service.commerce_store.reset("demo", fixed_now=FIXED_NOW)
         yield test_client
+
+
+# ---- 계정으로 로그인해 쓰는 테스트 도우미 --------------------------------------------------
+
+
+def as_customer(client: TestClient, customer_id: str = "C-1001") -> dict[str, Any]:
+    """고객 계정으로 로그인한 상태를 만든다. 로그인 전이면 체험 계정을 만들고, 이미 고객 계정이면 쓰는 예시 고객만 맞춘다."""
+    me: dict[str, Any] = client.get("/v1/auth/me").json()
+    if me["role"] == "visitor":
+        me = client.post("/v1/auth/trial", json={"customer_id": customer_id}).json()
+        assert me["role"] == "customer", me
+    elif me["role"] == "customer" and me["account"]["customer_id"] != customer_id:
+        me = client.put("/v1/auth/customer", json={"customer_id": customer_id}).json()
+    return me
+
+
+def start_conversation(client: TestClient, customer_id: str = "C-1001") -> str:
+    """고객 계정으로 대화를 시작하고 번호를 돌려준다."""
+    as_customer(client, customer_id)
+    response = client.post("/v1/conversations", json={"customer_id": customer_id})
+    assert response.status_code == 200, response.text
+    return str(response.json()["id"])

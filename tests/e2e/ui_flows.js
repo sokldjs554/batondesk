@@ -62,8 +62,8 @@ async function run(name, viewport) {
     page.on("console", (msg) => {
       if (msg.type() !== "error") return;
       const where = msg.location().url || "";
-      // 일부러 만든 세 가지는 뺀다: 끊어 본 스트림 요청, 아직 없는 /v1/evals(404), 틀린 비밀번호로 해 본 로그인(401).
-      if (where.includes("/messages/stream") || where.includes("/v1/evals") || where.includes("/v1/auth/login")) return;
+      // 일부러 만든 것은 뺀다: 끊어 본 스트림 요청, 아직 없는 /v1/evals(404), 틀린 비밀번호로 해 본 로그인(401), 규칙에 안 맞는 가입(422).
+      if (where.includes("/messages/stream") || where.includes("/v1/evals") || where.includes("/v1/auth/login") || where.includes("/v1/auth/signup")) return;
       errors.push(`${tag}: ${msg.text()} @ ${where}`);
     });
     page.on("pageerror", (err) => errors.push(`${tag}: ${err.message}`));
@@ -100,11 +100,36 @@ async function run(name, viewport) {
   await shot(page, "01-landing-fold", false);
 
   // 2. 고객 화면: 문서 질문 + 출처
+  // 로그인 전에는 문의할 수 없다. 체험 계정을 만들면 바로 시작한다.
   await page.goto(`${BASE}/chat?customer=C-1001`);
+  await page.waitForSelector("#login-gate");
+  check(L("(i) 로그인 전: 입력이 막혀 있고 체험 계정·로그인·가입 버튼이 보임"), (await page.isDisabled("#input")) && (await page.isDisabled("#btn-handoff")) && (await page.locator("#btn-trial").isVisible()) && (await page.locator("#btn-chat-login").isVisible()) && (await page.locator("#btn-chat-signup").isVisible()));
+  const refusedStart = (await page.request.post(`${BASE}/v1/conversations`, { data: { customer_id: "C-1001" } })).status();
+  check(L("(i) 로그인 전: 대화 시작 API 는 401"), refusedStart === 401, String(refusedStart));
+  await noHScroll(page, L("고객 화면(로그인 전)"));
+  await smallTargets(page, L("고객 화면(로그인 전)"));
+  await shot(page, "02a-chat-login-gate");
+  await page.click("#btn-chat-signup");
+  await page.waitForFunction(() => document.querySelectorAll("#signup-customer option").length === 3);
+  check(L("(i) 가입 창: 아이디·비밀번호·예시 고객"), (await page.locator("#login-username").isVisible()) && (await page.locator("#signup-customer option").count()) === 3 && (await page.textContent("#login-submit")) === "가입하고 시작");
+  await page.fill("#login-username", "ab");
+  await page.fill("#login-password", "short");
+  await page.click("#login-submit");
+  await page.waitForFunction(() => document.querySelector("#login-error")?.textContent.length > 0);
+  check(L("(i) 가입 창: 규칙에 안 맞는 아이디는 이유를 알림"), (await page.textContent("#login-error")).includes("3~32자"));
+  await smallTargets(page, L("가입 창"));
+  await shot(page, "02b-chat-signup", false);
+  await page.click("#sheet-close");
+  await page.click("#btn-trial");
   await page.waitForSelector("#greeting");
+  const trialNote = await page.textContent("#trial-note");
+  check(L("(i) 체험 계정: 만든 아이디·비밀번호를 한 번 보여 주고 바로 문의할 수 있음"), /guest-[0-9a-f]{8}/.test(trialNote) && trialNote.includes("비밀번호") && !(await page.isDisabled("#input")) && (await page.textContent("#chat-account")).includes("고객 계정 guest-"));
+  const sessionCookie = (await context.cookies()).find((c) => c.name === "bd_session");
+  check(L("(i) 로그인 쿠키는 스크립트가 읽지 못함(HttpOnly)"), Boolean(sessionCookie) && sessionCookie.httpOnly && sessionCookie.sameSite === "Lax" && !(await page.evaluate(() => document.cookie)).includes("bd_session"));
   await page.evaluate(() => sessionStorage.clear());
   await page.reload();
   await page.waitForSelector("#greeting");
+  check(L("(i) 새로 고쳐도 로그인이 유지되고 비밀번호 안내는 다시 보이지 않음"), (await page.locator("#trial-note").count()) === 0 && (await page.textContent("#chat-account")).includes("guest-"));
   await shot(page, "02-chat-empty");
   await ask(page, "무료배송으로 받은 상품을 단순변심으로 반품하면 배송비가 얼마인가요?");
   check(L("(a) 문서 질문에 AI 답변과 출처 표시"), (await page.locator("#chat-log .msg.ai:not(#greeting) .source-chip").count()) >= 1);
@@ -403,15 +428,17 @@ async function run(name, viewport) {
   await emb.click(".bd-close");
   check(L("(f) 임베드: 닫기"), await emb.locator(".bd-panel").isHidden());
 
-  // 9. 보는 범위: 다른 브라우저(쿠키가 다른 방문자)에게는 위에서 만든 대화가 보이지 않고, 관리자로 들어오면 보인다.
-  check(L("(h) 만든 사람의 상담원 화면: 방문자 표시와 자기 인계 건"), (await desk.textContent("#viewer-role")) === "방문자" && (await desk.locator("#rail .ticket").count()) >= 1);
+  // 9. 보는 범위: 로그인하지 않은 다른 브라우저에는 위에서 만든 대화가 보이지 않고, 관리자로 들어오면 보인다.
+  check(L("(h) 만든 사람의 상담원 화면: 고객 계정 표시와 자기 인계 건"), (await desk.textContent("#viewer-role")) === "고객" && (await desk.textContent("#viewer-name")).startsWith("guest-") && (await desk.locator("#rail .ticket").count()) >= 1);
   const otherContext = await browser.newContext({ viewport, deviceScaleFactor: SCALE, locale: "ko-KR" });
   const other = await otherContext.newPage();
   watch(other, "other");
   await other.goto(`${BASE}/desk`);
   await other.waitForSelector("#viewer-role");
   await other.waitForSelector("#rail .empty");
-  check(L("(h) 다른 방문자: 남의 인계 건이 보이지 않음"), (await other.locator("#rail .ticket").count()) === 0 && (await other.textContent("#viewer-bar")).includes("이 브라우저에서 만든 대화"));
+  check(L("(h) 다른 방문자: 남의 인계 건이 보이지 않음"), (await other.locator("#rail .ticket").count()) === 0 && (await other.textContent("#viewer-role")) === "방문자" && (await other.textContent("#viewer-bar")).includes("로그인 전에는 저장된 예시 기록만"));
+  const direct = [(await other.request.get(`${BASE}/v1/conversations/${convId}`)).status(), (await other.request.get(`${BASE}/v1/handoffs/${hid}`)).status()];
+  check(L("(h) 다른 방문자: 대화·인계 번호를 알아도 열지 못함(404)"), direct[0] === 404 && direct[1] === 404, JSON.stringify(direct));
   const seen = await other.evaluate(async () => {
     const [conversations, metrics] = await Promise.all([fetch("/v1/conversations").then((r) => r.json()), fetch("/v1/metrics/summary").then((r) => r.json())]);
     return { conversations: conversations.conversations.length, total: metrics.conversations.total };
@@ -419,17 +446,18 @@ async function run(name, viewport) {
   check(L("(h) 다른 방문자: 대화 목록·지표도 비어 있음"), seen.conversations === 0 && seen.total === 0, JSON.stringify(seen));
   await shot(other, "22-desk-other-visitor", false);
   await other.click("#btn-login");
+  await other.fill("#login-username", "admin");
   await other.fill("#login-password", "wrong-password");
   await other.click("#login-submit");
   await other.waitForFunction(() => document.querySelector("#login-error")?.textContent.length > 0);
   // 틀린 비밀번호의 401 은 일부러 만든 것이라 콘솔 오류에서 뺀다(아래 errors 거르기).
-  check(L("(h) 틀린 비밀번호: 이유를 알리고 들여보내지 않음"), (await other.textContent("#login-error")).includes("비밀번호가 맞지 않습니다") && (await other.locator("#rail .ticket").count()) === 0);
-  await smallTargets(other, L("관리자 로그인 창"));
+  check(L("(h) 틀린 비밀번호: 이유를 알리고 들여보내지 않음"), (await other.textContent("#login-error")).includes("아이디 또는 비밀번호가 맞지 않습니다") && (await other.locator("#rail .ticket").count()) === 0);
+  await smallTargets(other, L("로그인 창"));
   await shot(other, "23-desk-login", false);
   await other.fill("#login-password", ADMIN_PASSWORD);
   await other.click("#login-submit");
   await other.waitForFunction(() => document.querySelector("#viewer-role")?.textContent === "관리자" && document.querySelectorAll("#rail .ticket").length > 0, null, { timeout: 8000 });
-  check(L("(h) 관리자 로그인: 모든 방문자의 인계 건이 보임"), (await other.locator("#sheet-back").count()) === 0 && (await other.textContent("#viewer-bar")).includes("모든 방문자의 대화"));
+  check(L("(h) 관리자 로그인: 모든 인계 건이 보이고 상담원 이름은 계정의 이름으로 고정"), (await other.locator("#sheet-back").count()) === 0 && (await other.textContent("#viewer-bar")).includes("모든 대화와 인계 건") && (await other.isDisabled("#agent-name")) && (await other.inputValue("#agent-name")) === "관리자");
   await shot(other, "24-desk-admin", false);
   await noHScroll(other, L("상담원 화면(관리자)"));
   await other.goto(`${BASE}/ops`);
@@ -446,10 +474,45 @@ async function run(name, viewport) {
   const savedNote = await other.evaluate(async () => (await fetch("/v1/metrics/summary").then((r) => r.json())).flagged.filter((f) => f.review).map((f) => f.review.note));
   check(L("(h) 관리자: 검토 대기 항목에 처리 상태를 남기면 서버에 저장되고 표시가 바뀜"), savedNote.includes("점검: 주문 시스템 장애 흐름 확인"));
   await shot(other, "25-ops-review-marked", false);
+  // 계정·감사 기록 구역: 관리자에게만 보인다. 상담원 계정을 만들고, 그 계정으로 인계 건을 맡으면 계정의 이름이 남는다.
+  await other.click('#tabs [data-tab="accounts"]');
+  await other.waitForSelector("#accounts-table tbody tr");
+  const agentUser = `minji-${name}`;
+  await other.fill("#acct-username", agentUser);
+  await other.fill("#acct-password", "e2e-agent-password");
+  await other.fill("#acct-name", "민지");
+  await other.selectOption("#acct-role", "agent");
+  await other.click("#acct-create");
+  await other.waitForFunction((u) => document.querySelector(`#accounts-table tr[data-username="${u}"]`), agentUser);
+  const auditText = await other.textContent("#audit-table");
+  check(L("(j) 관리자: 계정 만들기와 감사 기록(로그인·로그인 실패·검토 표시·계정 만들기)"), (await other.textContent(`#accounts-table tr[data-username="${agentUser}"]`)).includes("상담원") && ["로그인", "로그인 실패", "검토 표시", "계정 만들기"].every((label) => auditText.includes(label)) && !auditText.includes("e2e-agent-password"));
+  await noHScroll(other, L("운영 화면 계정·감사 기록"));
+  await smallTargets(other, L("운영 화면 계정·감사 기록"));
+  await shot(other, "26-ops-accounts");
+  const agentContext = await browser.newContext({ viewport, deviceScaleFactor: SCALE, locale: "ko-KR" });
+  const agentDesk = await agentContext.newPage();
+  watch(agentDesk, "agent");
+  await agentDesk.goto(`${BASE}/desk`);
+  await agentDesk.click("#btn-login");
+  await agentDesk.fill("#login-username", agentUser);
+  await agentDesk.fill("#login-password", "e2e-agent-password");
+  await agentDesk.click("#login-submit");
+  await agentDesk.waitForFunction(() => document.querySelector("#viewer-role")?.textContent === "상담원" && document.querySelectorAll("#rail .ticket").length > 0, null, { timeout: 8000 });
+  const agentView = { ops: (await agentDesk.request.get(`${BASE}/v1/accounts`)).status(), audit: (await agentDesk.request.get(`${BASE}/v1/audit`)).status(), me: await (await agentDesk.request.get(`${BASE}/v1/auth/me`)).json() };
+  check(L("(j) 상담원 계정: 인계 건은 전부 보이고 계정·감사 기록은 막힘(403)"), agentView.ops === 403 && agentView.audit === 403 && agentView.me.can.work_handoffs && !agentView.me.can.manage_accounts && (await agentDesk.inputValue("#agent-name")) === "민지");
+  await agentDesk.goto(`${BASE}/ops`);
+  await agentDesk.waitForSelector("#tab-overview .kpi");
+  check(L("(j) 상담원 계정: 운영 화면에 계정·감사 기록 구역이 없음"), (await agentDesk.locator('#tabs [data-tab="accounts"]').count()) === 0 && (await agentDesk.locator('#tabs [data-tab="logs"]').count()) === 1);
+  // 관리자가 계정을 끄면 열려 있던 상담원 로그인이 바로 끊긴다.
+  await other.click(`#accounts-table button[data-account="${agentUser}"]`);
+  await other.waitForFunction((u) => document.querySelector(`#accounts-table tr[data-username="${u}"]`)?.textContent.includes("꺼짐"), agentUser);
+  const afterDisable = await agentDesk.evaluate(async () => (await fetch("/v1/auth/me").then((r) => r.json())).role);
+  check(L("(j) 계정을 끄면 그 계정의 로그인이 바로 끊김"), afterDisable === "visitor", afterDisable);
+  await agentContext.close();
   await other.click("#btn-logout");
   await other.waitForFunction(() => document.querySelector("#viewer-role")?.textContent === "방문자");
-  const afterLogout = await other.evaluate(async () => (await fetch("/v1/handoffs").then((r) => r.json())).handoffs.length);
-  check(L("(h) 로그아웃: 다시 자기 것만"), afterLogout === 0);
+  const afterLogout = { handoffs: (await (await other.request.get(`${BASE}/v1/handoffs`)).json()).handoffs.length, audit: (await other.request.get(`${BASE}/v1/audit`)).status() };
+  check(L("(h) 로그아웃: 인계 건이 다시 보이지 않고 감사 기록도 막힘"), afterLogout.handoffs === 0 && afterLogout.audit === 401 && (await other.locator('#tabs [data-tab="accounts"]').count()) === 0, JSON.stringify(afterLogout));
   await otherContext.close();
 
   // 음성 채널: 브라우저의 음성 인식·합성을 가짜로 바꿔 끼우고 입력칸 채우기, 보내기는 사람이, 답 읽어 주기, 미지원 브라우저를 본다.

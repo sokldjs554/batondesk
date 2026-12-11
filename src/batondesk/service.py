@@ -17,6 +17,7 @@ from typing import Any
 
 import httpx
 
+from batondesk import accounts
 from batondesk.agent.evidence import EvidencePool
 from batondesk.agent.graph import AgentGraph, HistoryItem, ProgressFn, TurnConfig, TurnInput, TurnResult, build_agent_graph, run_turn
 from batondesk.agent.protocol import HANDOFF_REASON_LABEL
@@ -70,6 +71,7 @@ class SupportService:
         self.settings = settings
         self.db = db or open_database(settings)
         self.repo = Repo(self.db)
+        self.sync_admin_account()
         self._pruned_at = time.monotonic()
         self.kb = KnowledgeBase.from_dir(settings.kb_dir)
         self.embedder: OpenAIQueryEmbedder | None = None
@@ -108,6 +110,42 @@ class SupportService:
         # OTLP 로 내보낼 때만 쓰는 바깥 연결(평소에는 열지 않는다). 시험에서는 transport 를 바꿔 끼운다.
         self._http_out = httpx.AsyncClient()
         self.resolution_inline = False  # 테스트·평가에서는 True 로 두어 판정이 끝난 뒤 응답한다
+
+    def sync_admin_account(self) -> None:
+        """설정의 관리자 아이디·비밀번호에 계정을 맞춘다(서버가 뜰 때 부른다).
+
+        비밀번호가 설정에 있으면 계정을 만들거나 비밀번호를 그 값으로 맞추고, 값이 바뀌었으면 전에 내준 세션을 끊는다.
+        비밀번호가 없으면 그 계정을 꺼 둔다.
+        """
+        username = accounts.normalize_username(self.settings.admin_username)
+        secret = self.settings.admin_password
+        existing = self.repo.account_by_username(username, with_hash=True)
+        if secret is None:
+            if existing is not None and not existing["disabled"]:
+                self.repo.update_account(existing["id"], disabled=1)
+                self.repo.delete_sessions_for(existing["id"])
+            return
+        password = secret.get_secret_value()
+        if existing is None:
+            self.repo.create_account(
+                account_id=accounts.new_account_id(),
+                username=username,
+                password_hash=accounts.hash_password(password),
+                role="admin",
+                display_name="관리자",
+            )
+            return
+        if existing["role"] != "admin" or not accounts.verify_password(password, existing["password_hash"]):
+            self.repo.update_account(existing["id"], password_hash=accounts.hash_password(password), role="admin", disabled=0)
+            self.repo.delete_sessions_for(existing["id"])
+        elif existing["disabled"]:
+            self.repo.update_account(existing["id"], disabled=0)
+
+    def audit(
+        self, *, actor_id: str | None, actor: str, role: str, action: str, target: str | None = None, data: dict[str, Any] | None = None
+    ) -> None:
+        """누가 무엇을 했는지 감사 기록에 남긴다(로그인, 계정 변경, 인계 처리, 검토 표시, 장애 재현 설정)."""
+        self.repo.add_audit(actor_id=actor_id, actor=actor, role=role, action=action, target=target, data=data)
 
     def _enable_dense(self) -> None:
         """임베딩 랭커를 켠다. 키나 청크 벡터가 없으면 켜지 않고 BM25 + 문자 n-gram 으로 뜬다."""
@@ -182,6 +220,7 @@ class SupportService:
             conversations_before=before,
             rate_before_hour=(now - timedelta(hours=48)).strftime("%Y-%m-%dT%H"),
         )
+        pruned.update(self.repo.prune_accounts(before=before))
         pruned["sandboxes"] = self.commerce_store.prune(before)
         return pruned
 

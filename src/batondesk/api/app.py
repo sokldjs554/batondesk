@@ -26,7 +26,7 @@ DESCRIPTION = """
 - 주문·고객·정책은 가상의 예시 쇼핑몰 "바통마켓"의 **예시 데이터**입니다.
 - `/example-commerce` 아래는 에이전트의 도구가 호출하는 **예시 주문 시스템**입니다(별도 문서: `/example-commerce/docs`).
 - 이 화면은 API 를 직접 불러 보는 곳입니다. 구조·평가·설계를 적은 글은 `/docs` 에 있습니다.
-- 데모 서버라 인증이 없습니다.
+- 대화를 시작하려면 로그인해야 합니다(`POST /v1/auth/trial` 로 체험 계정을 만들 수 있습니다). 저장된 예시 기록과 판정·검색 API 는 로그인 없이 씁니다.
 """
 
 
@@ -90,6 +90,7 @@ def create_app(settings: Settings | None = None, *, llm: LLMClient | None = None
         return JSONResponse(status_code=exc.status_code, content={"error": {"code": exc.code, "message": exc.message}})
 
     app.include_router(auth.router)
+    app.include_router(auth.admin)
     app.include_router(conversations.router)
     app.include_router(handoffs.router)
     app.include_router(knowledge.router)

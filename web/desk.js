@@ -22,6 +22,14 @@ function agentName() {
   return $("#agent-name").value.trim() || "데모 상담원";
 }
 
+// 상담원·관리자 계정이면 기록에 계정의 이름이 남는다(서버가 그렇게 적는다). 이름 칸은 그 이름을 보여 주기만 한다.
+function applyViewer(me) {
+  const nameInput = $("#agent-name");
+  const staff = Boolean(me && me.can && me.can.work_handoffs);
+  nameInput.disabled = staff;
+  nameInput.value = staff ? me.account.display_name : localStorage.getItem("bd.agent") || "데모 상담원";
+}
+
 async function init() {
   const release = await mountChrome("desk");
   state.engineOff = !release || !release.engine || release.engine.engine === "off";
@@ -29,12 +37,15 @@ async function init() {
   nameInput.value = localStorage.getItem("bd.agent") || "데모 상담원";
   nameInput.addEventListener("change", () => localStorage.setItem("bd.agent", agentName()));
   state.selectedId = new URLSearchParams(location.search).get("handoff");
-  // 관리자로 들어오거나 나가면 보이는 인계 건이 달라진다. 고른 건을 풀고 목록부터 다시 받는다.
-  await mountViewerBar($(".desk-head"), async () => {
-    state.selectedId = null;
-    state.detail = null;
-    await refresh(true);
-  });
+  // 로그인하거나 나가면 보이는 인계 건이 달라진다. 고른 건을 풀고 목록부터 다시 받는다.
+  applyViewer(
+    await mountViewerBar($(".desk-head"), async (me) => {
+      applyViewer(me);
+      state.selectedId = null;
+      state.detail = null;
+      await refresh(true);
+    }),
+  );
   await refresh(true);
   setInterval(() => refresh(false), 3000);
 }

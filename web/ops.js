@@ -1,4 +1,4 @@
-// 운영 화면: 개요(지표) / 검토 대기 / 프롬프트·평가 / 로그.
+// 운영 화면: 개요(지표) / 검토 대기 / 프롬프트·평가 / 로그 / 계정·감사 기록(관리자).
 
 import { $, api, clear, dateTime, el, int, mountChrome, mountViewerBar, ms, pct, toast, usd } from "/static/common.js";
 
@@ -7,7 +7,24 @@ const TABS = [
   { key: "review", label: "검토 대기" },
   { key: "prompts", label: "프롬프트·평가" },
   { key: "logs", label: "로그" },
+  { key: "accounts", label: "계정·감사 기록", adminOnly: true },
 ];
+const ROLE_LABEL = { customer: "고객", agent: "상담원", admin: "관리자" };
+const AUDIT_LABEL = {
+  "auth.login": "로그인",
+  "auth.login_failed": "로그인 실패",
+  "auth.logout": "로그아웃",
+  "account.created": "계정 만들기",
+  "account.updated": "계정 고치기",
+  "account.password_changed": "비밀번호 바꾸기",
+  "account.customer_linked": "예시 고객 바꾸기",
+  "handoff.claimed": "인계 건 맡기",
+  "handoff.replied": "인계 건에 답하기",
+  "handoff.resolved": "인계 건 종료",
+  "review.marked": "검토 표시",
+  "demo.fault_set": "장애 재현 설정",
+  "demo.reset": "예시 주문 초기화",
+};
 const STAGE_LABEL = { retrieval: "지식 검색", llm_agent: "에이전트 모델", llm_checks: "판정 모델(근거·해결)", tools: "주문 시스템 호출" };
 const STAGE_COLOR = { retrieval: "butter", llm_agent: "", llm_checks: "lilac", tools: "coral" };
 const TOOL_STATUS_LABEL = { ok: "성공", not_found: "찾지 못함", timeout: "시간 초과", unavailable: "시스템 오류", rejected: "거부", invalid: "잘못된 인자", denied: "실행 거부" };
@@ -15,7 +32,12 @@ const OUTCOME_LABEL = { answered: "답변", asked: "되묻기", handoff: "인계
 const KIND_LABEL = { agent: "에이전트", grounding: "근거 판정", resolution: "해결 판정" };
 const EVENT_TYPES = ["", "turn.completed", "llm.call", "tool.call", "kb.search", "grounding.blocked", "kb.issue", "handoff.created", "handoff.assigned", "handoff.agent_reply", "handoff.resolved", "feedback", "error", "conversation.created", "demo.fault_set"];
 
-const state = { tab: "overview", source: "", liveSource: "live", metrics: null, release: null, logType: "", autoLogs: false, logTimer: null };
+const state = { tab: "overview", source: "", liveSource: "live", metrics: null, release: null, logType: "", autoLogs: false, logTimer: null, me: null };
+
+function visibleTabs() {
+  const admin = Boolean(state.me && state.me.can && state.me.can.manage_accounts);
+  return TABS.filter((tab) => !tab.adminOnly || admin);
+}
 
 async function init() {
   state.release = await mountChrome("ops");
@@ -26,7 +48,13 @@ async function init() {
   renderTabs();
   renderFilters();
   $("#btn-refresh").addEventListener("click", () => load(true));
-  await mountViewerBar($(".ops-head"), () => load(false));
+  // 계정·감사 기록 구역은 관리자에게만 보인다. 로그인·로그아웃하면 구역 목록부터 다시 그린다.
+  state.me = await mountViewerBar($(".ops-head"), (me) => {
+    state.me = me;
+    renderTabs();
+    return load(false);
+  });
+  renderTabs();
   await load(false);
   setInterval(() => {
     if (state.tab === "overview" || state.tab === "review") load(false);
@@ -36,7 +64,9 @@ async function init() {
 function renderTabs() {
   const tabs = clear($("#tabs"));
   const flagged = state.metrics ? state.metrics.flagged.filter((f) => !f.review).length : 0;
-  for (const tab of TABS) {
+  const shown = visibleTabs();
+  if (!shown.some((tab) => tab.key === state.tab)) state.tab = "overview";
+  for (const tab of shown) {
     tabs.append(
       el(
         "button",
@@ -87,6 +117,8 @@ async function load(announce) {
       else renderReview();
     } else if (state.tab === "prompts") {
       await renderPrompts();
+    } else if (state.tab === "accounts") {
+      await renderAccounts();
     } else {
       await renderLogs();
     }
@@ -622,6 +654,122 @@ async function loadLogs() {
   } catch (error) {
     clear(list).append(el("div", { class: "empty", style: { border: "0" }, text: error.message }));
   }
+}
+
+
+// ---- 계정·감사 기록(관리자) -----------------------------------------------------------
+
+async function renderAccounts() {
+  const box = $("#tab-accounts");
+  const [{ accounts, counts }, { entries }] = await Promise.all([api("/v1/accounts"), api("/v1/audit?limit=100")]);
+  clear(box);
+
+  const rows = accounts.map((account) => {
+    const own = state.me && state.me.account && state.me.account.id === account.id;
+    const toggle = own
+      ? el("span", { class: "small muted", text: "내 계정" })
+      : el("button", {
+          class: "btn btn-s btn-quiet",
+          type: "button",
+          dataset: { account: account.username },
+          onclick: async () => {
+            try {
+              await api(`/v1/accounts/${account.id}`, { method: "PATCH", body: { disabled: !account.disabled } });
+              toast(account.disabled ? `${account.username} 계정을 다시 켰습니다.` : `${account.username} 계정을 껐습니다. 그 계정의 로그인은 모두 풀렸습니다.`);
+              await renderAccounts();
+            } catch (error) {
+              toast(error.message);
+            }
+          },
+          text: account.disabled ? "켜기" : "끄기",
+        });
+    return el(
+      "tr",
+      { dataset: { username: account.username } },
+      el("td", { class: "mono", text: account.username }),
+      el("td", {}, el("span", { class: `pill ${account.role === "customer" ? "" : "pill-ink"}`, text: ROLE_LABEL[account.role] || account.role })),
+      el("td", { text: account.display_name }),
+      el("td", { text: dateTime(account.created_at) }),
+      el("td", { text: account.last_login_at ? dateTime(account.last_login_at) : "—" }),
+      el("td", { text: account.disabled ? "꺼짐" : "사용 중" }),
+      el("td", { class: "r" }, toggle),
+    );
+  });
+
+  const username = el("input", { type: "text", id: "acct-username", class: "login-input", autocomplete: "off", autocapitalize: "none", placeholder: "아이디", "aria-label": "아이디", required: true });
+  const password = el("input", { type: "password", id: "acct-password", class: "login-input", autocomplete: "new-password", placeholder: "비밀번호(8자 이상)", "aria-label": "비밀번호", required: true });
+  const name = el("input", { type: "text", id: "acct-name", class: "login-input", maxlength: "40", autocomplete: "off", placeholder: "이름(기록에 남는 이름)", "aria-label": "이름" });
+  const role = el("select", { class: "sel", id: "acct-role", "aria-label": "역할" }, ["agent", "admin", "customer"].map((value) => el("option", { value, text: ROLE_LABEL[value] })));
+  const form = el(
+    "form",
+    {
+      class: "acct-form",
+      id: "acct-form",
+      onsubmit: async (event) => {
+        event.preventDefault();
+        try {
+          await api("/v1/accounts", { method: "POST", body: { username: username.value, password: password.value, role: role.value, display_name: name.value } });
+          toast("계정을 만들었습니다.");
+          await renderAccounts();
+        } catch (error) {
+          toast(error.message);
+        }
+      },
+    },
+    username,
+    password,
+    name,
+    role,
+    el("button", { class: "btn btn-primary", type: "submit", id: "acct-create", text: "계정 만들기" }),
+  );
+
+  box.append(
+    el(
+      "section",
+      { class: "panel box", id: "accounts-panel" },
+      el("h3", { text: "계정" }),
+      el("p", { class: "small muted", text: `고객 ${counts.customer}개 · 상담원 ${counts.agent}개 · 관리자 ${counts.admin}개 · 체험 계정 ${counts.trial}개(목록에는 싣지 않습니다). 상담원·관리자 계정은 여기서만 만듭니다.` }),
+      el(
+        "div",
+        { class: "table-scroll" },
+        el("table", { class: "data wide", id: "accounts-table" }, el("thead", {}, el("tr", {}, ["아이디", "역할", "이름", "만든 때", "마지막 로그인", "상태", ""].map((h) => el("th", { text: h })))), el("tbody", {}, rows)),
+      ),
+      form,
+    ),
+    el(
+      "section",
+      { class: "panel box", id: "audit-panel" },
+      el("h3", { text: "감사 기록" }),
+      el("p", { class: "small muted", text: "누가 무엇을 했는지 최근 100건입니다. 고치거나 지우는 기능은 없습니다." }),
+      entries.length === 0
+        ? el("div", { class: "empty", text: "아직 기록이 없습니다." })
+        : el(
+            "div",
+            { class: "table-scroll" },
+            el(
+              "table",
+              { class: "data wide", id: "audit-table" },
+              el("thead", {}, el("tr", {}, ["때", "누가", "역할", "한 일", "대상", "내용"].map((h) => el("th", { text: h })))),
+              el(
+                "tbody",
+                {},
+                entries.map((entry) =>
+                  el(
+                    "tr",
+                    { dataset: { action: entry.action } },
+                    el("td", { text: logStamp(entry.ts) }),
+                    el("td", { class: "mono", text: entry.actor }),
+                    el("td", { text: ROLE_LABEL[entry.role] || entry.role }),
+                    el("td", { text: AUDIT_LABEL[entry.action] || entry.action }),
+                    el("td", { class: "mono", text: entry.target || "" }),
+                    el("td", { class: "small", text: Object.keys(entry.data || {}).length ? JSON.stringify(entry.data) : "" }),
+                  ),
+                ),
+              ),
+            ),
+          ),
+    ),
+  );
 }
 
 init();

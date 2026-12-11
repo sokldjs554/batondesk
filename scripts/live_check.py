@@ -20,9 +20,12 @@ import urllib.request
 from typing import Any
 
 
-def call(base: str, path: str, body: dict[str, Any] | None = None, timeout: float = 60.0) -> tuple[int, Any]:
+def call(base: str, path: str, body: dict[str, Any] | None = None, timeout: float = 60.0, token: str | None = None) -> tuple[int, Any]:
     data = json.dumps(body).encode() if body is not None else None
-    request = urllib.request.Request(base + path, data=data, headers={"content-type": "application/json"} if data else {})
+    headers = {"content-type": "application/json"} if data else {}
+    if token:
+        headers["authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(base + path, data=data, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read()
@@ -105,22 +108,33 @@ def main() -> int:
     check("예시 고객·주문", status == 200 and len(order["customers"]) == 3, status)
     status, recorded = call(base, "/v1/conversations?source=recorded")
     check("저장된 상담 기록 목록", status == 200, f"{len(recorded.get('conversations', []))}건" if status == 200 else status)
-    # 쿠키 없이 온 요청(처음 온 방문자)에게는 남이 만든 대화가 보이지 않아야 한다. 저장된 예시 기록만 나온다.
+    # 로그인하지 않은 요청에는 남이 만든 대화가 보이지 않아야 한다. 저장된 예시 기록만 나온다.
     status, me = call(base, "/v1/auth/me")
     check("처음 온 요청은 방문자", status == 200 and me.get("role") == "visitor", me if status == 200 else status)
     status, listed = call(base, "/v1/conversations?limit=200")
     others = [c["id"] for c in listed["conversations"] if c["source"] != "recorded"] if status == 200 else []
     check("방문자에게 남의 대화가 보이지 않음", status == 200 and not others, f"남의 대화 {len(others)}건" if status == 200 else status)
 
+    if release["engine"]["engine"] != "off":
+        status, _ = call(base, "/v1/conversations", {"customer_id": "C-1001", "channel": "api"})
+        check("로그인 없이 대화 시작은 401", status == 401, status)
+
     if args.with_model and release["engine"]["engine"] == "live":
-        status, conversation = call(base, "/v1/conversations", {"customer_id": "C-1001", "channel": "api"})
+        # 체험 계정을 만들어 토큰으로 로그인한다(이 스크립트는 쿠키를 쓰지 않는다).
+        status, trial = call(base, "/v1/auth/trial", {"customer_id": "C-1001", "token": True})
+        token = trial.get("token") if status == 200 else None
+        check("체험 계정 만들기", status == 200 and bool(token), status)
+        status, conversation = call(base, "/v1/conversations", {"channel": "api"}, token=token)
         check("대화 시작", status == 200, status)
         if status == 200:
+            anonymous, _ = call(base, f"/v1/conversations/{conversation['id']}")
+            check("로그인 없이 남의 대화 번호를 열면 404", anonymous == 404, anonymous)
             status, turn = call(
                 base,
                 f"/v1/conversations/{conversation['id']}/messages",
                 {"text": "단순변심 반품은 며칠 안에 신청해야 하나요?"},
                 timeout=120,
+                token=token,
             )
             ok = status == 200 and not turn["standby"] and "7일" in turn["message"]["text"].replace(" ", "")
             detail = (
