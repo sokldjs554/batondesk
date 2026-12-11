@@ -54,19 +54,19 @@ curl -s https://batondesk-judge.vercel.app/v1/checks/grounding \
 
 ## AWS Lambda·Cloud Run
 
-같은 `judge_app` 을 올린다. 자동 배포 단계가 없어 평가 게이트 밖이다.
+같은 `judge_app` 을 올린다.
 
 Lambda (`deploy/lambda/handler.py`, Mangum 사용):
 
 ```bash
-uv pip install --target deploy/lambda/build --python-platform x86_64-manylinux2014 --python-version 3.12 --only-binary :all: -r deploy/lambda/requirements.txt
-cp deploy/lambda/handler.py deploy/lambda/build/
-mkdir -p deploy/lambda/build/src && cp -r src/batondesk deploy/lambda/build/src/
-cp -r prompts deploy/lambda/build/prompts
-(cd deploy/lambda/build && zip -qr ../judge.zip .)
+bash deploy/lambda/build.sh          # deploy/lambda/judge.zip (19MB). 묶음 안 GIT_SHA 에 커밋을 적는다
 ```
 
-파이썬 3.12 함수에 `judge.zip` 을 올리고 핸들러를 `handler.handler` 로 둔 뒤 Function URL 을 켠다. 환경 변수는 위 표와 같다.
+파이썬 3.12(x86_64) 함수에 `judge.zip` 을 올리고 핸들러를 `handler.handler` 로 둔 뒤 Function URL 을 켠다. 환경 변수는 위 표와 같다.
+
+- `ci` 는 push 마다 묶음을 만들어 Function URL 이벤트 모양으로 불러 본다(`scripts/lambda_smoke.py`, AWS 계정 없이).
+- `deploy` 워크플로의 `lambda` 작업은 게이트를 통과한 커밋만 `aws lambda update-function-code` 로 올린다. Actions 시크릿 `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY`(이 함수의 `lambda:UpdateFunctionCode`·`lambda:GetFunctionConfiguration` 권한만 가진 IAM 사용자)와 변수 `AWS_REGION`·`LAMBDA_FUNCTION_NAME` 이 있을 때만 돈다.
+- `live-gate` 워크플로의 `judge-lambda` 작업은 시크릿 `JUDGE_LAMBDA_URL` 이 있으면 배포된 커밋을 확인하고 `judge_smoke.py` 를 돌린다. 주소는 로그에 찍지 않는다.
 
 Cloud Run 같은 컨테이너 호스트에는 `deploy/judge/Dockerfile` 로 만든 이미지를 올린다(`docker build -f deploy/judge/Dockerfile .`).
 
@@ -81,4 +81,4 @@ Cloud Run 같은 컨테이너 호스트에는 `deploy/judge/Dockerfile` 로 만�
 - 하루 비용 상한과 요청 수 제한은 인스턴스마다 따로 센다.
 - Vercel 배포본은 모델 판정에 토큰을 걸지 않았다.
 - 콜드 스타트 시간과 부하는 재지 않았다.
-- Lambda 는 코드를 바꿀 때마다 손으로 다시 올려야 한다.
+- Lambda 자동 배포와 배포 뒤 확인은 위 시크릿·변수를 넣어야 돈다. 넣기 전에는 손으로 올린 묶음이 그대로 남는다.

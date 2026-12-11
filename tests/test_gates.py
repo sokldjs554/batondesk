@@ -133,3 +133,18 @@ def test_deploy_gate_decisions(lines: list[str], head: str, expected: str) -> No
 def test_deploy_gate_block_beats_newer_head() -> None:
     # 실패한 커밋은 main 이 앞서 있어도 "건너뜀"이 아니라 "막음"으로 남는다(기록이 남도록).
     assert deploy_gate.decide(["ci completed failure"], SHA, "b" * 40).startswith("block")
+
+
+def test_lambda_deploy_runs_only_after_the_gate_says_deploy() -> None:
+    import yaml
+
+    workflows = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+    deploy = yaml.safe_load((workflows / "deploy.yml").read_text(encoding="utf-8"))["jobs"]
+    assert deploy["render"]["outputs"]["decision"] == "${{ steps.gate.outputs.decision }}"
+    assert deploy["lambda"]["needs"] == "render" and deploy["lambda"]["if"] == "needs.render.outputs.decision == 'deploy'"
+    upload = next(step for step in deploy["lambda"]["steps"] if "update-function-code" in step.get("run", ""))
+    assert upload["if"] == "steps.cfg.outputs.configured == 'true'", "AWS 설정이 없으면 올리지 않는다"
+    live = yaml.safe_load((workflows / "live-gate.yml").read_text(encoding="utf-8"))["jobs"]["judge-lambda"]
+    # 주소는 시크릿으로만 받고(로그에서 가려진다) 요약에 찍지 않는다
+    assert live["env"]["JUDGE_LAMBDA_URL"] == "${{ secrets.JUDGE_LAMBDA_URL }}"
+    assert not any("$JUDGE_LAMBDA_URL" in line and "echo" in line for step in live["steps"] for line in step.get("run", "").splitlines())

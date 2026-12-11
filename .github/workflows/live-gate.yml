@@ -171,3 +171,45 @@ jobs:
             grep -E "^(PASS|FAIL)" judge-smoke.log | cut -c1-300
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  judge-lambda:
+    # 같은 판정 API 의 Lambda 배포본(deploy 워크플로의 lambda 작업이 올린다). 시크릿 JUDGE_LAMBDA_URL 이 있을 때만 돈다.
+    # 주소는 로그에 찍지 않는다. 모델은 부르지 않는다.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      JUDGE_LAMBDA_URL: ${{ secrets.JUDGE_LAMBDA_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 주소 확인
+        id: url
+        run: |
+          if [ -z "$JUDGE_LAMBDA_URL" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "### 건너뜀: Lambda 판정 API 주소(JUDGE_LAMBDA_URL)가 설정되지 않았습니다" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+      - name: 이 커밋이 배포될 때까지 기다리기
+        if: steps.url.outputs.configured == 'true'
+        run: |
+          base="${JUDGE_LAMBDA_URL%/}"
+          for attempt in $(seq 1 60); do
+            commit=$(curl -sS -m 60 "$base/v1/release" | python3 -c "import json,sys; print(json.load(sys.stdin).get('commit',''))" 2>/dev/null || true)
+            echo "시도 $attempt: 배포된 커밋 ${commit:-없음}"
+            [ "${commit:0:7}" = "${GITHUB_SHA:0:7}" ] && exit 0
+            sleep 20
+          done
+          echo "### 실패: Lambda 판정 API 가 20분 안에 ${GITHUB_SHA:0:8} 을 서빙하지 않았습니다 (마지막: ${commit:-없음})" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - name: 판정 API 검사
+        if: steps.url.outputs.configured == 'true'
+        run: |
+          pip install -q httpx
+          python3 scripts/judge_smoke.py --url "$JUDGE_LAMBDA_URL" --commit "$GITHUB_SHA" | tee judge-lambda.log
+          {
+            echo "### Lambda 판정 API 검사 @ ${GITHUB_SHA:0:8}"
+            echo '```'
+            grep -E "^(PASS|FAIL)" judge-lambda.log | cut -c1-300
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

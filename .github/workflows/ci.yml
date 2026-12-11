@@ -74,6 +74,10 @@ jobs:
           python -m venv /tmp/judge-venv
           /tmp/judge-venv/bin/pip install -q -r api/requirements.txt
           BATONDESK_LLM_MODE=off /tmp/judge-venv/bin/python scripts/judge_smoke.py
+      - name: 판정 API(Lambda) — 묶음을 만들어 Function URL 이벤트로 불러 보기
+        run: |
+          bash deploy/lambda/build.sh "$GITHUB_SHA"
+          (cd /tmp && BATONDESK_LLM_MODE=off python -I "$GITHUB_WORKSPACE/scripts/lambda_smoke.py" --commit "$GITHUB_SHA")
 
   security:
     # 설치되는 의존 패키지에 알려진 취약점이 없는지. 새 취약점은 코드와 상관없이 생기므로 checks 와 따로 둔다.

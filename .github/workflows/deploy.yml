@@ -28,6 +28,8 @@ jobs:
     if: github.event.workflow_run.event == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      decision: ${{ steps.gate.outputs.decision }}
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -70,3 +72,42 @@ jobs:
           fi
           curl -fsS -X POST "$VERCEL_HOOK" -o /dev/null -w "Vercel Deploy Hook → %{http_code}\n"
           echo "Vercel 판정 API 배포 요청: ${SHA:0:8}" >> "$GITHUB_STEP_SUMMARY"
+
+  lambda:
+    # 판정 API 의 Lambda 배포본. 위 게이트가 deploy 로 판단한 커밋만 올린다.
+    # 시크릿 AWS_ACCESS_KEY_ID·AWS_SECRET_ACCESS_KEY 와 변수 AWS_REGION·LAMBDA_FUNCTION_NAME 이 모두 있을 때만 돈다(docs/deploy-vercel.md).
+    needs: render
+    if: needs.render.outputs.decision == 'deploy'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: ${{ vars.AWS_REGION }}
+      FUNCTION: ${{ vars.LAMBDA_FUNCTION_NAME }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: 설정 확인
+        id: cfg
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$AWS_DEFAULT_REGION" ] || [ -z "$FUNCTION" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "### 건너뜀: Lambda 배포 설정(AWS 시크릿·변수)이 없습니다" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.configured == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/setup-python@v5
+        if: steps.cfg.outputs.configured == 'true'
+        with:
+          python-version: "3.12"
+      - name: 묶음 만들어 올리기
+        if: steps.cfg.outputs.configured == 'true'
+        run: |
+          bash deploy/lambda/build.sh "$SHA"
+          aws lambda update-function-code --function-name "$FUNCTION" --zip-file fileb://deploy/lambda/judge.zip --query LastModified --output text
+          aws lambda wait function-updated --function-name "$FUNCTION"
+          echo "Lambda 판정 API 배포: ${SHA:0:8}" >> "$GITHUB_STEP_SUMMARY"
