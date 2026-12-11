@@ -124,6 +124,9 @@ async def run_persona(service: SupportService, persona: Persona, rep: int, custo
                 text = text.rstrip()[: -len(END_MARK)].strip()
                 if not text:
                     break
+            if not text.strip():
+                # 고객 역할이 아무 말도 만들지 않았다(규칙 엔진은 고객 말을 만들지 않는다). 빈 메시지를 보내지 않고 끝낸다.
+                break
             await service.handle_customer_message(conversation["id"], text)
             if service.conversation_view(conversation["id"])["handoff"] is not None:
                 break

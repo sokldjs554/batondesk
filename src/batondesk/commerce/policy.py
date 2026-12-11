@@ -141,10 +141,20 @@ def decide_return(order: dict[str, Any], item_id: str, reason: ReturnReason, now
             {**base, "return_fee": fee, "refund_amount": item_amount - fee},
         )
 
-    refund = item_amount + int(order.get("shipping_fee", 0)) + int(order.get("remote_fee", 0))
+    shipping_paid = int(order.get("shipping_fee", 0)) + int(order.get("remote_fee", 0))
+    refund = item_amount + shipping_paid
     return Decision(
         True,
         "returnable_fault",
         "하자·오배송 사유라 반품 배송비 없이 반품할 수 있습니다. 처음에 낸 배송비도 함께 환불합니다.",
-        {**base, "return_fee": 0, "refund_amount": refund, "photo_required": True},
+        {
+            **base,
+            "return_fee": 0,
+            "refund_amount": refund,
+            # 처음에 낸 배송비는 기본 배송비와 도서산간 추가 배송비를 합친 값이다. 따로 주지 않으면 "배송비 0원 포함"처럼 틀리게 말한다.
+            "shipping_paid_refunded": shipping_paid,
+            "photo_required": True,
+            # deadline_date 는 "받은 날부터 3개월"만 센 날짜다. 문서의 두 번째 조건은 시스템이 알 수 없어 글로 준다.
+            "deadline_note": "deadline_date 는 받은 날부터 3개월 기준입니다. 하자를 안 날부터 30일 이내라는 조건도 함께 지켜야 하므로 두 조건을 모두 안내하세요.",
+        },
     )

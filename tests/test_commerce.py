@@ -53,6 +53,18 @@ def test_return_rules(
     assert decision.details.get("refund_amount") == refund
 
 
+def test_fault_return_reports_the_shipping_paid_and_the_second_deadline(commerce_store: CommerceStore) -> None:
+    """하자·오배송 반품 결과는 처음에 낸 배송비(기본 + 도서산간)와 "안 날부터 30일" 조건을 함께 준다."""
+    sandbox = commerce_store.sandbox("test")
+    order = sandbox.orders["BM-24034"]  # 기본 배송비 0원, 도서산간 추가 5,000원
+    details = policy.decide_return(order, "I-1", "wrong_item", sandbox.now(), sandbox.delivered_at(order)).details
+    assert details["shipping_paid_refunded"] == 5000
+    assert details["refund_amount"] == 124000
+    assert "30일" in details["deadline_note"] and "3개월" in details["deadline_note"]
+    plain = policy.decide_return(order, "I-1", "change_of_mind", sandbox.now(), sandbox.delivered_at(order)).details
+    assert "deadline_note" not in plain and "shipping_paid_refunded" not in plain
+
+
 def test_return_window_counts_from_the_day_after_delivery(commerce_store: CommerceStore) -> None:
     sandbox = commerce_store.sandbox("test")
     order = sandbox.orders["BM-24011"]

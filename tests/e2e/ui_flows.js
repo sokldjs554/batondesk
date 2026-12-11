@@ -254,7 +254,7 @@ async function run(name, viewport) {
   await page.unroute("**/messages/stream");
   const aiBefore = await page.locator("#chat-log .msg.ai:not(#greeting)").count();
   await page.click("#btn-retry");
-  await page.waitForFunction((n) => document.querySelectorAll("#chat-log .msg.ai:not(#greeting)").length > n, aiBefore, { timeout: 20000 });
+  await page.waitForFunction((n) => document.querySelectorAll("#chat-log .msg.ai:not(#greeting):not(.streaming)").length > n, aiBefore, { timeout: 20000 });
   check(L("(g) 다시 보내기로 복구"), (await page.locator("#chat-log .error-bubble").count()) === 0 && (await page.locator("#chat-log .msg.customer").count()) === 1);
 
   // 7. 운영 화면
@@ -396,7 +396,7 @@ async function run(name, viewport) {
   check(L("(f) 임베드: 버튼을 누르면 위젯 안에 채팅이 열림"), (await frame.locator("#input").count()) === 1 && (await frame.locator(".demo-col").isHidden()) && (await frame.locator(".notice").isVisible()));
   await frame.locator("#input").fill("BM-24011 주문 지금 어떤 상태예요?");
   await frame.locator("#btn-send").click();
-  await frame.locator("#chat-log .msg.ai:not(#greeting) .bubble").waitFor({ timeout: 20000 });
+  await frame.locator("#chat-log .msg.ai:not(#greeting):not(.streaming) .bubble").waitFor({ timeout: 20000 });
   check(L("(f) 임베드: 위젯 안에서 문의·답변"), (await frame.locator("#chat-log .source-chip").count()) >= 1);
   await shot(emb, "21-embed-open", false);
   await noHScroll(emb, L("임베드 예시"));

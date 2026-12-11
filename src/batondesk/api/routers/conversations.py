@@ -13,9 +13,13 @@ from fastapi.responses import StreamingResponse
 from batondesk.api.auth import Viewer, get_viewer
 from batondesk.api.deps import client_key, get_service
 from batondesk.api.schemas import ConversationCreate, FeedbackCreate, MessageCreate
+from batondesk.channels.sendbird import stream_chunks
 from batondesk.service import ServiceError, SupportService
 
 router = APIRouter(prefix="/v1/conversations", tags=["대화"])
+
+# 검사를 마친 답을 조각으로 보낼 때 조각 사이에 두는 간격(초). 조각이 한 덩어리로 도착하지 않게 하는 값이다.
+DELTA_GAP_SECONDS = 0.03
 
 
 @router.post("", summary="대화 시작")
@@ -60,8 +64,9 @@ async def post_message(
 @router.post(
     "/{conversation_id}/messages/stream",
     summary="고객 메시지 보내기(진행 상황을 SSE로 받음)",
-    description="이벤트: `progress`(단계 안내) → `result`(최종 응답) 또는 `error`. 답변 글자는 흘려보내지 않는다 — "
-    "근거 검사를 통과한 답변만 한 번에 내보내기 때문이다.",
+    description="이벤트: `progress`(단계 안내) → `delta`(답변 조각) → `result`(최종 응답) 또는 `error`. `delta` 는 근거 검사를 "
+    "마친 답을 나눠 보내는 것이다. 모델이 쓰는 중인 글자가 아니므로 첫 글자까지 기다리는 시간은 줄지 않는다. `delta` 의 `text` 를 "
+    "이어 붙이면 `result.message.text` 와 같다.",
 )
 async def post_message_stream(
     conversation_id: str, body: MessageCreate, request: Request, service: SupportService = Depends(get_service)
@@ -92,6 +97,13 @@ async def post_message_stream(
                 if item is None:
                     break
                 event, data = item
+                if event == "result":
+                    # 검사를 통과한 최종 글만 조각으로 보낸다. 상담원 대기 중(standby)처럼 AI 답이 없으면 조각도 없다.
+                    message = data.get("message") or {}
+                    if message.get("role") == "ai" and message.get("text"):
+                        for chunk in stream_chunks(message["text"]):
+                            yield f"event: delta\ndata: {json.dumps({'text': chunk}, ensure_ascii=False)}\n\n"
+                            await asyncio.sleep(DELTA_GAP_SECONDS)
                 yield f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
         finally:
             # 연결이 끊겨도 턴은 끝까지 처리해 기록을 남긴다.

@@ -215,7 +215,7 @@ class ToolExecutor:
     async def _tool_get_order(self, args: dict[str, Any], ctx: ToolContext, started: float) -> ToolResult:
         order_id = _norm_order_id(args.get("order_id"))
         if order_id is None:
-            return self._invalid("get_order", args, "주문번호 형식이 아닙니다. 형식: BM-숫자5자리 (예: BM-24011)", started)
+            return self._invalid("get_order", args, "주문번호 형식이 아닙니다. 형식: BM-숫자5자리 (예: BM-12345)", started)
         outcome = await self.commerce.call("GET", f"/orders/{order_id}", sandbox_id=ctx.sandbox_id, customer_id=ctx.customer_id)
         return self._from_outcome("get_order", {"order_id": order_id}, outcome, ctx, started)
 

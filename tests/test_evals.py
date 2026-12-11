@@ -40,7 +40,7 @@ def _run(**overrides: Any) -> dict[str, Any]:
 
 def test_agent_cases_are_well_formed() -> None:
     dev, test = load_agent_cases(DATA, "dev"), load_agent_cases(DATA, "test")
-    assert (len(dev), len(test)) == (78, 64)
+    assert (len(dev), len(test)) == (82, 64)
     ids = [c.id for c in dev + test]
     assert len(ids) == len(set(ids))
     # 두 자료는 같은 분류로 구성한다. business_day(12-05)와 adversarial(12-08)은 평가용을 동결한 뒤에 생긴 분류라 개발용에만 있다.

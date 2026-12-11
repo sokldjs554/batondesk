@@ -197,8 +197,13 @@ def test_stream_endpoint_reports_progress_then_result(client: TestClient, llm: Q
     with client.stream("POST", f"/v1/conversations/{cid}/messages/stream", json={"text": "BM-24012 어디예요"}) as stream:
         raw = "".join(stream.iter_text())
     events = [(block.split("\n")[0][7:], json.loads(block.split("\n")[1][6:])) for block in raw.strip().split("\n\n")]
-    assert [name for name, _ in events] == ["progress", "progress", "progress", "progress", "result"]
+    names = [name for name, _ in events]
+    assert [n for n in names if n != "delta"] == ["progress", "progress", "progress", "progress", "result"]
     assert events[1][1]["label"] == "확인 중: track_shipment"
+    # 답변 조각은 검사가 끝난 뒤, 최종 응답 바로 앞에 온다. 이어 붙이면 최종 글과 같다.
+    first_delta = names.index("delta")
+    assert set(names[first_delta:-1]) == {"delta"} and "progress" not in names[first_delta:]
+    assert "".join(data["text"] for name, data in events if name == "delta") == events[-1][1]["message"]["text"]
     assert events[-1][1]["message"]["payload"]["citations"][0]["kind"] == "tool"
 
     with client.stream("POST", "/v1/conversations/nope/messages/stream", json={"text": "x"}) as stream:

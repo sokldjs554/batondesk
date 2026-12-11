@@ -146,4 +146,17 @@ def test_v15_only_adds_two_grounding_bullets_to_v14(prompts: PromptRegistry) -> 
     assert "상대 날짜" in added[0] and "계산하지 않습니다" in added[0]
     assert "list_my_orders" in added[1] and "확인했다고 말하지 않습니다" in added[1]
     assert new.tool_descriptions == old.tool_descriptions
-    assert prompts.active["agent"] == "agent-v15"
+
+
+def test_v16_only_adds_three_lines_to_v15(prompts: PromptRegistry) -> None:
+    """v16 은 v15 에 문장 셋(하자 반품의 두 기한과 배송비 값, 동의 뒤 바로 넘기기, 찾아본 뒤에만 "문서에 없다")만 더했다."""
+    old, new = prompts.get("agent", "agent-v15"), prompts.get("agent", "agent-v16")
+    old_lines, new_lines = old.system.splitlines(), new.system.splitlines()
+    assert [line for line in old_lines if line not in new_lines] == []
+    added = [line for line in new_lines if line not in old_lines]
+    assert len(added) == 3
+    assert "30일 이내" in added[0] and "shipping_paid_refunded" in added[0]
+    assert "다시 묻지 않고 바로 넘깁니다" in added[1]
+    assert "search_knowledge" in added[2] and "찾아보지 않고" in added[2]
+    assert new.tool_descriptions == old.tool_descriptions
+    assert prompts.active["agent"] == "agent-v16"

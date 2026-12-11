@@ -244,10 +244,12 @@ curl -N -X POST $BASE/v1/conversations/$CID/messages/stream -H 'content-type: ap
 # event: progress  data: {"stage": "prepare", "label": "지식 문서를 검색했습니다"}
 # event: progress  data: {"stage": "tool_call", "label": "확인 중: execute_confirmed_action"}
 # event: progress  data: {"stage": "verify", "label": "답변을 근거와 대조했습니다"}
+# event: delta     data: {"text": "BM-24021 주문의 반품을 접수했습니다. "}
+# event: delta     data: {"text": "환불 예상 금액은 83,000원입니다."}
 # event: result    data: {…위와 같은 응답…}
 ```
 
-답변 글자는 흘려보내지 않는다. 근거 검사를 통과한 답만 한 번에 내보내기 때문이다(`docs/design-decisions.md` D2).
+`delta` 는 근거 검사를 마친 답을 나눠 보내는 것이다. 모델이 쓰는 중인 글자는 내보내지 않으므로(`docs/design-decisions.md` D2) 첫 글자까지 기다리는 시간은 줄지 않는다. 이어 붙이면 `result.message.text` 와 같다.
 
 ### 상담원 쪽
 

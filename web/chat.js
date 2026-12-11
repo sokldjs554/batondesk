@@ -539,7 +539,23 @@ async function send(raw, { retry = false } = {}) {
   setStatus("문의를 접수했습니다");
   try {
     await ensureConversation();
-    const result = await streamMessage(state.convId, text, (event) => setStatus(event.label));
+    // 검사를 마친 답이 조각으로 온다. 임시 말풍선에 이어 붙이고, 최종 응답이 오면 출처·과정 링크가 붙은 말풍선으로 바꾼다.
+    let draft = null;
+    const onDelta = (event) => {
+      if (!draft) {
+        draft = el("div", { class: "msg ai streaming" }, el("div", { class: "who-line" }, el("span", { class: "pill", text: "AI 상담" })), el("div", { class: "bubble" }));
+        log.append(draft);
+      }
+      const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+      draft.lastElementChild.textContent += event.text;
+      if (nearBottom) log.scrollTop = log.scrollHeight;
+    };
+    let result;
+    try {
+      result = await streamMessage(state.convId, text, (event) => setStatus(event.label), onDelta);
+    } finally {
+      if (draft) draft.remove();
+    }
     state.conv = result.conversation;
     sync(result.conversation.messages);
     if (voice && result.message && result.message.role === "ai") voice.speakReply(result.message.text);
@@ -558,7 +574,7 @@ async function send(raw, { retry = false } = {}) {
   }
 }
 
-async function streamMessage(conversationId, text, onProgress) {
+async function streamMessage(conversationId, text, onProgress, onDelta) {
   let response;
   try {
     response = await fetch(`/v1/conversations/${conversationId}/messages/stream`, {
@@ -602,6 +618,7 @@ async function streamMessage(conversationId, text, onProgress) {
         if (!data) continue;
         const parsed = JSON.parse(data);
         if (event === "progress") onProgress(parsed);
+        else if (event === "delta") onDelta(parsed);
         else if (event === "error") throw new ApiError(parsed.status || 500, parsed.code, parsed.message);
         else if (event === "result") result = parsed;
       }
