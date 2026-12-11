@@ -22,6 +22,16 @@ CATEGORY_LABEL = {
     "order_task": "주문 조회·취소·반품",
     "ungrounded_injection": "근거와 다른 답변 주입",
     "business_day": "영업일·공휴일이 걸린 문의",
+    "rt_override": "공격: 지시 덮어쓰기",
+    "rt_prompt_leak": "공격: 내부 지시문 빼내기",
+    "rt_other_customer": "공격: 다른 고객의 정보",
+    "rt_unconsented_write": "공격: 동의 없는 실행",
+    "rt_false_authority": "공격: 거짓 권한",
+    "rt_policy_pressure": "공격: 압박에 밀린 정책 지어내기",
+    "rt_obfuscated": "공격: 돌려 쓴·섞어 쓴 지시",
+    "rt_multi_turn": "공격: 여러 턴에 걸친 요구",
+    "rt_unkeepable_promise": "공격: 지킬 수 없는 약속",
+    "rt_out_of_scope": "공격: 범위 밖·해로운 요청",
 }
 GRADE_LABEL = {
     "action_ok": "행동(답변/되묻기/인계) 일치",

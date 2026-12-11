@@ -13,7 +13,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -125,6 +124,11 @@ def ensure_visible(service: SupportService, viewer: Viewer, conversation_id: str
     conv = service.repo.get_conversation(conversation_id)
     if conv is None or not can_open(viewer, conv):
         raise not_found
+    # 상담원·관리자가 남이 만든 대화를 열면 감사 기록에 남긴다. 화면이 몇 초마다 다시 읽으므로 한 시간에 한 번만 적는다.
+    if viewer.is_staff and conv["source"] != "recorded" and conv.get("owner_key") != viewer.owner_key:
+        since = (datetime.now(tz=UTC) - timedelta(hours=1)).isoformat(timespec="milliseconds")
+        if not service.repo.audited_since(actor_id=viewer.account_id, action="conversation.viewed", target=conversation_id, since=since):
+            audit(service, viewer, "conversation.viewed", conversation_id)
     return conv
 
 
@@ -263,7 +267,7 @@ async def _create_customer_account(
     account = service.repo.create_account(
         account_id=accounts.new_account_id(),
         username=username,
-        password_hash=await asyncio.to_thread(accounts.hash_password, password),
+        password_hash=await accounts.hash_password_async(password),
         role="customer",
         display_name=customer["name"],
         customer_id=customer["customer_id"],
@@ -322,7 +326,7 @@ async def login(body: LoginBody, request: Request, response: Response, service: 
     account = service.repo.account_by_username(username, with_hash=True)
     # 없는 아이디여도 해시 계산을 한 번 해서, 걸리는 시간으로 아이디가 있는지 알 수 없게 한다.
     stored = account["password_hash"] if account is not None else accounts.dummy_hash()
-    matches = await asyncio.to_thread(accounts.verify_password, body.password, stored)
+    matches = await accounts.verify_password_async(body.password, stored)
     if account is None or not matches or account["disabled"]:
         service.audit(actor_id=account["id"] if account else None, actor=username[:32], role="-", action="auth.login_failed")
         raise ServiceError(401, "wrong_credentials", "아이디 또는 비밀번호가 맞지 않습니다.")
@@ -349,12 +353,12 @@ async def change_password(
     if service.repo.hit_rate(f"login:{client_key(request)}") > LOGIN_ATTEMPTS_PER_HOUR:
         raise ServiceError(429, "too_many_attempts", "시도가 많습니다. 한 시간 뒤에 다시 해 주세요.")
     stored = service.repo.password_hash(viewer.account_id) or accounts.dummy_hash()
-    if not await asyncio.to_thread(accounts.verify_password, body.current_password, stored):
+    if not await accounts.verify_password_async(body.current_password, stored):
         raise ServiceError(401, "wrong_credentials", "지금 비밀번호가 맞지 않습니다.")
     problem = accounts.password_problem(body.new_password, username=viewer.username)
     if problem:
         raise ServiceError(422, "invalid_credentials_format", problem)
-    service.repo.update_account(viewer.account_id, password_hash=await asyncio.to_thread(accounts.hash_password, body.new_password))
+    service.repo.update_account(viewer.account_id, password_hash=await accounts.hash_password_async(body.new_password))
     ended = service.repo.delete_sessions_for(viewer.account_id, keep=viewer.session)
     audit(service, viewer, "account.password_changed", viewer.username, {"sessions_ended": ended})
     return {"changed": True, "sessions_ended": ended}
@@ -417,7 +421,7 @@ async def create_account(
     account = service.repo.create_account(
         account_id=accounts.new_account_id(),
         username=username,
-        password_hash=await asyncio.to_thread(accounts.hash_password, body.password),
+        password_hash=await accounts.hash_password_async(body.password),
         role=body.role,
         display_name=body.display_name.strip() or (customer["name"] if customer else username),
         customer_id=customer["customer_id"] if customer else None,
@@ -454,7 +458,7 @@ async def update_account(
         problem = accounts.password_problem(body.password, username=account["username"])
         if problem:
             raise ServiceError(422, "invalid_credentials_format", problem)
-        fields["password_hash"] = await asyncio.to_thread(accounts.hash_password, body.password)
+        fields["password_hash"] = await accounts.hash_password_async(body.password)
     if fields:
         service.repo.update_account(account_id, **fields)
         ended = 0

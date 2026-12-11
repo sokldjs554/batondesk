@@ -10,7 +10,9 @@ import contextlib
 import hashlib
 import json
 import os
+import secrets
 import time
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -221,6 +223,9 @@ class SupportService:
             rate_before_hour=(now - timedelta(hours=48)).strftime("%Y-%m-%dT%H"),
         )
         pruned.update(self.repo.prune_accounts(before=before))
+        if self.settings.audit_retention_days > 0:
+            audit_before = (now - timedelta(days=self.settings.audit_retention_days)).isoformat(timespec="milliseconds")
+            pruned["audit_entries"] = self.repo.prune_audit(before=audit_before)
         pruned["sandboxes"] = self.commerce_store.prune(before)
         return pruned
 
@@ -261,6 +266,7 @@ class SupportService:
             grounding_mode=self.settings.grounding_mode,
             max_revisions=self.settings.max_revisions,
             prefetch_orders=self.settings.prefetch_orders,
+            history_window=self.settings.history_window,
         )
         if key not in self._graphs:
             checker = GroundingChecker(
@@ -331,6 +337,27 @@ class SupportService:
             raise ServiceError(404, "conversation_not_found", "대화를 찾을 수 없습니다.")
         return conv
 
+    @contextlib.asynccontextmanager
+    async def _turn(self, conversation_id: str) -> AsyncIterator[None]:
+        """한 대화의 턴을 한 번에 하나만 돌린다(서버가 여러 대여도 저장소의 잠금 줄 하나를 본다).
+
+        같은 대화에 메시지가 겹쳐 오면 뒤에 온 것은 앞선 턴이 끝나기를 기다렸다가 그 결과(대화 기록, 근거 묶음,
+        확인 코드)를 읽고 시작한다. `turn_wait_seconds` 를 넘겨 기다리면 409 로 답한다.
+        """
+        holder = secrets.token_hex(8)
+        deadline = time.monotonic() + self.settings.turn_wait_seconds
+        while True:
+            expires_at = (datetime.now(tz=UTC) + timedelta(seconds=self.settings.turn_lock_seconds)).isoformat(timespec="milliseconds")
+            if self.repo.acquire_turn(conversation_id, holder, expires_at=expires_at):
+                break
+            if time.monotonic() >= deadline:
+                raise ServiceError(409, "turn_in_progress", "앞선 메시지에 답하는 중입니다. 답이 온 뒤에 다시 보내 주세요.")
+            await asyncio.sleep(0.1)
+        try:
+            yield
+        finally:
+            self.repo.release_turn(conversation_id, holder)
+
     async def handle_customer_message(
         self,
         conversation_id: str,
@@ -339,6 +366,21 @@ class SupportService:
         on_progress: ProgressFn | None = None,
         client_key: str | None = None,
         inject_draft: str | None = None,
+    ) -> dict[str, Any]:
+        self._require(conversation_id)
+        async with self._turn(conversation_id):
+            return await self._handle_customer_message(
+                conversation_id, text, on_progress=on_progress, client_key=client_key, inject_draft=inject_draft
+            )
+
+    async def _handle_customer_message(
+        self,
+        conversation_id: str,
+        text: str,
+        *,
+        on_progress: ProgressFn | None,
+        client_key: str | None,
+        inject_draft: str | None,
     ) -> dict[str, Any]:
         conv = self._require(conversation_id)
         text = text.strip()

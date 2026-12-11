@@ -205,6 +205,16 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log (ts)
 """
 
+# 한 대화의 턴을 한 번에 하나만 돌리기 위한 표. 줄이 있으면 그 대화는 누군가 답을 만드는 중이다.
+# 서버가 죽어 줄이 남아도 expires_at 이 지나면 다음 요청이 가져간다.
+TURN_LOCKS = """
+CREATE TABLE IF NOT EXISTS turn_locks (
+    conversation_id TEXT PRIMARY KEY,
+    holder TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+)
+"""
+
 # 1 은 버전 관리를 넣기 전부터 있던 스키마다. IF NOT EXISTS 라서, 버전 표 없이 만들어진 SQLite 파일에도 그대로 얹힌다.
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "baseline", BASELINE),
@@ -213,6 +223,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(4, "review_marks", REVIEW_MARKS),
     Migration(5, "commerce_sandboxes", COMMERCE_SANDBOXES),
     Migration(6, "accounts", ACCOUNTS),
+    Migration(7, "turn_locks", TURN_LOCKS),
 )
 
 SCHEMA_VERSION = MIGRATIONS[-1].version

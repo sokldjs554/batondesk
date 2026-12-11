@@ -1,0 +1,50 @@
+# 공개 데모가 응답하는지 주기적으로 본다. 응답하지 않으면 이 실행이 실패하고, GitHub 가 저장소 소유자에게 메일로 알린다.
+#
+# 무료 인스턴스는 15분 동안 요청이 없으면 잠들어 첫 접속에 1분쯤 걸린다. 사람이 열어 볼 만한 시간대(한국 시간 08~24시)에는
+# 몇 분마다 /healthz 를 불러 깨어 있게 하고, 그 밖의 시간에는 재운다(무료 인스턴스의 월 사용 시간 안에 머문다).
+# /healthz 는 저장소를 건드리지 않으므로 Postgres 는 평소대로 쉰다. 하루 한 번은 /v1/release 로 모델 호출이 켜져 있는지도 본다.
+name: uptime
+
+on:
+  schedule:
+    - cron: "*/7 23 * * *" # 한국 시간 08시대
+    - cron: "*/7 0-14 * * *" # 한국 시간 09~23시
+    - cron: "3 3 * * *" # 한국 시간 12:03, 배포 정보까지 확인
+  workflow_dispatch:
+
+concurrency:
+  group: uptime
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      PUBLIC_DEMO_URL: ${{ vars.PUBLIC_DEMO_URL || 'https://batondesk.onrender.com' }}
+    steps:
+      - name: 응답 확인 (잠들어 있으면 깨어날 때까지 기다린다)
+        run: |
+          base="${PUBLIC_DEMO_URL%/}"
+          for attempt in 1 2 3 4; do
+            code=$(curl -sS -m 90 -o /dev/null -w "%{http_code} %{time_total}" "$base/healthz" || true)
+            echo "시도 $attempt: $code"
+            [ "${code%% *}" = "200" ] && exit 0
+            sleep 15
+          done
+          echo "### 공개 데모가 응답하지 않습니다: $base (마지막 응답 $code)" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - name: 배포 정보 확인 (하루 한 번, 수동 실행)
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '3 3 * * *'
+        run: |
+          curl -fsS -m 60 "${PUBLIC_DEMO_URL%/}/v1/release" -o release.json
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          release = json.load(open("release.json"))
+          engine, store = release["engine"], release["store"]
+          print(f"커밋 {str(release['git_sha'])[:8]} · 엔진 {engine['engine']} · 저장소 {store['kind']}")
+          if engine["engine"] != "live":
+              sys.exit("모델 호출이 꺼져 있습니다(키 또는 잔액을 확인해 주세요).")
+          PY

@@ -13,9 +13,11 @@ from batondesk.agent.graph import (
     TurnConfig,
     TurnInput,
     build_agent_graph,
+    history_digest,
     judge_mode,
     retrieval_queries,
     run_turn,
+    split_history,
     strip_evidence_labels,
 )
 from batondesk.agent.protocol import AgentOutput
@@ -465,6 +467,22 @@ def test_strip_evidence_labels(message: str, cleaned: str, removed: list[str]) -
     assert strip_evidence_labels(message) == (cleaned, removed)
 
 
+@pytest.mark.parametrize(
+    ("message", "customer_said", "cleaned"),
+    [
+        ("K2에 따르면 반품은 7일 이내에 신청할 수 있습니다.", "", "반품은 7일 이내에 신청할 수 있습니다."),
+        ("근거 T1, K3 기준으로 환불 금액은 83,000원입니다.", "", "환불 금액은 83,000원입니다."),
+        ("K2 등산화는 교환할 수 있습니다.", "", "K2 등산화는 교환할 수 있습니다."),
+        ("김하늘(C-1001) 고객님, 주문을 확인했습니다.", "", "김하늘 고객님, 주문을 확인했습니다."),
+        ("고객번호 C-1001로 조회한 주문은 2건입니다.", "", "조회한 주문은 2건입니다."),
+        ("고객번호는 C-1001입니다.", "제 고객번호가 뭐예요?", "고객번호는 C-1001입니다."),
+        ("주문번호 BM-24011은 배송 중입니다.", "", "주문번호 BM-24011은 배송 중입니다."),
+    ],
+)
+def test_bare_evidence_references_and_customer_ids_are_removed(message: str, customer_said: str, cleaned: str) -> None:
+    assert strip_evidence_labels(message, customer_said=customer_said)[0] == cleaned
+
+
 async def test_evidence_labels_do_not_reach_the_customer_or_the_checker(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
     """모델이 글에 적은 근거 번호는 지우고 보낸다. 근거 검사도 지운 글을 본다(사용자 평가 질문 재전송, 2026-12-05)."""
     llm.push(fake_respond(agent_payload("교환 대신 환불로 진행됩니다(K2).", citations=["K2"])), fake_final(SUPPORTED))
@@ -588,3 +606,31 @@ async def test_turn_fetches_query_vectors_before_the_dense_search(run, llm: Queu
     assert vectors.warmed == [[question]]
     retrieved = [hit["chunk_id"] for hit in result.steps[0]["hits"]]
     assert retrieved.index(lexical[-1]) < 4
+
+
+def test_long_history_keeps_recent_messages_and_shortens_the_rest() -> None:
+    history = []
+    for n in range(1, 13):
+        history.append(HistoryItem("customer", f"질문 {n} " + "가" * 200))
+        history.append(HistoryItem("ai", f"답 {n}"))
+    older, recent = split_history(history, 16)
+    assert len(older) == 8 and len(recent) == 16 and recent[0].role == "customer" and recent[0].text.startswith("질문 5 ")
+    digest = history_digest(older)
+    assert "고객: 질문 1 " in digest and "AI: 답 4" in digest and "질문 5" not in digest
+    assert all(len(line) <= 130 for line in digest.splitlines()[2:-1]), "긴 글은 앞머리만 남긴다"
+    # 창이 AI 메시지에서 시작하게 되면 다음 고객 메시지까지 앞부분으로 넘긴다.
+    older, recent = split_history(history, 15)
+    assert recent[0].role == "customer" and len(recent) == 14
+    assert split_history(history[:10], 16) == ([], history[:10])
+
+
+async def test_the_model_gets_a_digest_of_old_turns_and_the_recent_ones_verbatim(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]
+    history = []
+    for n in range(1, 11):
+        history += [HistoryItem("customer", f"{n}번째 질문입니다"), HistoryItem("ai", f"{n}번째 답입니다")]
+    llm.push(fake_respond(agent_payload("무엇을 도와드릴까요?", action="ask")))
+    await run("하나 더 물어볼게요", history=history)
+    messages = llm.requests[0].messages
+    assert messages[0]["role"] == "user" and str(messages[0]["content"]).startswith("<앞선_대화>")
+    assert "고객: 1번째 질문입니다" in str(messages[0]["content"]) and "AI: 2번째 답입니다" in str(messages[0]["content"])
+    assert "3번째 질문입니다" in str(messages[1]["content"]) and len(messages) == 1 + 16 + 1

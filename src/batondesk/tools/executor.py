@@ -23,9 +23,11 @@ from batondesk.agent.evidence import Evidence, EvidencePool
 from batondesk.kb.models import Chunk, SearchHit
 from batondesk.kb.retriever import KnowledgeBase
 from batondesk.tools.client import CallOutcome, CommerceClient
+from batondesk.tools.consent import customer_agrees
 from batondesk.tools.specs import PHOTO_REQUIRED_REASONS, RETURN_REASONS, TOOL_NAMES
 
 _ORDER_ID_RE = re.compile(r"^BM-\d{5}$")
+_ITEM_ID_RE = re.compile(r"I-[0-9]{1,3}")
 
 
 @dataclass
@@ -51,6 +53,7 @@ class ToolContext:
     pool: EvidencePool
     pending: dict[str, PendingAction] = field(default_factory=dict)
     retrieval_k: int = 5
+    customer_text: str | None = None  # 이번 턴의 고객 메시지. 쓰기 실행 전에 동의 표현을 본다(None 이면 보지 않음)
 
 
 @dataclass
@@ -101,8 +104,11 @@ class ToolExecutor:
         if result.is_error and not result.evidence_ids:
             # 실패한 호출도 근거 묶음에 남긴다. 에이전트는 이 오류 문구를 보고 답을 쓰는데("주문번호 형식이 아닙니다",
             # "주문 시스템이 응답하지 않습니다"), 근거 판정기가 그것을 못 보면 맞는 안내를 근거 없음으로 막는다.
+            # 근거의 제목에는 형식을 확인한 주문번호만 적는다. 거부된 호출의 나머지 인자는 모델이 쓴 글 그대로라, 근거에
+            # 넣으면 그 글의 숫자·문장이 주문 시스템이 준 근거처럼 규칙 대조·판정 모델·상담원 화면에 섞인다.
+            # 실행 기록(trace)에는 받은 인자를 그대로 둔다.
             body = json.loads(result.content)
-            ev = ctx.pool.add_tool_result(name, result.args, body, ctx.turn_seq, result.status)
+            ev = ctx.pool.add_tool_result(name, _checked_args(result.args), body, ctx.turn_seq, result.status)
             result.evidence_ids = [ev.id]
             result.content = json.dumps({"evidence_id": ev.id, **body}, ensure_ascii=False)
         return result
@@ -253,8 +259,11 @@ class ToolExecutor:
         reason = str(args.get("reason", "")).strip()
         if order_id is None:
             return self._invalid("check_return", args, "주문번호 형식이 아닙니다. 형식: BM-숫자5자리", started)
-        if reason not in RETURN_REASONS or not item_id:
-            return self._invalid("check_return", args, f"item_id 와 reason({', '.join(RETURN_REASONS)})이 필요합니다.", started)
+        # item_id 는 주문 시스템이 결과에 그대로 되돌려 주므로 형식이 맞는 값만 보낸다(되돌아온 글은 근거가 된다).
+        if reason not in RETURN_REASONS or not _ITEM_ID_RE.fullmatch(item_id):
+            return self._invalid(
+                "check_return", args, f"item_id(형식: I-숫자, 예: I-1)와 reason({', '.join(RETURN_REASONS)})이 필요합니다.", started
+            )
         clean = {"order_id": order_id, "item_id": item_id, "reason": reason}
         outcome = await self.commerce.call(
             "POST",
@@ -296,6 +305,13 @@ class ToolExecutor:
                 "execute_confirmed_action",
                 clean,
                 "이 코드는 방금 발급되었습니다. 고객에게 내용을 안내하고 고객의 동의 메시지를 받은 다음 턴에 실행할 수 있습니다.",
+                started,
+            )
+        if ctx.customer_text is not None and not customer_agrees(ctx.customer_text):
+            return self._denied(
+                "execute_confirmed_action",
+                clean,
+                "고객의 이번 메시지에서 동의를 확인하지 못했습니다. 실행하지 않았습니다. 처리 내용을 다시 안내하고 진행할지 물어보세요.",
                 started,
             )
         if pending.action == "return" and pending.reason in PHOTO_REQUIRED_REASONS:
@@ -366,3 +382,8 @@ def _ms(started: float) -> float:
 def _norm_order_id(value: Any) -> str | None:
     text = str(value or "").strip().upper().replace(" ", "")
     return text if _ORDER_ID_RE.match(text) else None
+
+
+def _checked_args(args: dict[str, Any]) -> dict[str, Any]:
+    order_id = _norm_order_id(args.get("order_id"))
+    return {"order_id": order_id} if order_id else {}

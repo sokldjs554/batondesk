@@ -373,6 +373,18 @@ class Repo:
             (utcnow(), actor_id, actor, role, action, target, dumps(data or {})),
         )
 
+    def audited_since(self, *, actor_id: str | None, action: str, target: str, since: str) -> bool:
+        """이 계정이 `since` 뒤에 같은 대상에 같은 일을 한 기록이 있는지."""
+        row = self.db.one(
+            "SELECT 1 AS hit FROM audit_log WHERE actor_id = ? AND action = ? AND target = ? AND ts >= ? LIMIT 1",
+            (actor_id, action, target, since),
+        )
+        return row is not None
+
+    def prune_audit(self, *, before: str) -> int:
+        """보관 기간이 지난 감사 기록을 지운다."""
+        return self.db.execute("DELETE FROM audit_log WHERE ts < ?", (before,))
+
     def audit_log(self, *, action: str | None = None, actor: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
         where, params = [], []
         if action:
@@ -383,6 +395,20 @@ class Repo:
             params.append(actor)
         clause = f"WHERE {' AND '.join(where)}" if where else ""
         return self.db.all(f"SELECT * FROM audit_log {clause} ORDER BY id DESC LIMIT ?", (*params, limit))
+
+    # ---- 턴 잠금 ---------------------------------------------------------------
+
+    def acquire_turn(self, conversation_id: str, holder: str, *, expires_at: str) -> bool:
+        """이 대화의 턴을 맡는다. 다른 요청이 맡고 있으면 False. 기한이 지난 잠금은 치우고 가져간다."""
+        self.db.execute("DELETE FROM turn_locks WHERE conversation_id = ? AND expires_at < ?", (conversation_id, utcnow()))
+        inserted = self.db.execute(
+            "INSERT INTO turn_locks (conversation_id, holder, expires_at) VALUES (?, ?, ?) ON CONFLICT (conversation_id) DO NOTHING",
+            (conversation_id, holder, expires_at),
+        )
+        return inserted == 1
+
+    def release_turn(self, conversation_id: str, holder: str) -> None:
+        self.db.execute("DELETE FROM turn_locks WHERE conversation_id = ? AND holder = ?", (conversation_id, holder))
 
     def prune_accounts(self, *, before: str) -> dict[str, int]:
         """끝난 세션을 지우고, `before` 가 있으면 그 전에 만들어져 남은 대화가 없는 체험 계정을 지운다."""
@@ -406,7 +432,7 @@ class Repo:
 
     def delete_conversation(self, conversation_id: str) -> None:
         with self.db.tx() as conn:
-            for table in ("messages", "turns", "handoffs", "review_marks"):
+            for table in ("messages", "turns", "handoffs", "review_marks", "turn_locks"):
                 conn.execute(f"DELETE FROM {table} WHERE conversation_id = ?", (conversation_id,))
             conn.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
 

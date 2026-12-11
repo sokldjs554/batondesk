@@ -348,6 +348,7 @@ def test_staff_actions_carry_the_account_name_and_land_in_the_audit_log(client: 
         entries = client.get("/v1/audit?actor=minji").json()["entries"]
         assert [(e["action"], e["target"], e["role"]) for e in reversed(entries)] == [
             ("auth.login", None, "agent"),
+            ("conversation.viewed", cid, "agent"),
             ("handoff.claimed", hid, "agent"),
             ("handoff.replied", hid, "agent"),
             ("handoff.resolved", hid, "agent"),
@@ -541,3 +542,32 @@ async def test_old_trial_accounts_without_conversations_are_pruned(service: Supp
     assert service.repo.get_account(idle) is None and service.repo.session_account("h-idle") is None
     assert service.repo.get_account(busy) and service.repo.get_account(member) and service.repo.get_account(returning)
     assert service.repo.session_account("h-back") is not None
+
+
+def test_staff_opening_a_customers_conversation_is_audited_once_an_hour(client: TestClient) -> None:
+    cid = start_conversation(client)
+    assert client.get(f"/v1/conversations/{cid}").status_code == 200
+    with browser(client):
+        _admin(client)
+        for _ in range(3):
+            assert client.get(f"/v1/conversations/{cid}").status_code == 200
+        viewed = client.get("/v1/audit?action=conversation.viewed").json()["entries"]
+        assert [(e["actor"], e["target"]) for e in viewed] == [("admin", cid)], (
+            "고객 자신이 연 것은 적지 않고, 관리자가 연 것은 한 번만 적는다"
+        )
+
+        service = _service(client)
+        service.db.execute("UPDATE audit_log SET ts = ? WHERE action = 'conversation.viewed'", ("2026-01-01T00:00:00.000+00:00",))
+        client.get(f"/v1/conversations/{cid}")
+        assert len(client.get("/v1/audit?action=conversation.viewed").json()["entries"]) == 2
+
+
+async def test_audit_entries_older_than_the_retention_are_pruned(service: SupportService) -> None:
+    service.audit(actor_id="a1", actor="old", role="admin", action="auth.login")
+    service.audit(actor_id="a1", actor="new", role="admin", action="auth.login")
+    service.db.execute("UPDATE audit_log SET ts = ? WHERE actor = 'old'", ("2020-01-01T00:00:00.000+00:00",))
+    assert service.prune_old()["audit_entries"] == 1
+    assert [e["actor"] for e in service.repo.audit_log()] == ["new"]
+    service.settings.audit_retention_days = 0
+    service.db.execute("UPDATE audit_log SET ts = ?", ("2020-01-01T00:00:00.000+00:00",))
+    assert "audit_entries" not in service.prune_old() and len(service.repo.audit_log()) == 1

@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     # 이 날수보다 오래 바뀌지 않은 대화를 시작할 때 지운다(저장된 예시 기록은 빼고). 0 이면 지우지 않는다.
     retention_days: int = 30
+    # 감사 기록을 두는 날수. 0 이면 지우지 않는다.
+    audit_retention_days: int = 365
     # data/recordings 의 저장된 상담 기록(실제 모델로 만든 데모 대화)을 시작할 때 싣는다. 빈 화면 점검용으로 끌 수 있다.
     load_recordings: bool = True
 
@@ -73,7 +75,13 @@ class Settings(BaseSettings):
 
     # 공개 데모 보호
     daily_usd_cap: float = Field(default=1.5, description="하루 모델 호출 추정 비용 상한(USD). 넘으면 live 대화를 막는다.")
-    max_customer_turns: int = 16
+    max_customer_turns: int = 40
+    # 모델에게 그대로 넘기는 최근 메시지 수(고객·AI·상담원 합쳐서). 그보다 앞선 메시지는 한 줄씩으로 줄여 넘긴다.
+    history_window: int = 16
+    # 같은 대화에 메시지가 겹쳐 오면 앞선 턴이 끝나기를 이만큼 기다린다. 넘으면 409 로 답한다.
+    turn_wait_seconds: float = 30.0
+    # 턴을 맡은 서버가 죽었을 때 잠금이 풀리기까지의 시간
+    turn_lock_seconds: float = 180.0
     max_message_chars: int = 600
     rate_limit_per_hour: int = 40
     # 처음 뜰 때 만들어 두는 관리자 계정. 비밀번호를 비우면 이 계정은 꺼진다. 값을 바꾸면 계정의 비밀번호가 바뀌고 세션이 끊긴다.

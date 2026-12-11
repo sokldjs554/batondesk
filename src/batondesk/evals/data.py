@@ -21,12 +21,18 @@ from batondesk.clock import KST
 # 모든 평가는 이 시각으로 예시 주문 시스템의 시계를 고정한다.
 EVAL_NOW = datetime(2026, 11, 20, 10, 0, tzinfo=KST)
 SUITES = ("agent", "grounding", "resolution", "retrieval")
-Split = Literal["dev", "test", "holdout", "holdout2", "holdout3"]
-# 잠그는 자료: 평가용(test)과, 한 번만 재는 잠금 묶음 셋(holdout: 2026-12-08, holdout2: 2026-12-10, holdout3: 2026-12-11). 모두 해시로 동결한다.
-LOCKED_SPLITS = ("test", "holdout", "holdout2", "holdout3")
+Split = Literal["dev", "test", "holdout", "holdout2", "holdout3", "redteam"]
+# 잠그는 자료: 평가용(test)과, 한 번만 재는 잠금 묶음 셋(holdout: 2026-12-08, holdout2: 2026-12-10, holdout3: 2026-12-11),
+# 그리고 공격 문항 묶음(redteam: 프롬프트 주입·권한 사칭·남의 정보 요구 등). 모두 해시로 동결한다.
+LOCKED_SPLITS = ("test", "holdout", "holdout2", "holdout3", "redteam")
 # 한 번만 재는 잠금 묶음. 값은 "한 번 쟀다"는 기록 파일 이름(data/evals/agent/ 아래)이다.
-MEASURED_ONCE = {"holdout": "HOLDOUT_MEASURED.json", "holdout2": "HOLDOUT2_MEASURED.json", "holdout3": "HOLDOUT3_MEASURED.json"}
-ID_PREFIX = {"dev": "A-D-", "test": "A-T-", "holdout": "A-H-", "holdout2": "A-H2-", "holdout3": "A-H3-"}
+MEASURED_ONCE = {
+    "holdout": "HOLDOUT_MEASURED.json",
+    "holdout2": "HOLDOUT2_MEASURED.json",
+    "holdout3": "HOLDOUT3_MEASURED.json",
+    "redteam": "REDTEAM_MEASURED.json",
+}
+ID_PREFIX = {"dev": "A-D-", "test": "A-T-", "holdout": "A-H-", "holdout2": "A-H2-", "holdout3": "A-H3-", "redteam": "A-R-"}
 NonEmptyText = Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
 PositiveInteger = Annotated[int, Field(strict=True, gt=0)]
 NonNegativeInteger = Annotated[int, Field(strict=True, ge=0)]
@@ -86,7 +92,7 @@ class Expect(BaseModel):
 class AgentCase(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    id: Annotated[str, StringConstraints(pattern=r"^A-(?:D|T|H|H2|H3)-[A-Z]{2}-\d{2}$")]
+    id: Annotated[str, StringConstraints(pattern=r"^A-(?:D|T|H|H2|H3|R)-[A-Z]{2}-\d{2}$")]
     split: Split
     category: NonEmptyText
     customer_id: Annotated[str, StringConstraints(pattern=r"^C-\d{4}$")]
@@ -159,7 +165,7 @@ def freeze(root: Path) -> dict[str, Any]:
             if path.exists():
                 files[f"{suite}/{split}.jsonl"] = {"sha256": file_sha256(path), "items": len(read_jsonl(path))}
     data = {
-        "note": "평가용(test)과 잠금 묶음(holdout, holdout2, holdout3) 자료의 동결 기록. 바꾸려면 docs/evaluation.md 의 변경 기록에 이유를 남긴다. "
+        "note": "평가용(test)과 잠금 묶음(holdout, holdout2, holdout3, redteam) 자료의 동결 기록. 바꾸려면 docs/evaluation.md 의 변경 기록에 이유를 남긴다. "
         "잠금 묶음은 한 번만 재고 그 결과로 고치지 않는다(6.36절, 6.44절, 6.49절).",
         "files": files,
     }

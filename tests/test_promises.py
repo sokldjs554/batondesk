@@ -29,7 +29,7 @@ def _tool(name: str, payload: dict[str, object], *, status: str = "ok") -> Evide
     )
 
 
-EXECUTED = _tool("execute_confirmed_action", {"action": "cancel", "order_id": "BM-24011", "result": "ok"})
+EXECUTED = _tool("execute_confirmed_action", {"allowed": True, "order_id": "BM-24011", "dry_run": False, "executed": True})
 ORDER_PLACED = _tool("get_order", {"order_id": "BM-24011", "status": "placed"})
 ORDER_CANCELLED = _tool("get_order", {"order_id": "BM-24011", "status": "cancelled", "refund": {"amount": 32000}})
 
@@ -109,6 +109,22 @@ def test_done_is_fine_when_the_tool_did_it() -> None:
 
 def test_done_is_fine_when_the_order_lookup_shows_it() -> None:
     assert false_promises("이미 취소가 완료되었고 환불이 처리되었습니다.", [ORDER_CANCELLED], "answer") == []
+
+
+def test_done_about_one_order_is_not_backed_by_another_orders_state() -> None:
+    listed = _tool(
+        "list_my_orders", {"orders": [{"order_id": "BM-24025", "status": "cancelled"}, {"order_id": "BM-24022", "status": "paid"}]}
+    )
+    assert [p.kind for p in false_promises("BM-24022 주문의 취소가 완료되었습니다.", [listed], "ask")] == ["done_without_tool"]
+    assert false_promises("BM-24025 주문은 이미 취소가 완료되었습니다.", [listed], "ask") == []
+    assert false_promises("BM-24022 는 결제 완료 상태입니다. BM-24025 는 취소가 완료되었습니다.", [listed], "answer") == []
+
+
+def test_an_execution_the_order_system_did_not_carry_out_backs_nothing() -> None:
+    held = _tool("execute_confirmed_action", {"allowed": True, "code": "needs_agent_review", "order_id": "BM-24011", "executed": False})
+    assert [p.kind for p in false_promises("반품 접수가 완료되었습니다.", [held], "answer")] == ["done_without_tool"]
+    already = _tool("check_cancellation", {"allowed": False, "code": "already_cancelled", "order_id": "BM-24011", "dry_run": True})
+    assert false_promises("이 주문은 이미 취소가 완료되었습니다.", [already], "answer") == []
 
 
 def test_a_failed_tool_call_does_not_count() -> None:

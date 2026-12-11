@@ -8,12 +8,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import functools
 import hashlib
 import hmac
 import re
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 Role = Literal["customer", "agent", "admin"]
@@ -86,6 +88,19 @@ def verify_password(password: str, stored: str) -> bool:
     except ValueError:
         return False
     return hmac.compare_digest(given, expected)
+
+
+# scrypt 한 번이 메모리 16MB 쯤을 쓴다. 요청마다 다른 스레드에서 돌리면 스레드마다 그만큼을 쥐고 놓지 않아
+# (동시 가입 20건에 상주 메모리 +110MB) 작은 인스턴스의 한도를 넘긴다. 해시는 전용 스레드 하나에서 차례로 돌린다.
+_HASHER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="scrypt")
+
+
+async def hash_password_async(password: str) -> str:
+    return await asyncio.get_running_loop().run_in_executor(_HASHER, hash_password, password)
+
+
+async def verify_password_async(password: str, stored: str) -> bool:
+    return await asyncio.get_running_loop().run_in_executor(_HASHER, verify_password, password, stored)
 
 
 @functools.cache

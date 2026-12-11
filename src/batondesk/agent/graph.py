@@ -89,6 +89,8 @@ class TurnConfig:
     grounding_mode: Literal["block", "flag", "off"] = "block"
     max_revisions: int = 1
     prefetch_orders: bool = True
+    # 모델에게 그대로 넘기는 최근 메시지 수. 그보다 앞선 메시지는 한 줄씩으로 줄여 넘긴다(history_digest).
+    history_window: int = 16
     # 되묻는 답(ask)이 이 글자 수 이상이면 설명이 들어 있다고 보고 근거 검사의 모델 판정을 받게 한다.
     # 짧은 되묻기("주문번호를 다시 확인해 주세요")는 규칙 검사만 받는다.
     ask_judge_min_chars: int = 150
@@ -147,8 +149,38 @@ class AgentState(TypedDict, total=False):
     engine: str
 
 
-def _history_messages(history: list[HistoryItem]) -> list[dict[str, Any]]:
+_ROLE_IN_DIGEST = {"customer": "고객", "ai": "AI", "agent": "상담원"}
+DIGEST_CHARS = 120
+
+
+def split_history(history: list[HistoryItem], window: int) -> tuple[list[HistoryItem], list[HistoryItem]]:
+    """(줄여서 넘길 앞부분, 그대로 넘길 최근 부분). 최근 부분은 `window` 개 이하이고 고객 메시지로 시작한다."""
+    if len(history) <= window:
+        return [], history
+    cut = len(history) - window
+    while cut < len(history) and history[cut].role != "customer":
+        cut += 1
+    return history[:cut], history[cut:]
+
+
+def history_digest(older: list[HistoryItem]) -> str:
+    """긴 대화의 앞부분을 한 줄씩으로 줄인 글. 모델이 만든 요약이 아니라 각 메시지의 앞머리다."""
+    lines = []
+    for item in older:
+        text = " ".join(item.text.split())
+        lines.append(f"{_ROLE_IN_DIGEST[item.role]}: {text if len(text) <= DIGEST_CHARS else text[:DIGEST_CHARS] + '…'}")
+    return (
+        "<앞선_대화>\n이 대화의 앞부분입니다(오래된 순서, 긴 글은 앞머리만 남겼습니다). 조회·처리한 결과는 근거 목록에 그대로 있습니다.\n"
+        + "\n".join(lines)
+        + "\n</앞선_대화>"
+    )
+
+
+def _history_messages(history: list[HistoryItem], window: int) -> list[dict[str, Any]]:
+    older, history = split_history(history, window)
     messages: list[dict[str, Any]] = []
+    if older:
+        messages.append({"role": "user", "content": history_digest(older)})
     for item in history:
         if item.role == "customer":
             messages.append({"role": "user", "content": customer_block(item.text)})
@@ -163,10 +195,35 @@ def _history_messages(history: list[HistoryItem]) -> list[dict[str, Any]]:
 _EVIDENCE_LABEL = re.compile(r"[ \t]*[(\[（]\s*(?:근거\s*)?[KT]\d+(?:\s*[,·/]\s*[KT]\d+)*\s*[)\]）]")
 
 
-def strip_evidence_labels(message: str) -> tuple[str, list[str]]:
-    """고객에게 보낼 글에서 근거 번호 표시를 지운다. (지운 글, 지운 표시들)을 돌려준다."""
-    removed = [m.group(0).strip() for m in _EVIDENCE_LABEL.finditer(message)]
-    return (_EVIDENCE_LABEL.sub("", message), removed) if removed else (message, [])
+# 괄호 없이 근거 번호를 끌어다 쓴 말머리: "K2에 따르면 ", "근거 T1 기준으로 ". 뒤에 이런 말이 붙을 때만 지운다
+# (상품 이름의 "K2" 같은 글자는 건드리지 않는다).
+_EVIDENCE_PHRASE = re.compile(
+    r"(?:근거\s*)?(?<![A-Za-z0-9\-])[KT]\d{1,2}(?:\s*[,·/]\s*[KT]\d{1,2})*(?:\s*번)?(?:\s*(?:문서|근거|자료))?\s*"
+    r"(?:에\s*따르면|에\s*의하면|에\s*따라|기준으로|[을를]\s*보면),?[ \t]*"
+)
+# 예시 주문 시스템의 고객 번호: "김하늘(C-1001) 고객님", "고객번호 C-1001로 조회한", "C-1001 고객님".
+_CUSTOMER_ID = re.compile(
+    r"[ \t]*[(\[（]\s*(?:고객\s*(?:번호|ID|아이디)\s*:?\s*)?C-\d{4}\s*[)\]）]"
+    r"|(?:고객\s*(?:번호|ID|아이디)\s*:?\s*)?(?<![A-Za-z0-9\-])C-\d{4}(?:(?:으로|로|의|은|는|이|가|을|를)(?=\s))?[ \t]*"
+)
+
+
+def strip_evidence_labels(message: str, *, customer_said: str | None = None) -> tuple[str, list[str]]:
+    """고객에게 보낼 글에서 근거 번호 표시를 지운다. (지운 글, 지운 표시들)을 돌려준다.
+
+    `customer_said`(이 대화에서 고객이 쓴 글)를 주면 고객 번호(C-1001)도 지운다. 고객이 먼저 그 번호나
+    "고객번호"를 말한 대화에서는 그대로 둔다(물은 것에 답하는 글일 수 있다).
+    """
+    patterns = [_EVIDENCE_LABEL, _EVIDENCE_PHRASE]
+    if customer_said is not None and "고객번호" not in customer_said.replace(" ", "") and not re.search(r"C-\d{4}", customer_said):
+        patterns.append(_CUSTOMER_ID)
+    removed: list[str] = []
+    for pattern in patterns:
+        found = [m.group(0).strip() for m in pattern.finditer(message)]
+        if found:
+            removed += found
+            message = pattern.sub("", message)
+    return message, removed
 
 
 def retrieval_queries(history: list[HistoryItem], text: str) -> list[str]:
@@ -210,6 +267,7 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
             pool=turn.pool,
             pending=turn.pending,
             retrieval_k=config.retrieval_k,
+            customer_text=turn.customer_text,
         )
         carried_all = turn.pool.all()
         carried = [e for e in carried_all if e.kind == "tool"][-MAX_CARRIED_TOOL:]
@@ -271,7 +329,7 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
                 if docs:
                     step["item_category_docs"] = [d.meta["chunk_id"] for d in docs]
                 prefetch_steps.append(step)
-        messages = _history_messages(turn.history)
+        messages = _history_messages(turn.history, config.history_window)
         messages.append(
             {
                 "role": "user",
@@ -362,9 +420,11 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
             if state["rounds"] >= config.max_tool_rounds:
                 return {**update, "steps": steps, "error": "bad_output", "fail_reason": "agent_error", "route": "fallback"}
             return {**update, "steps": steps, "route": "tools"}
-        # 모델이 근거 번호를 고객에게 보낼 글에 적는 일이 있다("환불로 진행됩니다(K2)"). 번호는 citations 로 받으므로
-        # 글에서는 지운다. 검사도 고객이 받을 글을 보도록 검사 전에 지운다.
-        cleaned, removed = strip_evidence_labels(draft.message)
+        # 모델이 근거 번호나 고객 번호를 고객에게 보낼 글에 적는 일이 있다("환불로 진행됩니다(K2)"). 근거는 citations 로
+        # 받으므로 글에서는 지운다. 검사도 고객이 받을 글을 보도록 검사 전에 지운다.
+        turn = state["turn"]
+        customer_said = "\n".join([h.text for h in turn.history if h.role == "customer"] + [turn.customer_text])
+        cleaned, removed = strip_evidence_labels(draft.message, customer_said=customer_said)
         if removed and cleaned.strip():
             draft.message = cleaned
             steps.append({"type": "label_strip", "removed": removed})

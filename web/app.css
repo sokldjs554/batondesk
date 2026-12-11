@@ -1571,6 +1571,25 @@ button.source-chip.tool:hover {
   overscroll-behavior: contain;
 }
 
+/* 위로 올려 읽는 중에 새 메시지가 오면 대화 아래쪽에 띄우는 알림. 누르면 맨 아래로 간다. */
+.new-msg-pill {
+  align-self: center;
+  position: relative;
+  z-index: 2;
+  height: 40px;
+  margin: -52px 0 12px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(27, 26, 68, 0.25);
+}
+
 /* 빈 대화: 인사 아래에 바로 눌러 볼 문의를 둔다 */
 .starters {
   display: grid;

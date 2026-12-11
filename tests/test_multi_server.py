@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import secrets
 import socket
@@ -20,6 +21,7 @@ import httpx
 import pytest
 
 from batondesk import accounts
+from batondesk.llm.base import LLMRequest, LLMResponse
 from batondesk.llm.scripted import QueueLLM, agent_payload, fake_final, fake_respond, fake_response
 from batondesk.service import ServiceError, SupportService
 from batondesk.settings import REPO_ROOT, Settings
@@ -118,6 +120,99 @@ async def test_confirmation_code_issued_on_one_server_is_honoured_on_the_other(s
     assert [m["role"] for m in a.repo.messages(conv["id"])] == ["customer", "ai", "customer", "ai"]
     # 다른 방문자의 샌드박스는 그대로다.
     assert a.commerce_store.sandbox("visitor-2").orders["BM-24022"]["status"] == "paid"
+
+
+class GatedLLM(QueueLLM):
+    """첫 호출에서 멈춰 서서, 턴이 도는 중인 상태를 만들어 준다."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.entered = asyncio.Event()
+        self.gate = asyncio.Event()
+
+    async def complete(self, request: LLMRequest) -> LLMResponse:
+        self.entered.set()
+        await self.gate.wait()
+        return await super().complete(request)
+
+
+async def test_two_messages_for_one_conversation_run_one_after_the_other(open_store: Callable[[], Store], settings: Settings) -> None:
+    slow, other = GatedLLM(), QueueLLM()
+    a = SupportService(settings, llm=slow, db=open_store())
+    b = SupportService(settings, llm=other, db=open_store())
+    a.resolution_inline = b.resolution_inline = True
+    try:
+        conv = a.create_conversation("C-1002", sandbox_id=VISITOR)
+        slow.push(
+            fake_response(tool_calls=[("check_cancellation", {"order_id": "BM-24022"})]),
+            fake_respond(agent_payload("취소하면 74,000원이 환불됩니다. 취소할까요?", citations=["T1"])),
+            fake_final(SUPPORTED),
+            fake_final(PENDING),
+        )
+        first = asyncio.create_task(a.handle_customer_message(conv["id"], "BM-24022 주문 취소해 주세요"))
+        await slow.entered.wait()
+
+        # 앞선 턴이 모델을 기다리는 동안 같은 대화의 다음 메시지가 다른 서버로 온다.
+        other.push(
+            lambda request: fake_response(
+                tool_calls=[("execute_confirmed_action", {"confirmation_code": next(iter(b.repo.get_conversation(conv["id"])["pending"]))})]
+            ),
+            fake_respond(agent_payload("취소했습니다.", citations=["T1"])),
+            fake_final(SUPPORTED),
+            fake_final(RESOLVED),
+        )
+        second = asyncio.create_task(b.handle_customer_message(conv["id"], "네, 취소해 주세요"))
+        await asyncio.sleep(0.3)
+        # 기다리는 쪽은 아직 아무것도 적지 않았고 모델도 부르지 않았다.
+        assert not second.done() and other.requests == []
+        assert [m["role"] for m in b.repo.messages(conv["id"])] == ["customer"]
+
+        slow.gate.set()
+        assert (await first)["turn"]["outcome"] == "answered"
+        done = await second
+        assert done["turn"]["outcome"] == "answered" and done["conversation"]["turn_count"] == 2
+        # 뒤 턴은 앞 턴이 남긴 답과 확인 코드를 읽고 시작했다.
+        assert "취소할까요?" in str(other.requests[0].messages)
+        assert [(m["role"], m["text"][:6]) for m in a.repo.messages(conv["id"])] == [
+            ("customer", "BM-240"),
+            ("ai", "취소하면 7"),
+            ("customer", "네, 취소해"),
+            ("ai", "취소했습니다"),
+        ]
+        assert a.commerce_store.sandbox(VISITOR).audit == [{"action": "cancel", "order_id": "BM-24022", "refund": 74000}]
+    finally:
+        await a.aclose()
+        await b.aclose()
+
+
+async def test_waiting_for_a_running_turn_gives_up_with_409_and_a_dead_servers_lock_expires(
+    open_store: Callable[[], Store], settings: Settings
+) -> None:
+    settings.turn_wait_seconds = 0.3
+    slow, other = GatedLLM(), QueueLLM()
+    a = SupportService(settings, llm=slow, db=open_store())
+    b = SupportService(settings, llm=other, db=open_store())
+    a.resolution_inline = b.resolution_inline = True
+    try:
+        conv = a.create_conversation("C-1002", sandbox_id=VISITOR)
+        slow.push(fake_respond(agent_payload("무엇을 도와드릴까요?", action="ask")), fake_final(PENDING))
+        first = asyncio.create_task(a.handle_customer_message(conv["id"], "안녕하세요"))
+        await slow.entered.wait()
+        with pytest.raises(ServiceError) as refused:
+            await b.handle_customer_message(conv["id"], "저기요")
+        assert (refused.value.status_code, refused.value.code) == (409, "turn_in_progress")
+        assert [m["text"] for m in b.repo.messages(conv["id"])] == ["안녕하세요"]
+        slow.gate.set()
+        await first
+        assert b.db.all("SELECT * FROM turn_locks") == []
+
+        # 턴을 맡은 서버가 죽어 잠금이 남았다. 기한이 지나면 다음 메시지가 가져간다.
+        assert b.repo.acquire_turn(conv["id"], "dead-server", expires_at="2000-01-01T00:00:00.000+00:00")
+        other.push(fake_respond(agent_payload("네, 말씀해 주세요.", action="ask")), fake_final(PENDING))
+        assert (await b.handle_customer_message(conv["id"], "저기요"))["conversation"]["turn_count"] == 2
+    finally:
+        await a.aclose()
+        await b.aclose()
 
 
 async def test_order_system_api_shares_fault_and_reset_across_servers(servers: tuple[SupportService, SupportService]) -> None:

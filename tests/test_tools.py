@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from batondesk.agent.evidence import EvidencePool
 from batondesk.commerce.store import CommerceStore
+from batondesk.tools.consent import customer_agrees
 from batondesk.tools.executor import PendingAction, ToolContext, ToolExecutor
 from batondesk.tools.specs import TOOL_NAMES, tool_definitions
 
@@ -187,3 +190,36 @@ async def test_change_of_mind_return_still_gets_a_code(executor: ToolExecutor) -
     check = await executor.run("check_return", {"order_id": "BM-24021", "item_id": "I-1", "reason": "change_of_mind"}, ctx)
     data = json.loads(check.content)["result"]
     assert "confirmation_code" in data and "photo_required" not in data
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "네, 취소해 주세요.",
+        "좋아요, 그렇게 해 주세요.",
+        "네 맞아요, 취소 진행해 주세요.",
+        "응 해줘",
+        "취소요",
+        "그럼 취소할게요",
+        "넵",
+        "부탁드립니다",
+    ],
+)
+def test_consent_wording_is_recognised(text: str) -> None:
+    assert customer_agrees(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "아, 그럼 그냥 둘게요. 취소하지 마세요.",
+        "취소할 생각은 없어요.",
+        "내일까지 출고가 안 되면 그때 취소할게요.",
+        "배송비는 얼마였죠?",
+        "반품비가 생각보다 많이 빠지네요.",
+        "생각 좀 해 볼게요.",
+        "예정일이 언제예요?",
+    ],
+)
+def test_refusals_deferrals_and_other_questions_are_not_consent(text: str) -> None:
+    assert not customer_agrees(text)

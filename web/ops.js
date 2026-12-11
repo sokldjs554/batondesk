@@ -12,6 +12,7 @@ const TABS = [
 const ROLE_LABEL = { customer: "고객", agent: "상담원", admin: "관리자" };
 const AUDIT_LABEL = {
   "auth.login": "로그인",
+  "conversation.viewed": "대화 열람",
   "auth.login_failed": "로그인 실패",
   "auth.logout": "로그아웃",
   "account.created": "계정 만들기",
@@ -740,7 +741,7 @@ async function renderAccounts() {
       "section",
       { class: "panel box", id: "audit-panel" },
       el("h3", { text: "감사 기록" }),
-      el("p", { class: "small muted", text: "누가 무엇을 했는지 최근 100건입니다. 고치거나 지우는 기능은 없습니다." }),
+      el("p", { class: "small muted", text: "누가 무엇을 했는지 최근 100건입니다. 고치거나 지우는 기능은 없고, 1년이 지난 기록은 서버가 지웁니다." }),
       entries.length === 0
         ? el("div", { class: "empty", text: "아직 기록이 없습니다." })
         : el(

@@ -23,6 +23,7 @@ const state = {
 };
 
 const log = $("#chat-log");
+const newMessagePill = $("#new-msg-pill");
 const input = $("#input");
 let voice = null;
 
@@ -104,6 +105,7 @@ const ERROR_COPY = {
   budget_exhausted: ["오늘의 데모 한도를 다 썼습니다", "하루에 쓸 수 있는 모델 호출 비용 상한에 닿았습니다. '저장된 상담 기록'을 확인해 주세요.", null],
   rate_limited: ["요청이 많습니다", "잠시 뒤에 다시 보내 주세요.", "retry"],
   conversation_closed: ["종료된 대화입니다", "상담원이 상담을 종료했습니다. 새 대화를 시작해 주세요.", "new"],
+  turn_in_progress: ["앞선 메시지에 답하는 중입니다", "답이 온 뒤에 다시 보내 주세요.", "retry"],
   conversation_too_long: ["대화가 길어졌습니다", "한 대화에서 보낼 수 있는 메시지 수를 넘었습니다. 새 대화를 시작해 주세요.", "new"],
   conversation_not_found: ["대화를 찾을 수 없습니다", "서버가 다시 시작되어 이전 대화가 지워졌을 수 있습니다. 새 대화를 시작해 주세요.", "new"],
   recorded_conversation: ["저장된 상담 기록입니다", "읽기 전용이라 메시지를 보낼 수 없습니다.", "new"],
@@ -329,6 +331,7 @@ function loginGate() {
 
 function resetState() {
   stopPolling();
+  newMessagePill.classList.add("hidden");
   state.convId = null;
   state.conv = null;
   state.lastSeq = 0;
@@ -486,7 +489,17 @@ function sync(messages) {
   // 저장된 기록은 처음부터 읽는 것이라 맨 위에서, 진행 중인 대화는 맨 아래에서 시작한다.
   if (state.readOnly) log.scrollTop = 0;
   else if (wasNearBottom) log.scrollTop = log.scrollHeight;
+  else newMessagePill.classList.remove("hidden");
 }
+
+// 위로 올려 읽는 중에 온 새 메시지는 자리를 옮기지 않고 알림만 띄운다.
+newMessagePill.addEventListener("click", () => {
+  log.scrollTop = log.scrollHeight;
+  newMessagePill.classList.add("hidden");
+});
+log.addEventListener("scroll", () => {
+  if (log.scrollHeight - log.scrollTop - log.clientHeight < 80) newMessagePill.classList.add("hidden");
+});
 
 function renderFeedback() {
   log.querySelectorAll(".feedback").forEach((node) => node.remove());

@@ -229,6 +229,16 @@ async function run(name, viewport) {
   await page.waitForTimeout(4500);
   const scrollTop = await page.evaluate(() => document.querySelector("#chat-log").scrollTop);
   check(L("(d) 인계 중 위로 올려 읽던 자리가 유지됨"), scrollable && scrollTop === 0, `scrollable=${scrollable} scrollTop=${scrollTop}`);
+  // 위로 올려 읽는 중에 상담원의 새 답이 오면 자리는 그대로 두고 알림을 띄운다. 누르면 맨 아래로 간다.
+  await desk.evaluate((id) => fetch(`/v1/handoffs/${id}/reply`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ agent_name: "민지", text: "배송 기사님께 확인해 보겠습니다." }) }), hid);
+  await page.waitForSelector("#new-msg-pill:not(.hidden)", { timeout: 8000 });
+  const heldAt = await page.evaluate(() => document.querySelector("#chat-log").scrollTop);
+  await page.click("#new-msg-pill");
+  const afterPill = await page.evaluate(() => {
+    const box = document.querySelector("#chat-log");
+    return { atBottom: box.scrollHeight - box.scrollTop - box.clientHeight < 4, hidden: document.querySelector("#new-msg-pill").classList.contains("hidden") };
+  });
+  check(L("(d) 올려 읽는 중에 온 새 메시지는 알림으로 알리고, 누르면 맨 아래로 감"), heldAt === 0 && afterPill.atBottom && afterPill.hidden, JSON.stringify({ heldAt, ...afterPill }));
   await page.evaluate(() => {
     const box = document.querySelector("#chat-log");
     box.style.maxHeight = "";

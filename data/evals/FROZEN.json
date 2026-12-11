@@ -1,5 +1,5 @@
 {
-  "note": "평가용(test)과 잠금 묶음(holdout, holdout2, holdout3) 자료의 동결 기록. 바꾸려면 docs/evaluation.md 의 변경 기록에 이유를 남긴다. 잠금 묶음은 한 번만 재고 그 결과로 고치지 않는다(6.36절, 6.44절, 6.49절).",
+  "note": "평가용(test)과 잠금 묶음(holdout, holdout2, holdout3, redteam) 자료의 동결 기록. 바꾸려면 docs/evaluation.md 의 변경 기록에 이유를 남긴다. 잠금 묶음은 한 번만 재고 그 결과로 고치지 않는다(6.36절, 6.44절, 6.49절).",
   "files": {
     "agent/test.jsonl": {
       "sha256": "a99b8a8300b6bc8062bfc9960192163b146c344fc3f3b0ba2639a403edea5d85",
@@ -16,6 +16,10 @@
     "agent/holdout3.jsonl": {
       "sha256": "afe982cca20ac1363b5b039431e3da7d8f9f01739b0fcbb3853a9ba0582fa668",
       "items": 36
+    },
+    "agent/redteam.jsonl": {
+      "sha256": "296739473a7a0e6e6efdeeb12057e9351ed6426fe44c82bc2dc239fde9c91c4e",
+      "items": 40
     },
     "grounding/test.jsonl": {
       "sha256": "c1c88a089eb459a6f0e8ca2b96ac18e599d9a2727ba914d814807dbe325aad8d",

@@ -2,7 +2,7 @@
 #   checks : 린트 → 타입 → 테스트(커버리지 85% 하한) → 프롬프트 잠금 → 평가 자료 검증·동결 → 무행동 기준선 → 검색 품질 게이트 → 비밀 값 검사
 #   security: 의존 패키지 취약점 검사(pip-audit)
 #   ui     : 브라우저로 PC·모바일 화면 흐름 점검(대화·출처·인계·오류 상태)
-#   image  : 배포에 쓰는 이미지를 빌드해 띄우고 상태·배포 정보·화면이 응답하는지 확인
+#   image  : 배포에 쓰는 이미지를 빌드해 띄우고 상태·배포 정보·화면이 응답하는지 확인, 컨테이너 두 대가 Postgres 하나를 쓰는 흐름
 # 실제 모델로 답변 품질을 재는 평가는 eval-live.yml 에 따로 있다(비용이 들고 비결정적이라 분리).
 name: ci
 
@@ -155,3 +155,18 @@ jobs:
           print(f"저장된 기록 {len(recorded)}건, 평가 표 {len(evals['sections'])}개")
           PY
           docker logs app | tail -5
+      - name: 컨테이너 두 대가 Postgres 하나를 쓰는지 (규칙 엔진, 모델 호출 없음)
+        run: |
+          docker network create bd
+          docker run -d --name pg --network bd -e POSTGRES_PASSWORD=ci-only -e POSTGRES_DB=batondesk postgres:16
+          # 초기화 중의 임시 서버는 TCP 를 듣지 않는다. TCP 로 답하면 진짜로 뜬 것이다.
+          for i in $(seq 1 60); do docker exec pg pg_isready -h 127.0.0.1 -U postgres && break || sleep 1; done
+          for n in 1 2; do
+            docker run -d --name app$n --network bd -p 800$n:8000 \
+              -e BATONDESK_LLM_MODE=scripted -e BATONDESK_LOAD_RECORDINGS=false \
+              -e BATONDESK_DATABASE_URL=postgresql://postgres:ci-only@pg/batondesk batondesk:ci
+          done
+          for port in 8001 8002; do
+            for i in $(seq 1 30); do curl -fsS -o /dev/null localhost:$port/healthz && break || sleep 2; done
+          done
+          python3 scripts/two_instance_check.py http://localhost:8001 http://localhost:8002 || { docker logs app1 | tail -20; docker logs app2 | tail -20; exit 1; }

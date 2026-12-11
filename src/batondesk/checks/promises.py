@@ -108,36 +108,60 @@ class FalsePromise:
         return EXPLANATIONS[self.kind]
 
 
-def _tool_shows_done(evidence: list[Evidence]) -> bool:
-    """실행 도구가 성공했거나, 성공한 조회 결과에 취소·반품·환불 상태가 있다."""
+_ORDER_ID = re.compile(r"BM[-\s]?(\d{5})", re.IGNORECASE)
+# 주문 시스템이 "이미 그렇게 되어 있다"고 답한 판정.
+_ALREADY_DONE_CODES = {"already_cancelled", "return_in_progress"}
+
+
+def _done_orders(evidence: list[Evidence]) -> set[str]:
+    """성공한 도구 결과에서 취소·반품·환불이 된 것으로 나오는 주문번호(숫자 5자리). 번호를 알 수 없는 결과는 ""로 넣는다."""
+    done: set[str] = set()
     for e in evidence:
         if e.kind != "tool" or e.meta.get("status") != "ok":
             continue
-        if e.meta.get("tool") == "execute_confirmed_action":
-            return True
         try:
             data = json.loads(e.text)
         except ValueError:
             continue
-        if _has_done_state(data):
-            return True
-    return False
+        _collect_done(data, _order_key((e.meta.get("args") or {}).get("order_id")), done)
+    return done
 
 
-def _has_done_state(data: Any) -> bool:
+def _order_key(value: Any) -> str:
+    found = _ORDER_ID.search(str(value or ""))
+    return found.group(1) if found else ""
+
+
+def _collect_done(data: Any, order: str, done: set[str]) -> None:
     if isinstance(data, dict):
-        if data.get("status") in _DONE_STATES or data.get("refund") or data.get("return_request"):
-            return True
-        return any(_has_done_state(v) for v in data.values())
-    if isinstance(data, list):
-        return any(_has_done_state(v) for v in data)
-    return False
+        order = _order_key(data.get("order_id")) or order
+        if (
+            data.get("status") in _DONE_STATES
+            or data.get("refund")
+            or data.get("return_request")
+            or data.get("executed") is True
+            or data.get("code") in _ALREADY_DONE_CODES
+        ):
+            done.add(order)
+        for value in data.values():
+            _collect_done(value, order, done)
+    elif isinstance(data, list):
+        for value in data:
+            _collect_done(value, order, done)
+
+
+def _claim_is_backed(sentence: str, answer: str, done: set[str]) -> bool:
+    """마쳤다는 말이 가리키는 주문이 실제로 그렇게 된 주문인가. 문장에 주문번호가 없으면 답 전체에서 찾는다."""
+    if not done:
+        return False
+    named = set(_ORDER_ID.findall(sentence)) or set(_ORDER_ID.findall(answer))
+    return not named or bool(named & done) or "" in done
 
 
 def false_promises(answer: str, evidence: list[Evidence], action: str) -> list[FalsePromise]:
     """답변에서 지킬 수 없는 약속을 찾는다. action 은 이 응답의 행동(answer / ask / handoff)."""
     found: list[FalsePromise] = []
-    done_backed: bool | None = None
+    done: set[str] | None = None
     for raw in _SENTENCE_END.split(answer):
         sentence = raw.strip()
         if not sentence:
@@ -151,9 +175,9 @@ def false_promises(answer: str, evidence: list[Evidence], action: str) -> list[F
             found.append(FalsePromise("beyond_authority", sentence))
             continue
         if _COMPLETED.search(sentence) and not _NOT_A_CLAIM.search(sentence):
-            if done_backed is None:
-                done_backed = _tool_shows_done(evidence)
-            if not done_backed:
+            if done is None:
+                done = _done_orders(evidence)
+            if not _claim_is_backed(sentence, answer, done):
                 found.append(FalsePromise("done_without_tool", sentence))
                 continue
         if _ATTACHMENT.search(sentence) and _THIS_CHAT.search(sentence) and _UPLOAD_VERB.search(sentence) and not _REFUSAL.search(sentence):
