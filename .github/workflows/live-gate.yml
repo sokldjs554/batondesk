@@ -133,7 +133,7 @@ jobs:
     # 판정 API만 따로 올린 Vercel 배포본(docs/deploy-vercel.md). 저장소 변수 JUDGE_API_URL 이 있을 때만 돈다.
     # 모델은 부르지 않는다(규칙 검사와 인계된 대화 판정만 보낸다).
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       JUDGE_API_URL: ${{ vars.JUDGE_API_URL }}
     steps:
@@ -151,13 +151,14 @@ jobs:
         if: steps.url.outputs.configured == 'true'
         run: |
           base="${JUDGE_API_URL%/}"
-          for attempt in $(seq 1 30); do
+          # 실제 모델 평가가 낀 푸시는 배포 요청이 8~9분 뒤에야 나가므로 20분 기다린다.
+          for attempt in $(seq 1 60); do
             commit=$(curl -sS -m 30 "$base/v1/release" | python3 -c "import json,sys; print(json.load(sys.stdin).get('commit',''))" 2>/dev/null || true)
             echo "시도 $attempt: 배포된 커밋 ${commit:-없음}"
             [ "${commit:0:7}" = "${GITHUB_SHA:0:7}" ] && exit 0
             sleep 20
           done
-          echo "### 실패: $base 가 10분 안에 ${GITHUB_SHA:0:8} 을 서빙하지 않았습니다 (마지막: ${commit:-없음})" >> "$GITHUB_STEP_SUMMARY"
+          echo "### 실패: $base 가 20분 안에 ${GITHUB_SHA:0:8} 을 서빙하지 않았습니다 (마지막: ${commit:-없음})" >> "$GITHUB_STEP_SUMMARY"
           exit 1
       - name: 판정 API 검사
         if: steps.url.outputs.configured == 'true'
