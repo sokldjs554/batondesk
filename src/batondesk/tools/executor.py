@@ -185,6 +185,7 @@ class ToolExecutor:
         query = str(args.get("query", "")).strip()
         if not query:
             return self._invalid("search_knowledge", args, "query 가 비어 있습니다.", started)
+        await self.kb.warm([query])
         found = self.search(query, ctx)
         body = {
             "query": query,

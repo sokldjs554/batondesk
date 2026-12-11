@@ -9,6 +9,7 @@ import asyncio
 import contextlib
 import hashlib
 import json
+import os
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -23,6 +24,7 @@ from batondesk.checks.grounding import GroundingChecker
 from batondesk.checks.resolution import RESOLVED, ResolutionChecker, ResolutionResult
 from batondesk.commerce.app import create_commerce_app
 from batondesk.commerce.store import CommerceStore
+from batondesk.kb.embeddings import DenseIndex, OpenAIQueryEmbedder, load_dense_index
 from batondesk.kb.retriever import KnowledgeBase
 from batondesk.llm.base import LLMClient, LLMError, LLMRequest, LLMResponse
 from batondesk.obs import otlp
@@ -70,6 +72,9 @@ class SupportService:
         self.repo = Repo(self.db)
         self._pruned_at = time.monotonic()
         self.kb = KnowledgeBase.from_dir(settings.kb_dir)
+        self.embedder: OpenAIQueryEmbedder | None = None
+        if settings.retrieval_mode == "hybrid_dense":
+            self._enable_dense()
         self.prompts = PromptRegistry(settings.prompts_dir)
         self.commerce_store = CommerceStore(settings.data_dir / "commerce" / "orders.json")
         self.commerce_app = create_commerce_app(self.commerce_store)
@@ -103,7 +108,35 @@ class SupportService:
         self._http_out = httpx.AsyncClient()
         self.resolution_inline = False  # 테스트·평가에서는 True 로 두어 판정이 끝난 뒤 응답한다
 
+    def _enable_dense(self) -> None:
+        """임베딩 랭커를 켠다. 키나 청크 벡터가 없으면 켜지 않고 BM25 + 문자 n-gram 으로 뜬다."""
+        api_key = os.environ.get("OPENAI_API_KEY")
+        index = load_dense_index(self.settings.data_dir / "embeddings" / "kb.json", self.kb.chunks, self.kb.questions)
+        if not api_key or index is None or index.covered == 0:
+            log_event("retrieval.dense_unavailable", has_key=bool(api_key), has_index=index is not None)
+            return
+        embedder = OpenAIQueryEmbedder(api_key, model=index.model, dimensions=index.dimensions, timeout_s=self.settings.embedding_timeout_s)
+        self.use_dense(index, embedder)
+
+    def use_dense(self, index: DenseIndex, embedder: OpenAIQueryEmbedder) -> None:
+        self.embedder = embedder
+        self.kb.attach_dense(index, embedder)
+        self.kb.default_mode = "hybrid_dense"
+
+    def retrieval_info(self) -> dict[str, Any]:
+        info: dict[str, Any] = {"mode": self.kb.default_mode}
+        if self.embedder is not None:
+            info["embedding"] = {
+                "model": self.embedder.model,
+                "dimensions": self.embedder.dimensions,
+                "calls": self.embedder.calls,
+                "failures": self.embedder.failures,
+            }
+        return info
+
     async def aclose(self) -> None:
+        if self.embedder is not None:
+            await self.embedder.aclose()
         for task in list(self._background):
             with contextlib.suppress(Exception):
                 await task

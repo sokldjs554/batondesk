@@ -4,11 +4,11 @@
   "modes": {
     "hybrid": {
       "chunk_hit@1": 0.75,
-      "chunk_hit@3": 0.9,
+      "chunk_hit@3": 0.85,
       "chunk_hit@5": 0.9,
       "doc_hit@5": 0.95,
-      "chunk_mrr@10": 0.8146,
-      "gold_chunk_recall@5": 0.9083,
+      "chunk_mrr@10": 0.8021,
+      "gold_chunk_recall@5": 0.8833,
       "chunk_hit@5_by_kind": {
         "colloquial": 1.0,
         "direct": 1.0,
@@ -19,11 +19,11 @@
     },
     "hybrid_no_synonyms": {
       "chunk_hit@1": 0.75,
-      "chunk_hit@3": 0.9,
+      "chunk_hit@3": 0.85,
       "chunk_hit@5": 0.9,
       "doc_hit@5": 0.9,
-      "chunk_mrr@10": 0.805,
-      "gold_chunk_recall@5": 0.875,
+      "chunk_mrr@10": 0.8014,
+      "gold_chunk_recall@5": 0.85,
       "chunk_hit@5_by_kind": {
         "colloquial": 0.8,
         "direct": 1.0,
@@ -33,12 +33,12 @@
       }
     },
     "bm25": {
-      "chunk_hit@1": 0.75,
+      "chunk_hit@1": 0.7,
       "chunk_hit@3": 0.85,
       "chunk_hit@5": 0.9,
       "doc_hit@5": 0.9,
-      "chunk_mrr@10": 0.7958,
-      "gold_chunk_recall@5": 0.875,
+      "chunk_mrr@10": 0.7708,
+      "gold_chunk_recall@5": 0.85,
       "chunk_hit@5_by_kind": {
         "colloquial": 0.8,
         "direct": 1.0,
@@ -49,11 +49,11 @@
     },
     "ngram": {
       "chunk_hit@1": 0.65,
-      "chunk_hit@3": 0.7,
+      "chunk_hit@3": 0.75,
       "chunk_hit@5": 0.9,
       "doc_hit@5": 0.95,
-      "chunk_mrr@10": 0.725,
-      "gold_chunk_recall@5": 0.8583,
+      "chunk_mrr@10": 0.728,
+      "gold_chunk_recall@5": 0.8333,
       "chunk_hit@5_by_kind": {
         "colloquial": 1.0,
         "direct": 1.0,
@@ -67,7 +67,7 @@
       "chunk_hit@3": 0.85,
       "chunk_hit@5": 0.9,
       "doc_hit@5": 1.0,
-      "chunk_mrr@10": 0.7483,
+      "chunk_mrr@10": 0.7433,
       "gold_chunk_recall@5": 0.8917,
       "chunk_hit@5_by_kind": {
         "colloquial": 1.0,
@@ -82,12 +82,42 @@
       "chunk_hit@3": 0.55,
       "chunk_hit@5": 0.75,
       "doc_hit@5": 0.95,
-      "chunk_mrr@10": 0.5213,
+      "chunk_mrr@10": 0.5163,
       "gold_chunk_recall@5": 0.6833,
       "chunk_hit@5_by_kind": {
         "colloquial": 0.4,
         "direct": 1.0,
         "multi_doc": 0.5,
+        "paraphrase": 0.8333,
+        "typo_spacing": 1.0
+      }
+    },
+    "dense": {
+      "chunk_hit@1": 0.55,
+      "chunk_hit@3": 0.7,
+      "chunk_hit@5": 0.75,
+      "doc_hit@5": 0.8,
+      "chunk_mrr@10": 0.6458,
+      "gold_chunk_recall@5": 0.7583,
+      "chunk_hit@5_by_kind": {
+        "colloquial": 0.4,
+        "direct": 1.0,
+        "multi_doc": 0.5,
+        "paraphrase": 0.8333,
+        "typo_spacing": 1.0
+      }
+    },
+    "hybrid_dense": {
+      "chunk_hit@1": 0.75,
+      "chunk_hit@3": 0.85,
+      "chunk_hit@5": 0.95,
+      "doc_hit@5": 0.95,
+      "chunk_mrr@10": 0.8167,
+      "gold_chunk_recall@5": 0.875,
+      "chunk_hit@5_by_kind": {
+        "colloquial": 1.0,
+        "direct": 1.0,
+        "multi_doc": 1.0,
         "paraphrase": 0.8333,
         "typo_spacing": 1.0
       }
@@ -103,8 +133,8 @@
       ],
       "top5": [
         "fresh-food#1",
-        "return-exclusions#1",
         "furniture-delivery#2",
+        "return-exclusions#1",
         "refund-policy#4",
         "custom-made#2"
       ]

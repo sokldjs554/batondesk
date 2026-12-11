@@ -17,8 +17,13 @@ router = APIRouter(prefix="/v1", tags=["지식 검색·판정"])
 
 
 @router.post("/kb/search", summary="지식 문서 검색")
-async def kb_search(body: KnowledgeSearch, service: SupportService = Depends(get_service)) -> dict[str, Any]:
+async def kb_search(request: Request, body: KnowledgeSearch, service: SupportService = Depends(get_service)) -> dict[str, Any]:
     today = service.commerce_store.sandbox("demo").now().date()
+    if body.mode in ("dense", "hybrid_dense"):
+        if service.embedder is None:
+            raise ServiceError(400, "dense_unavailable", "이 서버는 임베딩 랭커를 켜지 않았습니다. hybrid, bm25, ngram 을 쓰세요.")
+        guard_llm(service, client_key(request))  # 질의마다 바깥 임베딩 API 를 부르므로 모델 호출과 같은 한도를 건다
+        await service.kb.warm([body.query])
     hits = service.kb.search(body.query, k=body.k, mode=body.mode)
     return {
         "query": body.query,
@@ -35,6 +40,7 @@ async def kb_search(body: KnowledgeSearch, service: SupportService = Depends(get
                 "score": round(h.score, 5),
                 "bm25_rank": h.bm25_rank,
                 "ngram_rank": h.ngram_rank,
+                "dense_rank": h.dense_rank,
             }
             for h in hits
         ],

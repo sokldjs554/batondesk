@@ -553,3 +553,38 @@ def test_judge_mode_by_action_and_length(prompts: PromptRegistry) -> None:
     assert judge_mode(draft.model_copy(update={"message": "가" * 20}), cfg) is True
     assert judge_mode(draft.model_copy(update={"action": "answer"}), cfg) is True
     assert judge_mode(draft.model_copy(update={"action": "handoff", "message": "가" * 500}), cfg) == "auto"
+
+
+async def test_turn_fetches_query_vectors_before_the_dense_search(run, llm: QueueLLM, executor: ToolExecutor) -> None:  # type: ignore[no-untyped-def]
+    """임베딩 랭커를 켠 턴: 검색 전에 질의 벡터를 받아 오고, 그 벡터가 가리키는 절의 순위가 오른다."""
+    from batondesk.kb.embeddings import DenseIndex
+    from batondesk.kb.retriever import KnowledgeBase
+    from batondesk.settings import REPO_ROOT
+
+    kb = KnowledgeBase.from_dir(REPO_ROOT / "kb")  # 공용 kb 를 바꾸지 않게 새로 만든다
+    size = len(kb.chunks)
+    question = "반품 배송비 얼마예요?"
+    lexical = [h.chunk.chunk_id for h in kb.search(question, k=5)]
+    target = next(i for i, c in enumerate(kb.chunks) if c.chunk_id == lexical[-1])  # 글자 검색으로는 5위인 절
+
+    class Vectors:
+        def __init__(self) -> None:
+            self.warmed: list[list[str]] = []
+            self.ready: dict[str, list[float]] = {}
+
+        async def warm(self, texts: list[str]) -> None:
+            self.warmed.append(texts)
+            self.ready.update({t: [1.0 if i == target else 0.0 for i in range(size)] for t in texts})
+
+        def get(self, text: str) -> list[float] | None:
+            return self.ready.get(text)
+
+    vectors = Vectors()
+    kb.attach_dense(DenseIndex([[1.0 if i == j else 0.0 for j in range(size)] for i in range(size)], model="m", dimensions=size), vectors)
+    kb.default_mode = "hybrid_dense"
+    executor.kb = kb
+    llm.push(fake_respond(agent_payload("반품 배송비는 3,000원입니다.", citations=["K1"])), fake_final(SUPPORTED))
+    result = await run(question)
+    assert vectors.warmed == [[question]]
+    retrieved = [hit["chunk_id"] for hit in result.steps[0]["hits"]]
+    assert retrieved.index(lexical[-1]) < 4

@@ -63,7 +63,7 @@ ANTHROPIC_API_KEY=… batondesk serve             # 실제 모델
 <http://localhost:8000> 에서 `/chat`(고객), `/desk`(상담원), `/ops`(운영), `/docs`(문서), `/api-docs`(Swagger).
 
 ```bash
-pytest                                             # 테스트 703건
+pytest                                             # 테스트 717건
 tests/e2e/run.sh                                   # 브라우저 화면 점검
 python -m batondesk.evals retrieval --split test   # 검색 평가(모델 호출 없음)
 docker build -t batondesk . && docker run -p 8000:8000 batondesk
@@ -84,7 +84,7 @@ src/batondesk/
   agent/      한 턴의 상태 루프, 출력 형식, 근거 등록부
   tools/      도구 정의(허용 목록), 실행기, 주문 시스템 클라이언트
   checks/     근거 일치 판정(규칙 + LLM), 해결 여부 판정
-  kb/         지식 검색(형태소 BM25 + 문자 n-gram, RRF)
+  kb/         지식 검색(형태소 BM25 + 문자 n-gram, RRF. 임베딩 랭커는 선택)
   commerce/   예시 주문 시스템(별도 ASGI 앱, 장애 재현)
   prompts/    프롬프트 버전 저장소
   evals/      평가 실행기, 채점, 통계

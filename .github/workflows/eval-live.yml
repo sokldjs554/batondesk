@@ -69,6 +69,11 @@ on:
         type: choice
         options: [loop, langgraph]
         default: loop
+      retrieval_mode:
+        description: "지식 검색 구성 (hybrid_dense = 임베딩 랭커 추가, 시크릿 OPENAI_API_KEY 필요)"
+        type: choice
+        options: [hybrid, hybrid_dense]
+        default: hybrid
       agent_effort:
         description: "에이전트 effort"
         type: choice
@@ -112,6 +117,8 @@ env:
   BATONDESK_JUDGE_MODEL: ${{ inputs.judge_model || 'claude-haiku-5-5' }}
   BATONDESK_AGENT_EFFORT: ${{ inputs.agent_effort || 'low' }}
   BATONDESK_AGENT_RUNNER: ${{ inputs.agent_runner || 'loop' }}
+  BATONDESK_RETRIEVAL_MODE: ${{ inputs.retrieval_mode || 'hybrid' }}
+  OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
   BATONDESK_GROUNDING_MODE: ${{ inputs.grounding_mode || 'block' }}
   BATONDESK_THINKING_OFF: ${{ inputs.thinking_off }}
   BATONDESK_PREFETCH_ORDERS: ${{ inputs.prefetch_orders || 'true' }}

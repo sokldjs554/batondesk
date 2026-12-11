@@ -3,11 +3,11 @@
   "items": 40,
   "modes": {
     "hybrid": {
-      "chunk_hit@1": 0.575,
-      "chunk_hit@3": 0.825,
+      "chunk_hit@1": 0.625,
+      "chunk_hit@3": 0.775,
       "chunk_hit@5": 0.925,
       "doc_hit@5": 0.975,
-      "chunk_mrr@10": 0.7137,
+      "chunk_mrr@10": 0.7308,
       "gold_chunk_recall@5": 0.925,
       "chunk_hit@5_by_kind": {
         "colloquial": 1.0,
@@ -18,11 +18,11 @@
       }
     },
     "hybrid_no_synonyms": {
-      "chunk_hit@1": 0.6,
-      "chunk_hit@3": 0.825,
+      "chunk_hit@1": 0.625,
+      "chunk_hit@3": 0.8,
       "chunk_hit@5": 0.925,
       "doc_hit@5": 0.975,
-      "chunk_mrr@10": 0.7221,
+      "chunk_mrr@10": 0.7329,
       "gold_chunk_recall@5": 0.9125,
       "chunk_hit@5_by_kind": {
         "colloquial": 1.0,
@@ -34,40 +34,40 @@
     },
     "bm25": {
       "chunk_hit@1": 0.7,
-      "chunk_hit@3": 0.85,
-      "chunk_hit@5": 0.9,
+      "chunk_hit@3": 0.875,
+      "chunk_hit@5": 0.925,
       "doc_hit@5": 0.975,
-      "chunk_mrr@10": 0.7852,
-      "gold_chunk_recall@5": 0.8875,
+      "chunk_mrr@10": 0.7932,
+      "gold_chunk_recall@5": 0.9125,
       "chunk_hit@5_by_kind": {
         "colloquial": 1.0,
         "direct": 1.0,
         "multi_doc": 0.75,
-        "paraphrase": 0.8333,
+        "paraphrase": 0.9167,
         "typo_spacing": 0.75
       }
     },
     "ngram": {
-      "chunk_hit@1": 0.5,
-      "chunk_hit@3": 0.725,
-      "chunk_hit@5": 0.875,
+      "chunk_hit@1": 0.525,
+      "chunk_hit@3": 0.7,
+      "chunk_hit@5": 0.85,
       "doc_hit@5": 0.95,
-      "chunk_mrr@10": 0.6457,
-      "gold_chunk_recall@5": 0.875,
+      "chunk_mrr@10": 0.6451,
+      "gold_chunk_recall@5": 0.85,
       "chunk_hit@5_by_kind": {
         "colloquial": 0.9,
         "direct": 1.0,
         "multi_doc": 0.75,
-        "paraphrase": 0.8333,
+        "paraphrase": 0.75,
         "typo_spacing": 0.75
       }
     },
     "hybrid_no_questions": {
-      "chunk_hit@1": 0.475,
-      "chunk_hit@3": 0.7,
+      "chunk_hit@1": 0.525,
+      "chunk_hit@3": 0.725,
       "chunk_hit@5": 0.775,
       "doc_hit@5": 0.85,
-      "chunk_mrr@10": 0.5998,
+      "chunk_mrr@10": 0.6319,
       "gold_chunk_recall@5": 0.775,
       "chunk_hit@5_by_kind": {
         "colloquial": 0.7,
@@ -78,17 +78,47 @@
       }
     },
     "hybrid_no_questions_no_synonyms": {
-      "chunk_hit@1": 0.45,
-      "chunk_hit@3": 0.675,
+      "chunk_hit@1": 0.475,
+      "chunk_hit@3": 0.7,
       "chunk_hit@5": 0.775,
       "doc_hit@5": 0.85,
-      "chunk_mrr@10": 0.5769,
+      "chunk_mrr@10": 0.5953,
       "gold_chunk_recall@5": 0.75,
       "chunk_hit@5_by_kind": {
         "colloquial": 0.7,
         "direct": 1.0,
         "multi_doc": 0.75,
         "paraphrase": 0.6667,
+        "typo_spacing": 0.75
+      }
+    },
+    "dense": {
+      "chunk_hit@1": 0.575,
+      "chunk_hit@3": 0.75,
+      "chunk_hit@5": 0.775,
+      "doc_hit@5": 0.875,
+      "chunk_mrr@10": 0.6663,
+      "gold_chunk_recall@5": 0.7375,
+      "chunk_hit@5_by_kind": {
+        "colloquial": 0.8,
+        "direct": 1.0,
+        "multi_doc": 0.5,
+        "paraphrase": 0.6667,
+        "typo_spacing": 0.75
+      }
+    },
+    "hybrid_dense": {
+      "chunk_hit@1": 0.675,
+      "chunk_hit@3": 0.9,
+      "chunk_hit@5": 0.95,
+      "doc_hit@5": 0.975,
+      "chunk_mrr@10": 0.7917,
+      "gold_chunk_recall@5": 0.95,
+      "chunk_hit@5_by_kind": {
+        "colloquial": 1.0,
+        "direct": 1.0,
+        "multi_doc": 0.75,
+        "paraphrase": 1.0,
         "typo_spacing": 0.75
       }
     }
@@ -121,7 +151,7 @@
         "shipping-remote#1",
         "furniture-delivery#2",
         "order-change#3",
-        "furniture-delivery#3"
+        "shipping-delay#2"
       ]
     },
     {
@@ -134,10 +164,10 @@
       ],
       "top5": [
         "notice-2025-yearend-returns#1",
-        "notice-2025-yearend-returns#2",
+        "notice-2026-winter-shipping#3",
         "notice-2026-winter-shipping#1",
-        "membership-points#3",
-        "notice-2026-winter-shipping#2"
+        "notice-2025-yearend-returns#2",
+        "membership-points#3"
       ]
     }
   ],

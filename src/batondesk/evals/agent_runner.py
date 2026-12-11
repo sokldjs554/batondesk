@@ -153,6 +153,11 @@ async def run_agent_eval(
     settings.daily_usd_cap = 1e9
     settings.max_customer_turns = 50
     service = SupportService(settings, llm=llm, db=Database(":memory:"))
+    if settings.retrieval_mode == "hybrid_dense" and service.embedder is None:
+        # 임베딩 없이 돌아간 결과를 hybrid_dense 의 수치로 남기지 않는다.
+        raise RuntimeError(
+            "retrieval_mode=hybrid_dense 인데 임베딩 랭커를 켜지 못했습니다(OPENAI_API_KEY 또는 data/embeddings/kb.json 확인)."
+        )
     semaphore = asyncio.Semaphore(concurrency)
     rows: list[dict[str, Any]] = []
     errors: list[dict[str, Any]] = []
@@ -214,12 +219,14 @@ async def run_agent_eval(
 
     await asyncio.gather(*(one(case, rep) for case in cases for rep in range(1, reps + 1)))
     engine = service.engine
+    retrieval = service.retrieval_info()
     await service.aclose()
     rows.sort(key=lambda r: (r["case_id"], r["rep"]))
     errors.sort(key=lambda r: (r["case_id"], r["rep"]))
     summary = summarize(rows, errors, cases=len(cases), reps=reps)
     summary["wall_clock_s"] = round(time.time() - started, 1)
     summary["engine"] = engine
+    summary["retrieval"] = retrieval
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)
         _write_jsonl(out_dir / "results.jsonl", rows)

@@ -1,8 +1,8 @@
-"""지식 검색기: 형태소 BM25 + 문자 n-gram, RRF 융합.
+"""지식 검색기: 형태소 BM25 + 문자 n-gram, RRF 융합. 임베딩 랭커는 선택(hybrid_dense).
 
 뼈대 출처: sokldjs554/kodoc-ai @ d7d332c `src/kodoc/rag/retriever.py` (같은 작성자의 저장소).
 바꾼 점:
-- dense(임베딩) 랭커를 문자 n-gram TF-IDF 랭커로 교체했다(이유는 charngram.py).
+- dense(임베딩) 랭커를 문자 n-gram TF-IDF 랭커로 교체했다(이유는 charngram.py). 임베딩은 세 번째 랭커로 켤 수 있다(embeddings.py).
 - 색인은 시작할 때 한 번 만들고 바꾸지 않으므로 증분 추가·영속화·락을 뺐다.
 - 청크에 문서 종류와 적용 기간을 실어, 답변이 "현행 정책"과 "끝난 공지"를 구분할 수 있게 했다.
 - 청크마다 모델이 만든 예상 고객 질문을 색인 텍스트에 붙인다(doc2query, kb/questions.yaml).
@@ -20,11 +20,13 @@ import yaml
 
 from batondesk.kb.bm25 import BM25
 from batondesk.kb.charngram import CharNgramIndex
+from batondesk.kb.embeddings import DenseIndex, QueryVectors
 from batondesk.kb.loader import KnowledgeFormatError, load_docs, split_chunks
 from batondesk.kb.models import Chunk, KnowledgeDoc, SearchHit
 from batondesk.kb.tokenizer import Tokenizer, get_tokenizer
 
-SearchMode = Literal["hybrid", "bm25", "ngram"]
+# hybrid: BM25 + 문자 n-gram(기본). dense: 임베딩만. hybrid_dense: 셋을 융합.
+SearchMode = Literal["hybrid", "bm25", "ngram", "dense", "hybrid_dense"]
 
 # 각 랭커에서 최종 k의 몇 배수까지 후보를 볼지.
 CANDIDATE_MULTIPLIER = 4
@@ -67,6 +69,22 @@ class KnowledgeBase:
         self._amended_by = self._index_amendments(docs)
         self._companions = self._index_companions(docs)
         self.synonyms = synonyms or []
+        # 임베딩 랭커(선택). attach_dense() 로 붙인다. default_mode 는 에이전트의 검색이 쓰는 구성이다.
+        self.dense: DenseIndex | None = None
+        self.query_vectors: QueryVectors | None = None
+        self.default_mode: SearchMode = "hybrid"
+
+    def attach_dense(self, index: DenseIndex, query_vectors: QueryVectors) -> None:
+        if len(index.vectors) != len(self.chunks):
+            raise ValueError(f"청크 {len(self.chunks)}개에 벡터 {len(index.vectors)}개가 왔습니다")
+        self.dense = index
+        self.query_vectors = query_vectors
+
+    async def warm(self, queries: list[str]) -> None:
+        """임베딩 랭커가 쓸 질의 벡터를 미리 받아 둔다. 검색(search)은 동기 함수라 네트워크를 기다리지 않는다."""
+        warm = getattr(self.query_vectors, "warm", None)
+        if warm is not None:
+            await warm(queries)
 
     @classmethod
     def from_dir(cls, kb_dir: Path, tokenizer: Tokenizer | None = None, *, with_questions: bool = True) -> KnowledgeBase:
@@ -135,12 +153,22 @@ class KnowledgeBase:
         doc_ids = {d.doc_id for d in self.docs.values() if d.with_tool == tool}
         return [c for c in self.chunks if c.doc_id in doc_ids]
 
-    def search(self, query: str, k: int = 5, mode: SearchMode = "hybrid", *, expand: bool = True) -> list[SearchHit]:
-        """mode 와 expand 는 평가·디버깅을 위해 따로 끌 수 있게 노출한다."""
+    def search(self, query: str, k: int = 5, mode: SearchMode | None = None, *, expand: bool = True) -> list[SearchHit]:
+        """mode 와 expand 는 평가·디버깅을 위해 따로 끌 수 있게 노출한다. mode 를 비우면 default_mode 를 쓴다.
+
+        임베딩 랭커는 유의어를 붙이기 전의 질의로 찾는다. 질의 벡터가 없으면 hybrid_dense 는 hybrid 와 같고 dense 는 빈 결과다.
+        """
+        mode = mode or self.default_mode
         if k < 1:
             raise ValueError(f"k는 1 이상이어야 합니다: {k}")
         if not self.chunks or not query.strip():
             return []
+        dense_ranked: list[tuple[int, float]] = []
+        if mode in ("dense", "hybrid_dense") and self.dense is not None and self.query_vectors is not None:
+            vector = self.query_vectors.get(query)
+            if vector is not None:
+                dense_ranked = self.dense.top_n(vector, min(k, len(self.chunks)) * CANDIDATE_MULTIPLIER)
+        dense_ids = [i for i, _ in dense_ranked]
         if expand:
             query = self.expand(query)
         k = min(k, len(self.chunks))
@@ -155,11 +183,16 @@ class KnowledgeBase:
             fused = rrf_fuse([bm25_ids], k=self.rrf_k)
         elif mode == "ngram":
             fused = rrf_fuse([ngram_ids], k=self.rrf_k)
+        elif mode == "dense":
+            fused = rrf_fuse([dense_ids], k=self.rrf_k)
+        elif mode == "hybrid_dense" and dense_ids:
+            fused = rrf_fuse([bm25_ids, ngram_ids, dense_ids], k=self.rrf_k)
         else:
             fused = rrf_fuse([bm25_ids, ngram_ids], k=self.rrf_k)
 
         bm25_rank = {i: r for r, i in enumerate(bm25_ids, start=1)}
         ngram_rank = {i: r for r, i in enumerate(ngram_ids, start=1)}
+        dense_rank = {i: r for r, i in enumerate(dense_ids, start=1)}
         bm25_score = dict(bm25_ranked)
         top = sorted(fused.items(), key=lambda x: (-x[1], x[0]))[:k]
         return [
@@ -169,6 +202,7 @@ class KnowledgeBase:
                 bm25_rank=bm25_rank.get(i),
                 ngram_rank=ngram_rank.get(i),
                 bm25_score=bm25_score.get(i),
+                dense_rank=dense_rank.get(i),
             )
             for i, score in top
         ]

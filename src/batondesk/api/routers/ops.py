@@ -48,6 +48,7 @@ async def release(service: SupportService = Depends(get_service)) -> dict[str, A
         "store": service.store_info(),
         "prompts": {kind: {"id": version.id, "sha256": version.sha256[:12]} for kind, version in in_use.items()},
         "knowledge_base": {"documents": len(service.kb.docs), "chunks": len(service.kb.chunks)},
+        "retrieval": service.retrieval_info(),
         "grounding_mode": settings.grounding_mode,
         "data_notice": "주문·고객·정책은 가상의 예시 쇼핑몰 '바통마켓'의 예시 데이터입니다.",
     }

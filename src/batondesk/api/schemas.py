@@ -37,7 +37,9 @@ class HandoffResolve(AgentAction):
 class KnowledgeSearch(BaseModel):
     query: str
     k: int = Field(default=5, ge=1, le=10)
-    mode: Literal["hybrid", "bm25", "ngram"] = "hybrid"
+    mode: Literal["hybrid", "bm25", "ngram", "dense", "hybrid_dense"] = Field(
+        default="hybrid", description="dense·hybrid_dense 는 서버가 임베딩 랭커를 켠 경우에만 쓸 수 있다"
+    )
 
 
 class EvidenceIn(BaseModel):

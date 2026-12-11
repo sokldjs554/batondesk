@@ -71,4 +71,5 @@ class SearchHit:
     bm25_rank: int | None = None
     ngram_rank: int | None = None
     bm25_score: float | None = None
+    dense_rank: int | None = None
     extra: dict[str, object] = field(default_factory=dict)

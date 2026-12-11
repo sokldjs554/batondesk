@@ -216,6 +216,7 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
         carried += [e for e in carried_all if e.kind == "kb" and e.meta.get("cited")][-MAX_CARRIED_KB:]
         queries = retrieval_queries(turn.history, turn.customer_text)
         started = time.perf_counter()
+        await executor.kb.warm(queries)  # 임베딩 랭커를 켰을 때만 질의 벡터를 받아 온다
         per_query = [executor.search(q, ctx) for q in queries]
         retrieval_ms = round((time.perf_counter() - started) * 1000, 1)
         # 질의가 둘이면 순위를 번갈아 섞어, 어느 한쪽의 상위 결과가 밀려나지 않게 한다.

@@ -3,9 +3,8 @@
 형태소 BM25는 정확 매칭에 강하지만 분석이 어긋나면("환불받다" vs "환불") 놓친다.
 문자 2~3-gram 코사인은 띄어쓰기·활용형·오타에 덜 민감해서 두 번째 랭커로 쓴다.
 
-임베딩(dense) 랭커를 쓰지 않은 이유는 docs/design-decisions.md 의 "검색" 항목에 있다.
-요약: 사용 중인 LLM 공급자가 임베딩 API를 제공하지 않고, 무료 호스팅(512MB)에
-로컬 임베딩 모델을 올리는 비용이 문서 20여 건 규모의 이득보다 크다고 판단했다.
+임베딩(dense) 랭커는 선택 구성이다(embeddings.py, docs/design-decisions.md 의 D6).
+기본 구성은 모델을 부르지 않는 이 랭커와 BM25 의 융합이다.
 """
 
 from __future__ import annotations

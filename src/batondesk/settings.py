@@ -57,6 +57,10 @@ class Settings(BaseSettings):
 
     # 에이전트
     retrieval_k: int = 5
+    # 에이전트의 지식 검색 구성. hybrid: BM25 + 문자 n-gram. hybrid_dense: 거기에 임베딩 랭커를 더한다.
+    # hybrid_dense 는 OPENAI_API_KEY 가 있어야 하고 고객 질의가 임베딩 API 로 나간다. 키가 없으면 hybrid 로 뜬다.
+    retrieval_mode: Literal["hybrid", "hybrid_dense"] = "hybrid"
+    embedding_timeout_s: float = 2.0
     max_tool_rounds: int = 6
     grounding_mode: Literal["block", "flag", "off"] = "block"
     max_revisions: int = 1

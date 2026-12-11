@@ -49,6 +49,10 @@ def eval_retrieval(
             ("hybrid_no_questions", kb_no_questions, "hybrid", True),
             ("hybrid_no_questions_no_synonyms", kb_no_questions, "hybrid", False),
         ]
+    queries = [item["query"] for item in items]
+    if kb.dense is not None and kb.query_vectors is not None and all(kb.query_vectors.get(q) is not None for q in queries):
+        # 임베딩 랭커(선택). 질의 벡터가 모두 저장돼 있을 때만 잰다. 게이트는 hybrid 만 본다.
+        configs += [("dense", kb, "dense", False), ("hybrid_dense", kb, "hybrid_dense", True)]
     for name, base, mode, expand in configs:
         ranks_chunk: list[int | None] = []
         ranks_doc: list[int | None] = []

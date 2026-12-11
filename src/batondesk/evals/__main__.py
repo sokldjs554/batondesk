@@ -37,6 +37,7 @@ from batondesk.evals.data import (
     read_jsonl,
     suite_path,
 )
+from batondesk.kb.embeddings import StoredQueryVectors, load_dense_index
 from batondesk.kb.retriever import KnowledgeBase
 from batondesk.llm.base import LLMClient
 from batondesk.prompts.registry import PromptRegistry
@@ -99,6 +100,7 @@ def _manifest(
             "grounding_mode": settings.grounding_mode,
             "max_revisions": settings.max_revisions,
             "retrieval_k": settings.retrieval_k,
+            "retrieval_mode": settings.retrieval_mode,
             "tool_timeout_s": settings.tool_timeout_s,
             "tool_retries": settings.tool_retries,
         },
@@ -219,6 +221,10 @@ def cmd_retrieval(args: argparse.Namespace) -> int:
     settings = Settings()
     kb = KnowledgeBase.from_dir(settings.kb_dir)
     plain = KnowledgeBase.from_dir(settings.kb_dir, with_questions=False) if kb.questions else None
+    # 저장해 둔 벡터가 있으면 임베딩 구성(dense, hybrid_dense)도 함께 잰다. 모델을 부르지 않는다.
+    dense = load_dense_index(settings.data_dir / "embeddings" / "kb.json", kb.chunks, kb.questions)
+    if dense is not None:
+        kb.attach_dense(dense, StoredQueryVectors(settings.data_dir / "embeddings" / "retrieval_queries.json"))
     summary = component.eval_retrieval(kb, DATA, args.split, kb_no_questions=plain)
     print(json.dumps({k: v for k, v in summary.items() if k != "misses"}, ensure_ascii=False, indent=2))
     print(f"\nhybrid 상위 5위 밖 문항 {len(summary['misses'])}건:")
