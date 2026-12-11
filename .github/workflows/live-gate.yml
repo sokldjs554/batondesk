@@ -189,11 +189,20 @@ jobs:
             echo "### 건너뜀: Lambda 판정 API 주소(JUDGE_LAMBDA_URL)가 설정되지 않았습니다" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          # 붙여 넣을 때 섞인 공백·줄바꿈을 걷어 내고, 주소 모양이 아니면 20분을 기다리지 않고 바로 알린다.
+          base="$(printf '%s' "$JUDGE_LAMBDA_URL" | tr -d '[:space:]')"
+          base="${base%/}"
+          if ! printf '%s' "$base" | grep -Eq '^https://[A-Za-z0-9.-]+$'; then
+            echo "### 실패: JUDGE_LAMBDA_URL 이 https://<함수 주소>.on.aws/ 모양이 아닙니다. 함수 URL 만 다시 넣어 주세요." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "::add-mask::$base"
+          echo "LAMBDA_BASE=$base" >> "$GITHUB_ENV"
           echo "configured=true" >> "$GITHUB_OUTPUT"
       - name: 이 커밋이 배포될 때까지 기다리기
         if: steps.url.outputs.configured == 'true'
         run: |
-          base="${JUDGE_LAMBDA_URL%/}"
+          base="$LAMBDA_BASE"
           for attempt in $(seq 1 60); do
             commit=$(curl -sS -m 60 "$base/v1/release" | python3 -c "import json,sys; print(json.load(sys.stdin).get('commit',''))" 2>/dev/null || true)
             echo "시도 $attempt: 배포된 커밋 ${commit:-없음}"
@@ -206,7 +215,7 @@ jobs:
         if: steps.url.outputs.configured == 'true'
         run: |
           pip install -q httpx
-          python3 scripts/judge_smoke.py --url "$JUDGE_LAMBDA_URL" --commit "$GITHUB_SHA" | tee judge-lambda.log
+          python3 scripts/judge_smoke.py --url "$LAMBDA_BASE" --commit "$GITHUB_SHA" | tee judge-lambda.log
           {
             echo "### Lambda 판정 API 검사 @ ${GITHUB_SHA:0:8}"
             echo '```'
