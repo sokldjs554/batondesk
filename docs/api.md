@@ -246,6 +246,7 @@ AI 응답 없는 직접 인계 한 건만 있으면 `{"total": 0, "conversations
 | 404 | `conversation_not_found`, `handoff_not_found`, `customer_not_found`, `document_not_found`, `prompt_not_found`, `account_not_found` | 대상이 없음. 남의 대화·인계 번호도 같은 답이 온다 |
 | 409 | `username_taken` | 이미 있는 아이디로 가입하려 함 |
 | 409 | `conversation_closed` | 상담원이 종료한 대화에 메시지를 보냄 |
+| 409 | `turn_in_progress` | 같은 대화의 앞선 메시지에 답하는 중이고 30초 안에 끝나지 않음 |
 | 409 | `conversation_too_long` | 한 대화의 고객 메시지 수 상한을 넘김 |
 | 409 | `recorded_conversation` | 저장된 상담 기록(읽기 전용)을 바꾸려 함 |
 | 409 | `handoff_resolved` | 종료된 인계 건에 답하려 함 |
