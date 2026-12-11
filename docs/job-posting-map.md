@@ -34,7 +34,7 @@
 
 | 공고 문장 | 상태 | 이 저장소에서 |
 |---|---|---|
-| Python: 깔끔하고 유지 관리가 용이한 Python 코드 작성 경험 | ✅ | Python 3.12, 약 11,600줄과 테스트 약 6,000줄. `mypy --strict`, `ruff` 통과, 테스트 688건(저장소를 쓰는 49건은 Postgres 에서도 한 번 더). 작성 범위는 `docs/how-this-was-built.md` |
+| Python: 깔끔하고 유지 관리가 용이한 Python 코드 작성 경험 | ✅ | Python 3.12, 약 11,600줄과 테스트 약 6,000줄. `mypy --strict`, `ruff` 통과, 테스트 689건(저장소를 쓰는 49건은 Postgres 에서도 한 번 더). 작성 범위는 `docs/how-this-was-built.md` |
 | Backend: Django, FastAPI, Express 등 서버 측 프레임워크를 사용한 백엔드 개발 실무 경험 | ✅ FastAPI | 본 앱 API 33개(경로 32개)와 예시 주문 시스템 API 8개, 판정 API만 있는 앱, SSE, 하위 앱 마운트, 의존성 주입, 오류 형식 통일, OpenAPI 문서. 저장소는 SQLite 와 PostgreSQL(스키마 버전 관리, 같은 테스트를 두 데이터베이스에서. 공개 데모는 2026-12-07 부터 Postgres 다 — `docs/deploy-postgres.md`). 방문자별 접근 범위와 관리자 로그인(서명한 세션 쿠키, 로그인 시도 제한 — 사용자 계정은 없다, D29). 개인 프로젝트다. 저장소 주인의 다른 개인 프로젝트 RnD Settlement Hub(2026년 8월)에도 FastAPI·PostgreSQL 백엔드가 있다(아래 "다른 프로젝트의 백엔드 경험") |
 | 협업: 뛰어난 의사소통 능력, 문서화 기술, 애자일한 팀에서의 협업 경험 | 👤 + 문서화 | 협업은 저장소 주인의 경험(2인 팀 대회 참여, 아래 "협업 경험"): 실행 → 오류 공유 → 수정 → 다시 제출을 반복하며 결과를 개선했고, 공고의 "애자일한 팀에서의 협업"에 대응한다. 문서화는 이 저장소의 `docs/` |
 
@@ -43,7 +43,7 @@
 | 공고 문장 | 상태 | 내용 |
 |---|---|---|
 | 프롬프트 엔지니어링 프레임워크(예: LangChain) 사용 경험 | ✅ LangChain | `init_chat_model`과 `bind_tools`로 Claude를 호출하고 메시지를 LangChain 형식으로 바꾼다(`llm/anthropic_llm.py`). 전환 뒤 실제 모델 평가 게이트 통과(PR #2). LangGraph 는 선택 실행기(`agent/lg.py`, `BATONDESK_AGENT_RUNNER=langgraph`)로만 쓴다 — `docs/evaluation.md` 6.37절 |
-| 클라우드 플랫폼(AWS Lambda, Vercel, GCP Cloud Functions)에 대한 이해도 | ✅ Vercel, ◐ Lambda | 판정 API 두 개를 Vercel Functions 로 배포했다: <https://batondesk-judge.vercel.app> (`docs/deploy-vercel.md`). 같은 API 를 AWS Lambda 에 한 번 손으로 올려 규칙 검사·토큰 거부·모델 근거 판정 1건을 확인했다(평가 게이트 밖). 계정·환경 변수·프로젝트 설정과 Lambda 올리기는 저장소 주인이 했다. GCP 는 올리지 않았다. 전체 앱은 Render(Docker) 에 있다 |
+| 클라우드 플랫폼(AWS Lambda, Vercel, GCP Cloud Functions)에 대한 이해도 | ✅ Vercel, ◐ Lambda | 판정 API 두 개를 Vercel Functions 로 배포했다: <https://batondesk-judge.vercel.app> (`docs/deploy-vercel.md`). 같은 API 를 AWS Lambda 에 한 번 손으로 올려 규칙 검사·토큰 거부·모델 근거 판정 1건·모델 해결 판정 1건을 확인했다(평가 게이트 밖). 계정·환경 변수·프로젝트 설정과 Lambda 올리기는 저장소 주인이 했다. GCP 는 올리지 않았다. 전체 앱은 Render(Docker) 에 있다 |
 | AI 제품 관련 UX 디자인 또는 제품 관리 경험 | ✅ | 출처 표시, 고객에게 보내지 않은 초안 표시, 인계 요약, 데이터 구분 표시, 검토 대기열, 상담원·운영 화면. 화면 방향과 제목은 저장소 주인이 정했다. 사용자 평가는 10명(동료·학교 3, 지인 3, 모르는 사람 3, 가족 1)뿐이고 일반화할 수 없다. 40개 상황 중 31개 "해결됨", 7개 "일부만", 2개 "안 됨" — `docs/user-testing.md` |
 | Django 또는 유사한 Python 웹 프레임워크 사용 경험 | ✅ FastAPI | FastAPI 를 썼다 |
 
@@ -68,7 +68,7 @@
 | RAG, 지식 기반 | 사용 (형태소 BM25 + 문자 n-gram, 지식 문서 24건) |
 | 툴체인(Tool Calling) | 사용 (조회·확인·실행 도구 7개와 응답 제출 도구, strict 스키마) |
 | LangChain | 사용 (모델 호출, 도구 연결, 메시지 변환) |
-| AWS Lambda / Vercel / GCP Cloud Functions | Vercel Functions: 판정 API 배포 (<https://batondesk-judge.vercel.app>). AWS Lambda: 같은 API 를 한 번 올려 규칙 검사·토큰 거부·모델 근거 판정 1건 확인(손으로 올림). GCP 는 없음 |
+| AWS Lambda / Vercel / GCP Cloud Functions | Vercel Functions: 판정 API 배포 (<https://batondesk-judge.vercel.app>). AWS Lambda: 같은 API 를 한 번 올려 규칙 검사·토큰 거부·모델 근거 판정 1건·모델 해결 판정 1건 확인(손으로 올림). GCP 는 없음 |
 | CI/CD | GitHub Actions: 테스트·화면 점검·이미지 빌드, 판정 API 단독 기동 확인, 프롬프트 변경 시 실제 모델 평가와 게이트, 검사·평가 게이트 통과 뒤 Render 배포(Deploy Hook)와 배포본 검사 |
 
 ## 협업 경험 — 저장소 주인이 알려 준 것
