@@ -1,0 +1,49 @@
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+  기다리는 중… 지금 배포본: 62321361dd1d / 기대: 9d69953f5dcb
+PASS  배포된 커밋  9d69953f5dcb5be7eb1a54cf15a756df93c3836c
+PASS  엔진 표시  실제 모델 호출 (claude-haiku-5-5)
+PASS  지식 문서  {'documents': 24, 'chunks': 75}
+PASS  저장소 표시  {'kind': 'postgres', 'survives_redeploy': True, 'schema_version': 7, 'retention_days': 30}
+PASS  프롬프트 버전  {'id': 'agent-v16', 'sha256': 'edb43801d5b2'}
+PASS  화면 /  200
+PASS  화면 /chat  200
+PASS  화면 /cases  200
+PASS  화면 /desk  200
+PASS  화면 /ops  200
+PASS  화면 /embed-demo  200
+PASS  화면 /review  200
+PASS  화면 /docs  200
+PASS  화면 /docs/evaluation  200
+PASS  화면 /docs/limitations  200
+PASS  화면 /docs/search.json  200
+PASS  화면 /api-docs  200
+PASS  화면 /example-commerce/docs  200
+PASS  화면 /static/widget.js  200
+PASS  화면 /static/docs.js  200
+PASS  화면 /static/cases.js  200
+PASS  화면 /static/review-items.json  200
+PASS  지식 검색  return-policy#2
+PASS  예시 고객·주문  200
+PASS  저장된 상담 기록 목록  8건
+PASS  처음 온 요청은 방문자  {'role': 'visitor', 'role_label': '방문자', 'account': None, 'can': {'start_conversation': False, 'see_all_conversations': False, 'work_handoffs': False, 'mark_review': False, 'manage_accounts': False, 'read_audit_log': False}, 'sees': '저장된 예시 기록만', 'signup_available': True, 'admin_login_available': True, 'desk_preview': True, 'retention_days': 30}
+PASS  방문자에게 남의 대화가 보이지 않음  남의 대화 0건
+PASS  로그인 없이 대화 시작은 401  401
