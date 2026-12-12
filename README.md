@@ -63,7 +63,7 @@ ANTHROPIC_API_KEY=… batondesk serve             # 실제 모델
 <http://localhost:8000> 에서 `/chat`(고객), `/desk`(상담원), `/ops`(운영), `/docs`(문서), `/api-docs`(Swagger).
 
 ```bash
-pytest                                             # 테스트 1,084건
+pytest                                             # 테스트 1,086건
 tests/e2e/run.sh                                   # 브라우저 화면 점검
 python -m batondesk.evals retrieval --split test   # 검색 평가(모델 호출 없음)
 docker build -t batondesk . && docker run -p 8000:8000 batondesk

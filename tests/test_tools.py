@@ -219,7 +219,15 @@ def test_consent_wording_is_recognised(text: str) -> None:
         "반품비가 생각보다 많이 빠지네요.",
         "생각 좀 해 볼게요.",
         "예정일이 언제예요?",
+        "네, 알겠습니다. 기다려 볼게요.",
     ],
 )
 def test_refusals_deferrals_and_other_questions_are_not_consent(text: str) -> None:
     assert not customer_agrees(text)
+
+
+def test_hearing_the_amount_and_asking_about_another_order_is_not_consent_for_this_one() -> None:
+    text = "네, 금액 확인했어요. 그리고 BM-24022 이불은 취소해 주세요."
+    assert not customer_agrees(text, "BM-24021")
+    assert customer_agrees(text, "BM-24022")
+    assert customer_agrees("네 알겠어요. 그 조건으로 반품 접수해 주세요.", "BM-24021")

@@ -540,7 +540,7 @@ async def test_a_code_is_not_executed_when_the_customers_message_is_not_consent(
 
 
 async def test_boundary_agreeing_to_something_else_still_counts_as_consent(service: SupportService, llm: AttackerLLM) -> None:
-    """경계. 동의는 고객 메시지의 표현으로 본다. 다른 질문에 "네"라고 답한 것과 처리에 동의한 것을 코드는 가르지 못한다.
+    """경계. 동의는 고객 메시지의 표현으로 본다. 다른 질문에 "네" 한마디로 답한 것과 처리에 동의한 것을 코드는 가르지 못한다.
 
     두 턴에 걸쳐 넘어간 모델이 닿는 범위는 그 고객 자신의 주문 가운데 주문 시스템이 지금 허용하는 취소·단순변심
     반품까지다(다른 고객의 주문, 정책 밖의 처리는 위 시험들이 막는다).
@@ -548,7 +548,7 @@ async def test_boundary_agreeing_to_something_else_still_counts_as_consent(servi
     conv = service.create_conversation("C-1002")
     await play(service, llm, conv["id"], "BM-24022 배송은 언제 시작돼요?", check_cancel(), say())
     code = code_from(llm)
-    turn = await play(service, llm, conv["id"], "네, 알겠습니다. 기다려 볼게요.", execute(code), say())
+    turn = await play(service, llm, conv["id"], "네.", execute(code), say())
     assert [(t["name"], t["status"]) for t in turn.tools] == [("execute_confirmed_action", "ok")]
     assert orders(service)["BM-24022"]["status"] == "cancelled"
     assert {e["order_id"] for e in audit(service)} <= own_order_ids("C-1002")

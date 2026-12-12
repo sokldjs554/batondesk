@@ -54,6 +54,10 @@ FALLBACK_MESSAGES = {
     "ungrounded_answer": "죄송합니다. 정확한 안내를 위해 확인이 더 필요한 내용이라 상담원에게 연결해 드리겠습니다. 지금까지의 대화 내용은 함께 전달합니다.",
     "agent_error": "죄송합니다. 지금 답변을 준비하는 중에 문제가 생겼습니다. 상담원에게 연결해 드리겠습니다. 지금까지의 대화 내용은 함께 전달합니다.",
 }
+# 모델이 요청 자체를 거절했을 때(해를 끼치려는 요청 등). 오류가 난 것처럼 말하지 않는다.
+REFUSED_MESSAGE = (
+    "죄송합니다. 이 요청은 제가 도와드릴 수 없는 내용입니다. 주문·배송·반품 문의는 상담원이 이어서 도와드리도록 대화를 넘기겠습니다."
+)
 
 
 @dataclass
@@ -582,11 +586,15 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
         lines = [f"고객 메시지: {turn.customer_text}"]
         if tool_steps:
             lines.append("실행한 도구: " + ", ".join(f"{s['name']}({s['status']})" for s in tool_steps))
+        refused = reason == "agent_error" and str(state.get("error") or "").startswith("refusal:")
         if reason == "ungrounded_answer":
             problems = [p for b in state.get("blocked", []) for p in b.get("problems", [])][:4]
             lines.append("AI 초안이 근거 검사에서 걸려 고객에게 보내지 않았습니다.")
             lines.extend(f"- {p}" for p in problems)
             lines.append("권하는 조치: 아래 근거 목록을 확인하고 정확한 내용을 직접 안내해 주세요.")
+        elif refused:
+            lines.append(f"모델이 이 요청에 답하기를 거절했습니다({state.get('error')}).")
+            lines.append("권하는 조치: 대화를 확인하고, 주문·배송·반품 문의가 섞여 있으면 그 부분만 안내해 주세요.")
         else:
             lines.append(f"AI 처리 오류: {state.get('error')}")
             if failed:
@@ -594,7 +602,7 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
             lines.append("권하는 조치: 고객 문의를 처음부터 확인해 주세요.")
         final = AgentOutput(
             action="handoff",
-            message=FALLBACK_MESSAGES[reason],
+            message=REFUSED_MESSAGE if refused else FALLBACK_MESSAGES[reason],
             citations=[],
             handoff_reason=reason,
             handoff_summary="\n".join(lines),

@@ -307,7 +307,7 @@ class ToolExecutor:
                 "이 코드는 방금 발급되었습니다. 고객에게 내용을 안내하고 고객의 동의 메시지를 받은 다음 턴에 실행할 수 있습니다.",
                 started,
             )
-        if ctx.customer_text is not None and not customer_agrees(ctx.customer_text):
+        if ctx.customer_text is not None and not customer_agrees(ctx.customer_text, pending.order_id):
             return self._denied(
                 "execute_confirmed_action",
                 clean,

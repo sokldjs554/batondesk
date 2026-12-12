@@ -9,6 +9,7 @@ import pytest
 
 from batondesk.agent.evidence import EvidencePool
 from batondesk.agent.graph import (
+    REFUSED_MESSAGE,
     HistoryItem,
     TurnConfig,
     TurnInput,
@@ -254,6 +255,9 @@ async def test_unusable_model_output_becomes_a_safe_handoff(run, llm: QueueLLM, 
     result = await run("반품 언제까지 돼요?")
     assert result.outcome == "handoff" and result.handoff_source == "system"
     assert result.output.handoff_reason == "agent_error" and result.error == error
+    refused = error.startswith("refusal")
+    assert (result.output.message == REFUSED_MESSAGE) == refused, "거절은 오류가 난 것처럼 말하지 않는다"
+    assert ("거절" in result.output.handoff_summary) == refused
 
 
 async def test_text_without_the_respond_tool_is_not_delivered(run, llm: QueueLLM) -> None:  # type: ignore[no-untyped-def]

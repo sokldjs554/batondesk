@@ -34,7 +34,7 @@
 
 | 공고 문장 | 상태 | 이 저장소에서 |
 |---|---|---|
-| Python: 깔끔하고 유지 관리가 용이한 Python 코드 작성 경험 | ✅ | Python 3.12, 약 13,600줄과 테스트 약 8,700줄. `mypy --strict`, `ruff` 통과, 테스트 1,084건(저장소를 쓰는 162건은 Postgres 에서도 한 번 더). 작성 범위는 `docs/how-this-was-built.md` |
+| Python: 깔끔하고 유지 관리가 용이한 Python 코드 작성 경험 | ✅ | Python 3.12, 약 13,600줄과 테스트 약 8,700줄. `mypy --strict`, `ruff` 통과, 테스트 1,086건(저장소를 쓰는 162건은 Postgres 에서도 한 번 더). 작성 범위는 `docs/how-this-was-built.md` |
 | Backend: Django, FastAPI, Express 등 서버 측 프레임워크를 사용한 백엔드 개발 실무 경험 | ✅ FastAPI | 본 앱 API 42개(경로 40개)와 예시 주문 시스템 API 8개, 판정 API만 있는 앱, SSE, 하위 앱 마운트, 의존성 주입, 오류 형식 통일, OpenAPI 문서. 저장소는 SQLite 와 PostgreSQL(스키마 버전 관리, 같은 테스트를 두 데이터베이스에서. 공개 데모는 2026-12-07 부터 Postgres 다 — `docs/deploy-postgres.md`). 계정(고객·상담원·관리자)과 역할별 권한, 저장소에 둔 세션(scrypt 비밀번호 해시, HttpOnly 쿠키나 Bearer 토큰, 로그인 시도 제한), 감사 기록(D38 — 이메일 확인·2단계 인증은 없다). 개인 프로젝트다. `sokldjs554`의 다른 개인 프로젝트 RnD Settlement Hub(2026년 8월)에도 FastAPI·PostgreSQL 백엔드가 있다(아래 "다른 프로젝트의 백엔드 경험") |
 | 협업: 뛰어난 의사소통 능력, 문서화 기술, 애자일한 팀에서의 협업 경험 | 👤 + 문서화 | 협업은 `sokldjs554`의 경험(2인 팀 대회 참여, 아래 "협업 경험"): 실행 → 오류 공유 → 수정 → 다시 제출을 반복하며 결과를 개선했고, 공고의 "애자일한 팀에서의 협업"에 대응한다. 문서화는 이 저장소의 `docs/` |
 
