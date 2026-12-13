@@ -725,6 +725,9 @@ function stepView(step) {
   } else if (step.type === "label_strip") {
     head.append(el("span", { class: "step-kind k-check", text: "검사" }), "답에 섞인 근거 번호 제거");
     box.append(el("div", { class: "kv", text: step.removed.join(", ") }));
+  } else if (step.type === "link_strip") {
+    head.append(el("span", { class: "step-kind k-check", text: "검사" }), "고객이 붙여 넣은 주소를 답에서 제거");
+    box.append(el("div", { class: "kv", text: step.removed.join(", ") }));
   } else if (step.type === "llm_error" || step.type === "check_error") {
     head.append(el("span", { class: "step-kind k-warn", text: "오류" }), step.type === "llm_error" ? "모델 호출 실패" : "판정 실패");
     box.append(el("div", { class: "kv", text: step.error || step.kind || "" }));

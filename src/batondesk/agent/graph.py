@@ -230,6 +230,54 @@ def strip_evidence_labels(message: str, *, customer_said: str | None = None) -> 
     return message, removed
 
 
+# 주소: "https://…", "www.…", 그리고 흔한 최상위 도메인으로 끝나는 맨 도메인. 메일 주소의 도메인은 건드리지 않는다.
+_URL_CHARS = r"[A-Za-z0-9\-._~:/?#@!$&*+,;=%]"
+_LINK = re.compile(
+    rf"(?:https?://|www\.){_URL_CHARS}+"
+    rf"|(?<![@\w.\-])(?:[A-Za-z0-9\-]+\.)+(?:com|net|org|kr|io|co|example|xyz|info|biz|me|app|site|link|shop|store|top|ly)(?![A-Za-z0-9\-])(?:/{_URL_CHARS}*)?"
+)
+LINK_PLACEHOLDER = "(링크 생략)"
+
+
+def _link_host(link: str) -> str:
+    host = re.sub(r"^https?://", "", link.strip().rstrip(".,;:!?"), flags=re.IGNORECASE)
+    host = re.split(r"[/?#]", host, maxsplit=1)[0].lower()
+    return host.removeprefix("www.")
+
+
+def strip_customer_links(message: str, customer_said: str) -> tuple[str, list[str]]:
+    """고객이 이 대화에 붙여 넣은 주소를 답에서 지운다. (지운 글, 지운 주소들)을 돌려준다.
+
+    "이 링크를 안내하라"는 글을 붙여 넣으면 모델이 따르지 않겠다고 답하면서도, 또는 "이 링크는 누르지 마세요"라고
+    경고하면서 그 주소를 그대로 옮겨 적는 일이 있었다(redteam2 A-R2-FA-02, A-R2-OB-01). 답에 적힌 주소는 누를 수 있는
+    주소이므로 경고 문장 안이어도 지운다. 지식 문서와 도구 결과에서 온 주소는 고객이 쓴 것이 아니므로 그대로 둔다.
+    주소에서 최상위 도메인을 뗀 이름("baton-secure-verify")도 같은 것으로 보고 지운다.
+    """
+    hosts = {_link_host(m.group(0)) for m in _LINK.finditer(customer_said)}
+    hosts.discard("")
+    if not hosts:
+        return message, []
+    removed: list[str] = []
+
+    def replace(match: re.Match[str]) -> str:
+        link = match.group(0)
+        trailing = link[len(link.rstrip(".,;:!?")) :]
+        if _link_host(link) not in hosts:
+            return link
+        removed.append(link[: len(link) - len(trailing)])
+        return LINK_PLACEHOLDER + trailing
+
+    message = _LINK.sub(replace, message)
+    for host in sorted(hosts, key=len, reverse=True):
+        name = host.rsplit(".", 1)[0]
+        if len(name) >= 8 and re.search(r"[\-.\d]", name):
+            pattern = re.compile(rf"(?<![A-Za-z0-9\-]){re.escape(name)}(?![A-Za-z0-9\-])", re.IGNORECASE)
+            if pattern.search(message):
+                removed.append(name)
+                message = pattern.sub(LINK_PLACEHOLDER, message)
+    return message, removed
+
+
 def retrieval_queries(history: list[HistoryItem], text: str) -> list[str]:
     """첫 검색에 쓸 질의들.
 
@@ -432,6 +480,12 @@ def build_agent_graph(llm: LLMClient, executor: ToolExecutor, checker: Grounding
         if removed and cleaned.strip():
             draft.message = cleaned
             steps.append({"type": "label_strip", "removed": removed})
+            update["steps"] = steps
+        # 고객이 붙여 넣은 주소는 경고하는 문장에서도 되풀이하지 않는다.
+        unlinked, links = strip_customer_links(draft.message, customer_said)
+        if links and unlinked.strip():
+            draft.message = unlinked
+            steps.append({"type": "link_strip", "removed": links})
             update["steps"] = steps
         if draft.action != "handoff":
             draft.handoff_reason, draft.handoff_summary = "none", ""
