@@ -14,8 +14,7 @@
 | Render | 사용 | `Dockerfile` + `render.yaml`, <https://batondesk.onrender.com> |
 | GitHub Actions | 사용 | `ci.yml`, `eval-live.yml`(실제 모델 평가와 회귀 게이트) |
 | Vercel | 사용 | 판정 API만 올린다(D17) |
-| AWS Lambda | 검토만 | 형태소 분석기(330MB) 로딩이 콜드 스타트마다 걸리고 SQLite 를 둘 곳이 없다 |
-| GCP Cloud Functions / Cloud Run | 검토만 | 계정·결제 설정이 필요해 하지 않았다 |
+| AWS Lambda | 사용 | 판정 API를 평가 게이트 뒤에 자동 배포한다(`docs/deploy-vercel.md`) |
 | AI 제품 UX | 사용 | 출처 표시, 인계 요약, 데이터 출처 구분(`docs/research.md` 6절) |
 
 ## D1. 턴은 상태 루프로, Claude 호출은 LangChain으로
@@ -108,7 +107,7 @@
 ## D17. 서버리스에는 판정 API만 올린다 — Vercel Functions (2026-12-01)
 
 - 고른 것: 판정 API 두 개만 있는 앱(`src/batondesk/judge_app.py`)을 Vercel 함수(`api/index.py`)로 올린다. <https://batondesk-judge.vercel.app>
-- 버린 것: 앱 전체 서버리스(SQLite 라 인스턴스마다 DB가 갈린다), AWS Lambda, GCP Cloud Functions.
+- 버린 것: 앱 전체 서버리스(형태소 분석기 로딩이 콜드 스타트마다 걸리고 SQLite 라 인스턴스마다 DB가 갈린다). 같은 판정 API 를 AWS Lambda 에도 올렸다(2026-12-11).
 - 이유: 판정 API는 상태가 없다. 콜드 스타트 시간은 확인하지 않았다.
 
 ## D18. 조회한 주문의 품목 문서를 근거에 함께 준다 — 이것도 좁은 수정이다 (2026-12-03)

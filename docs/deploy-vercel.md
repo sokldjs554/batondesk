@@ -52,7 +52,7 @@ curl -s https://batondesk-judge.vercel.app/v1/checks/grounding \
 
 토큰을 건 배포에서 모델 판정을 부를 때는 `-H "Authorization: Bearer $BATONDESK_JUDGE_API_TOKEN"` 을 붙인다.
 
-## AWS Lambda·Cloud Run
+## AWS Lambda
 
 같은 `judge_app` 을 올린다.
 
@@ -68,13 +68,12 @@ bash deploy/lambda/build.sh          # deploy/lambda/judge.zip (19MB). 묶음 �
 - `deploy` 워크플로의 `lambda` 작업은 게이트를 통과한 커밋만 `aws lambda update-function-code` 로 올린다. Actions 시크릿 `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY`(이 함수의 `lambda:UpdateFunctionCode`·`lambda:GetFunctionConfiguration` 권한만 가진 IAM 사용자)와 변수 `AWS_REGION`·`LAMBDA_FUNCTION_NAME` 이 있을 때만 돈다.
 - `live-gate` 워크플로의 `judge-lambda` 작업은 시크릿 `JUDGE_LAMBDA_URL` 이 있으면 배포된 커밋을 확인하고 `judge_smoke.py` 를 돌린다. 주소는 로그에 찍지 않는다.
 
-Cloud Run 같은 컨테이너 호스트에는 `deploy/judge/Dockerfile` 로 만든 이미지를 올린다(`docker build -f deploy/judge/Dockerfile .`).
+컨테이너 호스트용 이미지는 `deploy/judge/Dockerfile` 로 만든다(`docker build -f deploy/judge/Dockerfile .`).
 
 ## 확인한 것
 
 - Vercel: `scripts/judge_smoke.py --url` 4항목과 배포된 커밋 확인 통과, 모델 해결 판정 1회 응답.
 - Lambda: 손으로 올린 묶음에서 `/healthz`, 규칙 검사 판정, 토큰 없을 때 401, 토큰을 붙인 모델 근거 판정 1건과 모델 해결 판정 1건(resolution-v1, 첫 호출 25.7초)을 확인했다. 2026-12-11 `deploy` 의 `lambda` 작업이 커밋 ef74b4e 를 올렸고 `live-gate` 의 `judge-lambda` 가 배포된 커밋과 `judge_smoke.py` 4항목을 확인했다.
-- Cloud Run: 이미지를 빌드해 보지 못했고 올려 본 적이 없다.
 
 ## 한계
 

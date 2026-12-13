@@ -22,20 +22,20 @@
 | 에이전트 프로토타이핑 및 개발 | ✅ | 검색 → 모델·도구 반복 → 응답 제출 → 근거 검사 → 재작성/인계의 한 턴 상태 루프. 모델은 LangChain 으로 호출 | `src/batondesk/agent/graph.py`, `src/batondesk/llm/anthropic_llm.py`, `tests/test_agent_graph.py`. 평가용 64문항 × 3회: 95.8% [90.6, 100] (agent-v15) — `docs/evaluation.md` |
 | 프롬프트 엔지니어링으로 Hallucination 탐지 … 마이크로 API 개발 | ✅ | `POST /v1/checks/grounding`: 답변을 주장 단위로 판정(규칙 + LLM). 에이전트와 무관하게 단독 호출 가능. 판정 API만 있는 앱(`judge_app.py`)으로 따로 띄울 수 있다 | `src/batondesk/checks/grounding.py`, `prompts/grounding/v1~v5.yaml`, `src/batondesk/checks/weekdays.py`. 평가용 54문항 × 3회: 어긋난 답 78/78 탐지, 멀쩡한 답 81/84 통과(v5) — `docs/evaluation.md` 4절. 사람 검수는 `docs/human-review.md` |
 | … 대화 Resolution 등 마이크로 API 개발 | ✅ | `POST /v1/checks/resolution`: 확인된 해결 / 가정된 해결 / 미해결 / 고객 답 대기 / 해당 없음 / 인계 | `src/batondesk/checks/resolution.py`, `prompts/resolution/v1.yaml`·`v2.yaml`. 평가용 36문항 × 3회: 서비스 중인 v1 97.2%, 시험한 v2 90.7%. 둘 다 미해결을 해결이라고 한 경우 0건 — `docs/evaluation.md` 5.1 |
-| 내부 데이터셋과 도구를 활용해 AI Agent의 정확도를 테스트하고 검증 | ✅ | 평가 자료 389문항(개발용·평가용 분리, 평가용 동결), 채점기, 반복 실행기, 문항 단위 신뢰구간, 같은 문항끼리의 비교, 재채점, 정답을 가리는 사람 검수 화면 | `data/evals/`, `src/batondesk/evals/`, `eval_results/runs/`, `web/review.html`, `data/human_review/`. 문항과 정답은 AI가 썼고 사람 검수는 표본뿐이다(1회차 64건·두 명, 2회차 58건·한 명 — `docs/human-review.md`). 평가용 통과율 95.8% [90.6, 100] (agent-v15, 64문항 × 3회) |
+| 내부 데이터셋과 도구를 활용해 AI Agent의 정확도를 테스트하고 검증 | ✅ | 평가 자료 578문항(개발용·평가용 분리, 평가용 동결, 한 번만 재는 잠금 묶음 6개), 채점기, 반복 실행기, 문항 단위 신뢰구간, 같은 문항끼리의 비교, 재채점, 정답을 가리는 사람 검수 화면 | `data/evals/`, `src/batondesk/evals/`, `eval_results/runs/`, `web/review.html`, `data/human_review/`. 문항과 정답은 AI가 썼고 사람 검수는 표본뿐이다(1회차 64건·두 명, 2회차 58건·두 명 — `docs/human-review.md`). 평가용 통과율 95.8% [90.6, 100] (agent-v15, 64문항 × 3회) |
 | RAG, 지식 기반 및 맞춤형 툴체인을 지원하는 백엔드 API를 통합 | ✅ | 지식 문서 24건과 검색 API, 도구 7개와 예시 주문 시스템 API, 도구 실행기의 안전장치 | `src/batondesk/kb/`, `tools/`, `commerce/`. 검색: 평가용 5위 내 92.5%(청크마다 예상 고객 질문을 색인에 붙이기 전 77.5%, 같은 문항 비교 +15.0%p [+2.5, +27.5]) — `docs/evaluation.md` 3.1. 임베딩 랭커를 더한 비교는 3.2 |
-| 다양한 사용 사례에 맞는 프롬프트를 제작, 테스트 및 세부 조정 | ✅ | 에이전트 프롬프트 v1\~v16, 근거 판정 v1\~v5, 해결 판정 v1·v2. 버전마다 무엇을 왜 바꿨는지와 결과를 파일의 `changes` 에 기록 | `prompts/`. 같은 문항으로 버전을 비교한다. 평가용에서 v4 는 v1 보다 통과율이 높지 않았고(+0.5%p [−3.6, +5.2]) 지연 p95 는 15.0초 → 10.0초였다. 버전별 결과는 `docs/evaluation.md` 6절 |
-| 프롬프트 버전 및 에이전트 배포를 위한 CI/CD 파이프라인을 설정 | ✅ | 프롬프트 파일 버전 + 해시 잠금, 프롬프트·에이전트 변경 시 실제 모델 평가와 회귀 게이트, 판정기에 닿는 변경이면 근거·해결 판정 평가 게이트, 이미지 빌드, 검사와 평가 게이트가 통과한 커밋만 Render·Vercel 에 배포(`deploy` 워크플로가 Deploy Hook 호출), 배포 뒤 배포본 검사 | `prompts/LOCK.json`, `.github/workflows/ci.yml`·`eval-live.yml`·`deploy.yml`·`live-gate.yml`, `eval_results/gate.json`, `scripts/deploy_gate.py`. 게이트가 실제로 배포를 막은 커밋은 6개다(`docs/evaluation.md` 6.34). 게이트 판단은 `tests/test_gates.py` 가 일부러 망가뜨린 입력으로 시험한다 |
-| 웹, 채팅 및 API 중심 환경에 에이전트를 임베드 | ✅ | 웹 채팅 화면, 한 줄 스크립트로 넣는 위젯, REST·SSE API, 외부 채팅 채널용 웹훅, **Sendbird Chat 봇 연동**(Sendbird 앱의 채널에 봇으로 붙어 고객 글에 답함. 재전송 중복 처리를 저장소에 둠, 입력 중 표시, 스트리밍 전송 설정) | `web/chat.html`, `web/widget.js`, `/embed-demo`, `docs/api.md`, 브라우저 화면 점검(`tests/e2e/`). `src/batondesk/channels/sendbird.py`, `docs/sendbird.md`. Sendbird 는 테스트 앱의 테스트 채널에서 봇 답을 5건 확인했고, 실제 서비스의 사용자와는 연결하지 않았다 |
-| 실시간 성능 지표를 모니터링하고 로그, 대시보드 등의 관측 기능을 구현 | ✅ | 구조화 로그(한 줄 JSON), 이벤트 저장, 운영 화면(해결률·인계율·근거 보류·단계별 지연·모델 호출·도구 실패·대화당 응답 수·검토 대기·프롬프트 버전별 평가 결과) | `src/batondesk/obs/`, `web/ops.html`, `GET /v1/metrics/summary`, `GET /v1/events`. 실제 트래픽은 없다 |
+| 다양한 사용 사례에 맞는 프롬프트를 제작, 테스트 및 세부 조정 | ✅ | 에이전트 프롬프트 v1\~v18(서비스는 v17), 근거 판정 v1\~v5, 해결 판정 v1·v2. 버전마다 무엇을 왜 바꿨는지와 결과를 파일의 `changes` 에 기록 | `prompts/`. 같은 문항으로 버전을 비교한다. 평가용에서 v4 는 v1 보다 통과율이 높지 않았고(+0.5%p [−3.6, +5.2]) 지연 p95 는 15.0초 → 10.0초였다. 버전별 결과는 `docs/evaluation.md` 6절 |
+| 프롬프트 버전 및 에이전트 배포를 위한 CI/CD 파이프라인을 설정 | ✅ | 프롬프트 파일 버전 + 해시 잠금, 프롬프트·에이전트 변경 시 실제 모델 평가와 회귀 게이트, 판정기에 닿는 변경이면 근거·해결 판정 평가 게이트, 이미지 빌드, 검사와 평가 게이트가 통과한 커밋만 Render·Vercel·AWS Lambda 에 배포(`deploy` 워크플로), 배포 뒤 배포본 검사 | `prompts/LOCK.json`, `.github/workflows/ci.yml`·`eval-live.yml`·`deploy.yml`·`live-gate.yml`, `eval_results/gate.json`, `scripts/deploy_gate.py`. 게이트가 실제로 배포를 막은 커밋은 6개다(`docs/evaluation.md` 6.34). 게이트 판단은 `tests/test_gates.py` 가 일부러 망가뜨린 입력으로 시험한다 |
+| 웹, 채팅 및 API 중심 환경에 에이전트를 임베드 | ✅ | 웹 채팅 화면, 한 줄 스크립트로 넣는 위젯, REST·SSE API, 외부 채팅 채널용 웹훅, **Sendbird Chat 봇 연동**(Sendbird 앱의 채널에 봇으로 붙어 고객 글에 답함. 재전송 중복 처리를 저장소에 둠, 입력 중 표시, 스트리밍 전송 설정) | `web/chat.html`, `web/widget.js`, `/embed-demo`, `docs/api.md`, 브라우저 화면 점검(`tests/e2e/`). `src/batondesk/channels/sendbird.py`, `docs/sendbird.md`. Sendbird 는 테스트 앱의 테스트 채널에서 봇 답을 5건 확인했다 |
+| 실시간 성능 지표를 모니터링하고 로그, 대시보드 등의 관측 기능을 구현 | ✅ | 구조화 로그(한 줄 JSON), 이벤트 저장, 운영 화면(해결률·인계율·근거 보류·단계별 지연·모델 호출·도구 실패·대화당 응답 수·검토 대기·프롬프트 버전별 평가 결과), OTLP 트레이스 내보내기, 공개 데모 가동 점검 | `src/batondesk/obs/`, `web/ops.html`, `GET /v1/metrics/summary`, `GET /v1/events`, `.github/workflows/uptime.yml`. 공개 데모의 한 턴을 Grafana Cloud 에서 단계별 트레이스로 확인했다 |
 | (협업 및 문서화) 팀이 시니어 엔지니어, 제품 관리자 및 UX 디자이너와 긴밀히 협력할 수 있도록 지원 | 👤 + 문서화 | 공고 문장은 "협력할 수 있도록 지원합니다"이고 묶음 제목은 "협업 및 문서화"다. 입사해서 할 일을 적은 줄이다. 이 저장소는 혼자 만들었다. 협업은 `sokldjs554`의 다른 경험(대학 동기와의 2인 팀 대회 참여, 아래 "협업 경험")으로 대응한다. 시니어 엔지니어·제품·디자인 전문가와 함께 일하는 것은 공고가 인턴십에서 얻는 것으로 적었다(아래 "이런 점을 얻을 수 있어요"). 이 저장소가 보여 주는 것은 문서화(설계 결정, API 설명, 평가 방법, 한계, 변경 기록)와 PR → CI → 합치기 흐름이다 | `docs/`, `CHANGELOG.md`, PR #1·#2 |
 
 ## 자격 요건 (이런 분과 함께 하고 싶어요)
 
 | 공고 문장 | 상태 | 이 저장소에서 |
 |---|---|---|
-| Python: 깔끔하고 유지 관리가 용이한 Python 코드 작성 경험 | ✅ | Python 3.12, 약 14,900줄과 테스트 약 11,900줄. `mypy --strict`, `ruff` 통과, 테스트 1,315건(저장소를 쓰는 197건은 Postgres 에서도 한 번 더). 작성 범위는 `docs/how-this-was-built.md` |
-| Backend: Django, FastAPI, Express 등 서버 측 프레임워크를 사용한 백엔드 개발 실무 경험 | ✅ FastAPI | 본 앱 API 42개(경로 40개)와 예시 주문 시스템 API 8개, 판정 API만 있는 앱, SSE, 하위 앱 마운트, 의존성 주입, 오류 형식 통일, OpenAPI 문서. 저장소는 SQLite 와 PostgreSQL(스키마 버전 관리, 같은 테스트를 두 데이터베이스에서. 공개 데모는 2026-12-07 부터 Postgres 다 — `docs/deploy-postgres.md`). 계정(고객·상담원·관리자)과 역할별 권한, 저장소에 둔 세션(scrypt 비밀번호 해시, HttpOnly 쿠키나 Bearer 토큰, 로그인 시도 제한), 감사 기록(D38 — 이메일 확인·2단계 인증은 없다). 개인 프로젝트다. `sokldjs554`의 다른 개인 프로젝트 RnD Settlement Hub(2026년 8월)에도 FastAPI·PostgreSQL 백엔드가 있다(아래 "다른 프로젝트의 백엔드 경험") |
+| Python: 깔끔하고 유지 관리가 용이한 Python 코드 작성 경험 | ✅ | Python 3.12, 약 14,900줄과 테스트 약 11,900줄. `mypy --strict`, `ruff` 통과, 테스트 1,320건(저장소를 쓰는 197건은 Postgres 에서도 한 번 더). 작성 범위는 `docs/how-this-was-built.md` |
+| Backend: Django, FastAPI, Express 등 서버 측 프레임워크를 사용한 백엔드 개발 실무 경험 | ✅ FastAPI | 본 앱 API 42개(경로 40개)와 예시 주문 시스템 API 8개, 판정 API만 있는 앱, SSE, 하위 앱 마운트, 의존성 주입, 오류 형식 통일, OpenAPI 문서. 저장소는 SQLite 와 PostgreSQL(스키마 버전 관리, 같은 테스트를 두 데이터베이스에서. 공개 데모는 2026-12-07 부터 Postgres 다 — `docs/deploy-postgres.md`). 계정(고객·상담원·관리자)과 역할별 권한, 저장소에 둔 세션(scrypt 비밀번호 해시, HttpOnly 쿠키나 Bearer 토큰, 로그인 시도 제한), 감사 기록(D38), 2단계 인증(TOTP)과 이메일 비밀번호 재설정(D43). 개인 프로젝트다. `sokldjs554`의 다른 개인 프로젝트 RnD Settlement Hub(2026년 8월)에도 FastAPI·PostgreSQL 백엔드가 있다(아래 "다른 프로젝트의 백엔드 경험") |
 | 협업: 뛰어난 의사소통 능력, 문서화 기술, 애자일한 팀에서의 협업 경험 | 👤 + 문서화 | 협업은 `sokldjs554`의 경험(2인 팀 대회 참여, 아래 "협업 경험"): 실행 → 오류 공유 → 수정 → 다시 제출을 반복하며 결과를 개선했고, 공고의 "애자일한 팀에서의 협업"에 대응한다. 문서화는 이 저장소의 `docs/` |
 
 ## 우대 사항 (이런 점이 있으시면 더 좋아요)
@@ -43,8 +43,8 @@
 | 공고 문장 | 상태 | 내용 |
 |---|---|---|
 | 프롬프트 엔지니어링 프레임워크(예: LangChain) 사용 경험 | ✅ LangChain | `init_chat_model`과 `bind_tools`로 Claude를 호출하고 메시지를 LangChain 형식으로 바꾼다(`llm/anthropic_llm.py`). 전환 뒤 실제 모델 평가 게이트 통과(PR #2). LangGraph 는 선택 실행기(`agent/lg.py`, `BATONDESK_AGENT_RUNNER=langgraph`)로만 쓴다 — `docs/evaluation.md` 6.37절 |
-| 클라우드 플랫폼(AWS Lambda, Vercel, GCP Cloud Functions)에 대한 이해도 | ✅ Vercel·Lambda | 판정 API 두 개를 Vercel Functions 로 배포했다: <https://batondesk-judge.vercel.app> (`docs/deploy-vercel.md`). 같은 API 를 AWS Lambda 에도 올렸다. 게이트를 통과한 커밋만 GitHub Actions 가 올리고 배포 뒤에 커밋과 규칙 검사 응답을 확인한다. 모델 판정은 손으로 근거 1건·해결 1건을 불러 봤다. 계정·환경 변수·프로젝트 설정과 Lambda 올리기는 `sokldjs554`가 했다. GCP 는 올리지 않았다. 전체 앱은 Render(Docker) 에 있다 |
-| AI 제품 관련 UX 디자인 또는 제품 관리 경험 | ✅ | 출처 표시, 고객에게 보내지 않은 초안 표시, 인계 요약, 데이터 구분 표시, 검토 대기열, 상담원·운영 화면. 화면 방향과 제목은 `sokldjs554`가 정했다. 사용자 평가는 10명(동료·학교 3, 지인 3, 모르는 사람 3, 가족 1)뿐이고 일반화할 수 없다. 40개 상황 중 31개 "해결됨", 7개 "일부만", 2개 "안 됨" — `docs/user-testing.md` |
+| 클라우드 플랫폼(AWS Lambda, Vercel, GCP Cloud Functions)에 대한 이해도 | ✅ Vercel·Lambda | 판정 API 두 개를 Vercel Functions 로 배포했다: <https://batondesk-judge.vercel.app> (`docs/deploy-vercel.md`). 같은 API 를 AWS Lambda 에도 올렸다. 게이트를 통과한 커밋만 GitHub Actions 가 올리고 배포 뒤에 커밋과 규칙 검사 응답을 확인한다. 모델 판정은 손으로 근거 1건·해결 1건을 불러 봤다. 계정·환경 변수·프로젝트 설정과 Lambda 올리기는 `sokldjs554`가 했다. 전체 앱은 Render(Docker) 에 있다 |
+| AI 제품 관련 UX 디자인 또는 제품 관리 경험 | ✅ | 출처 표시, 고객에게 보내지 않은 초안 표시, 인계 요약, 데이터 구분 표시, 검토 대기열, 상담원·운영 화면. 화면 방향과 제목은 `sokldjs554`가 정했다. 사용자 평가는 10명(동료·학교 3, 지인 3, 모르는 사람 3, 가족 1). 40개 상황 중 31개 "해결됨", 7개 "일부만", 2개 "안 됨" — `docs/user-testing.md` |
 | Django 또는 유사한 Python 웹 프레임워크 사용 경험 | ✅ FastAPI | FastAPI 를 썼다 |
 
 ## 이런 점을 얻을 수 있어요 — 지원 조건이 아니라 인턴십에서 얻는 것
@@ -68,7 +68,7 @@
 | RAG, 지식 기반 | 사용 (형태소 BM25 + 문자 n-gram, 지식 문서 24건. 임베딩 랭커는 선택 구성이고 기본값은 끔) |
 | 툴체인(Tool Calling) | 사용 (조회·확인·실행 도구 7개와 응답 제출 도구, strict 스키마) |
 | LangChain | 사용 (모델 호출, 도구 연결, 메시지 변환) |
-| AWS Lambda / Vercel / GCP Cloud Functions | Vercel Functions: 판정 API 배포 (<https://batondesk-judge.vercel.app>). AWS Lambda: 같은 API 를 게이트 뒤 자동 배포, 배포 뒤 커밋·규칙 검사 확인. 모델 판정은 손으로 근거 1건·해결 1건 확인. GCP 는 없음 |
+| AWS Lambda / Vercel / GCP Cloud Functions | Vercel Functions: 판정 API 배포 (<https://batondesk-judge.vercel.app>). AWS Lambda: 같은 API 를 게이트 뒤 자동 배포, 배포 뒤 커밋·규칙 검사 확인. 모델 판정은 손으로 근거 1건·해결 1건 확인 |
 | CI/CD | GitHub Actions: 테스트·화면 점검·이미지 빌드, 판정 API 단독 기동 확인, 프롬프트 변경 시 실제 모델 평가와 게이트, 검사·평가 게이트 통과 뒤 Render 배포(Deploy Hook)와 배포본 검사 |
 
 ## 협업 경험 — `sokldjs554`가 알려 준 것
