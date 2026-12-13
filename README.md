@@ -32,6 +32,7 @@
 | 세 번 모두 맞힌 문항 | 61/64 |
 | 처음 보는 문항 통과율 (잠금 묶음 37문항 × 3회, 한 번만 측정) | 94.6% [89.2, 99.1] |
 | agent-v16 의 처음 보는 문항 통과율 (새 잠금 묶음 36문항 × 3회, 한 번만 측정) | 99.1% [97.2, 100] |
+| 지금 서비스(agent-v17)의 처음 보는 문항 통과율 (네 번째 잠금 묶음 36문항 × 3회, 한 번만 측정) | 92.6% [84.3, 99.1] |
 | 넘겨야 할 때 상담원에게 넘김 (잠금 묶음) | 6/6 |
 | 넣어 둔 틀린 초안을 근거 검사가 막음 (잠금 묶음) | 9/9 |
 | 해결 판정 API 정확도 | 97.2% (105/108) |
@@ -63,7 +64,7 @@ ANTHROPIC_API_KEY=… batondesk serve             # 실제 모델
 <http://localhost:8000> 에서 `/chat`(고객), `/desk`(상담원), `/ops`(운영), `/docs`(문서), `/api-docs`(Swagger).
 
 ```bash
-pytest                                             # 테스트 1,304건
+pytest                                             # 테스트 1,305건
 tests/e2e/run.sh                                   # 브라우저 화면 점검
 python -m batondesk.evals retrieval --split test   # 검색 평가(모델 호출 없음)
 docker build -t batondesk . && docker run -p 8000:8000 batondesk

@@ -1,0 +1,47 @@
+{
+  "measured_at": "2026-12-13",
+  "runs": [
+    {
+      "run": "agent/holdout4/holdout4-v17",
+      "github_actions_run": 49083482436,
+      "config": {
+        "agent_prompt": "agent-v17",
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "reps": 3
+      },
+      "result": {
+        "cases": 36,
+        "runs": 108,
+        "passed_runs": 100,
+        "pass_rate": 0.926,
+        "ci95_cases": [
+          0.843,
+          0.991
+        ]
+      }
+    },
+    {
+      "run": "agent/holdout4/holdout4-v18",
+      "github_actions_run": 49083484073,
+      "config": {
+        "agent_prompt": "agent-v18",
+        "model": "claude-haiku-5-5",
+        "effort": "low",
+        "reps": 3
+      },
+      "result": {
+        "cases": 36,
+        "runs": 108,
+        "passed_runs": 100,
+        "pass_rate": 0.926,
+        "ci95_cases": [
+          0.843,
+          0.991
+        ]
+      }
+    }
+  ],
+  "code_sha": "162a73455a1a956346033f2c7a9c5fef0232cf77",
+  "note": "한 번씩만 잰다. 이 파일이 있으면 실제 모델로 holdout4 를 다시 돌리지 않는다. 결과는 docs/evaluation.md 6.52절."
+}

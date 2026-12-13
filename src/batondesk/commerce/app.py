@@ -101,6 +101,8 @@ def create_commerce_app(store: CommerceStore) -> FastAPI:
                         ITEM_CATEGORY_LABEL.get(i.get("category", "general"), i.get("category", "general")) for i in o["items"]
                     ],
                     "paid_total": sb.view(o)["paid_total"],
+                    # 입금대기 주문의 입금 기한. 목록만 보고 "언제까지 입금해야 하나"에 날짜 없이 "24시간 안"이라고만 답한 일이 있었다(holdout4 A-H4-OT-02).
+                    **({"payment_due_at": sb.view(o)["payment_due_at"]} if o["status"] == "awaiting_payment" else {}),
                 }
                 for o in orders
             ],

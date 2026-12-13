@@ -112,6 +112,16 @@ async def test_order_list_names_each_item_category(commerce: CommerceClient) -> 
     assert all(len(o["item_categories"]) == len(o["item_names"]) for o in by_id.values())
 
 
+async def test_order_list_gives_the_payment_deadline_of_unpaid_orders(commerce: CommerceClient) -> None:
+    """입금대기 주문은 목록에도 입금 기한이 있다(holdout4 A-H4-OT-02: 목록만 보고 기한 날짜를 말하지 못했다)."""
+    listed = await commerce.call("GET", "/customers/C-1003/orders", sandbox_id="test", customer_id="C-1003")
+    by_id = {o["order_id"]: o for o in listed.data["orders"]}
+    detail = await commerce.call("GET", "/orders/BM-24033", sandbox_id="test", customer_id="C-1003")
+    assert by_id["BM-24033"]["status"] == "awaiting_payment"
+    assert by_id["BM-24033"]["payment_due_at"] == detail.data["payment_due_at"]
+    assert all("payment_due_at" not in o for o in by_id.values() if o["status"] != "awaiting_payment")
+
+
 async def test_dates_resolve_against_the_fixed_clock(commerce: CommerceClient) -> None:
     order = await commerce.call("GET", "/orders/BM-24011", sandbox_id="test", customer_id="C-1001")
     assert order.data["shipment"]["delivered_at"] == (FIXED_NOW - timedelta(days=3)).strftime("%Y-%m-%d")
