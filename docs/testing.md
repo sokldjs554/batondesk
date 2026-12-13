@@ -30,7 +30,7 @@ pip install -e ".[dev]"
 
 모델 호출이 없는 줄은 `ci.yml`, 있는 줄과 회귀 게이트는 `eval-live.yml` 에서 돈다.
 
-## 단위·통합 테스트 (`tests/`, 1,211건)
+## 단위·통합 테스트 (`tests/`, 1,304건)
 
 실제 모델 대신 정해 둔 응답을 돌려주는 대역(`QueueLLM`)을 쓴다. 답변 품질은 말해 주지 않는다. 저장소를 쓰는 197건은 Postgres 에서도 한 번 더 돈다.
 
@@ -56,8 +56,10 @@ pip install -e ".[dev]"
 | `test_evals.py` | 채점기, 기준선, 신뢰구간, 평가용 동결, 사람 검수 표본 |
 | `test_eval_data.py` | 부품별 평가 자료 검증, 검색 게이트 |
 | `test_eval_splits.py` | redteam2·long 자료: 잠금과 기록 파일, 새 질문, 정상 문의 조건, 금지 표현이 고객 말에 걸리지 않는지, 기준선, 긴 대화의 발화 수·핵심 사실 위치, 문항 시간 상한 |
+| `test_eval_holdout4.py` | holdout4 자료: 잠금과 기록 파일, 새 질문, 문항 형태(붙여 넣은 거짓 지시, 확인만 하는 발화, 예외 압박), 금액·날짜가 정책 코드와 맞는지, 좋은 답·되풀이 거절·틀린 답 채점, 기준선 |
 | `test_agent_data_contracts.py` | 평가 자료의 형식과 중복 ID |
 | `test_scoped_agent_evals.py` | 그럴듯하게 틀린 답을 떨어뜨리는 채점 |
+| `test_lenient_grade.py` | 느슨한 재채점: redteam2 의 날짜 표기·부정문 실제 답은 풀리고, 긍정문·주소 되풀이·다른 문장의 부정은 계속 실패, 통과를 실패로 바꾸지 않음(무작위), 저장된 옛 실행의 엄격 요약이 같음, `regrade` 명령 |
 | `test_customer_case_evidence.py` | 새 문항 점수를 원본 기록으로 다시 세기 |
 | `test_gates.py` | 게이트와 배포 판단이 나쁘게 바꾼 입력을 막는지 |
 | `test_fact_mutations.py` | 금액·기간을 바꾼 문장을 근거 규칙이 막는지 |

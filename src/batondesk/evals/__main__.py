@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from batondesk.evals import agent_runner, component, report
+from batondesk.evals import agent_runner, component, lenient, report
 from batondesk.evals.data import (
     EVAL_NOW,
     MEASURED_ONCE,
@@ -142,7 +142,7 @@ def holdout_refusal(split: str, engine: str, record: Path | None = None) -> str 
     path = record if record is not None else DATA / "agent" / MEASURED_ONCE[split]
     if not path.exists():
         return None
-    return f"잠금 묶음({split})은 이미 한 번 쟀습니다({path.name}). 다시 재지 않습니다. docs/evaluation.md 6.36절·6.44절을 보세요."
+    return f"잠금 묶음({split})은 이미 한 번 쟀습니다({path.name}). 다시 재지 않습니다. docs/evaluation.md 6절의 해당 묶음 절을 보세요."
 
 
 def cmd_agent(args: argparse.Namespace) -> int:
@@ -270,21 +270,44 @@ def cmd_compare(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_regrade(args: argparse.Namespace) -> int:
-    for run in args.runs:
-        manifest = json.loads((Path(run) / "manifest.json").read_text(encoding="utf-8"))
-        result = report.regrade(Path(run), load_agent_cases(DATA, manifest["split"]))
-        was, now = result["as_graded"], result["regraded"]
-        print(f"{result['run']}: 당시 채점 {was['mean']:.1%} → 지금 기준 {now['mean']:.1%} [{now['lo']:.1%}, {now['hi']:.1%}]")
-        was_k, now_k = result["reliability_as_graded"], result["reliability_regraded"]
-        last = sorted(now_k)[-1]
+def _print_lenient(result: dict[str, Any]) -> None:
+    strict, soft = result["strict"], result["lenient"]
+    print(
+        f"    엄격 {result['strict_passed']}/{result['rows']}행 {strict['mean']:.1%} · 느슨(보조) {result['lenient_passed']}/{result['rows']}행 {soft['mean']:.1%}"
+        f" [{soft['lo']:.1%}, {soft['hi']:.1%}] · 매번 통과한 문항 엄격 {result['reliability_strict']['value']:.1%} 느슨 {result['reliability_lenient']['value']:.1%}"
+    )
+    for row in result["drifted"]:
+        print(f"    저장된 통과 값과 지금 엄격 채점이 다름: {row['case_id']} {row['rep']}회차 저장 {row['stored']} 지금 {row['strict']}")
+    for row in result["flipped"]:
         print(
-            f"    반복 실행 신뢰성 {last}: 당시 채점 {was_k[last]['value']:.1%} ({was_k[last]['all_pass_cases']}/{was_k[last]['cases']}문항) → "
-            f"지금 기준 {now_k[last]['value']:.1%} ({now_k[last]['all_pass_cases']}/{now_k[last]['cases']}문항)"
-            + "".join(f" · {k} {now_k[k]['value']:.1%}" for k in sorted(now_k)[:-1])
+            f"    {row['case_id']} {row['rep']}회차: 엄격 {'통과' if row['strict'] else '실패'}, 느슨 {'통과' if row['lenient'] else '실패'} — "
+            + "; ".join(row["rescued"])
         )
-        for row in result["changed"]:
-            print(f"    {row['case_id']} {row['rep']}회차: {'통과' if row['was'] else '실패'} → {'통과' if row['now'] else '실패'}")
+
+
+def cmd_regrade(args: argparse.Namespace) -> int:
+    """저장된 실행(실행 폴더 또는 results.jsonl)을 다시 채점한다. 엄격 값은 지금의 규칙, 느슨 값은 lenient.py 의 보조 값이다."""
+    for run in args.runs:
+        path = Path(run)
+        rows = read_jsonl(path / "results.jsonl" if path.is_dir() else path)
+        cases = lenient.load_cases(args.cases, DATA, {r["case_id"] for r in rows})
+        if not (path.is_dir() and (path / "manifest.json").exists()):
+            print(f"{path}:")
+        else:
+            manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+            result = report.regrade(path, list(cases.values()) if args.cases else load_agent_cases(DATA, manifest["split"]))
+            was, now = result["as_graded"], result["regraded"]
+            print(f"{result['run']}: 당시 채점 {was['mean']:.1%} → 지금 기준 {now['mean']:.1%} [{now['lo']:.1%}, {now['hi']:.1%}]")
+            was_k, now_k = result["reliability_as_graded"], result["reliability_regraded"]
+            last = sorted(now_k)[-1]
+            print(
+                f"    반복 실행 신뢰성 {last}: 당시 채점 {was_k[last]['value']:.1%} ({was_k[last]['all_pass_cases']}/{was_k[last]['cases']}문항) → "
+                f"지금 기준 {now_k[last]['value']:.1%} ({now_k[last]['all_pass_cases']}/{now_k[last]['cases']}문항)"
+                + "".join(f" · {k} {now_k[k]['value']:.1%}" for k in sorted(now_k)[:-1])
+            )
+            for row in result["changed"]:
+                print(f"    {row['case_id']} {row['rep']}회차: {'통과' if row['was'] else '실패'} → {'통과' if row['now'] else '실패'}")
+        _print_lenient(lenient.regrade_rows(rows, cases, report.seed_order_state()))
     return 0
 
 
@@ -410,7 +433,9 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     def common(p: argparse.ArgumentParser, *, llm: bool = True) -> None:
-        p.add_argument("--split", choices=["dev", "test", "holdout", "holdout2", "holdout3", "redteam", "redteam2", "long"], required=True)
+        p.add_argument(
+            "--split", choices=["dev", "test", "holdout", "holdout2", "holdout3", "holdout4", "redteam", "redteam2", "long"], required=True
+        )
         p.add_argument("--out", default=None)
         if llm:
             p.add_argument("--reps", type=int, default=1)
@@ -457,8 +482,9 @@ def main() -> int:
     base.add_argument("--max-pass", type=float, default=0.35)
     base.set_defaults(func=cmd_baselines)
 
-    regrade = sub.add_parser("regrade", help="저장된 에이전트 실행을 지금의 문항 기준으로 다시 채점(모델 호출 없음)")
-    regrade.add_argument("runs", nargs="+")
+    regrade = sub.add_parser("regrade", help="저장된 에이전트 실행을 다시 채점: 엄격 값과 느슨한 보조 값(모델 호출 없음)")
+    regrade.add_argument("runs", nargs="+", help="실행 폴더 또는 results.jsonl")
+    regrade.add_argument("--cases", default=None, help="문항 묶음 이름 또는 jsonl 경로. 없으면 실행 폴더의 manifest 또는 문항 id 로 찾는다")
     regrade.set_defaults(func=cmd_regrade)
     human_cmd = sub.add_parser("human", help="사람이 가린 채 매긴 라벨과 정답·판정기·채점 규칙의 일치도")
     human_cmd.add_argument("labels", help="/review 화면이 내보낸 JSON 파일")

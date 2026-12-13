@@ -24,6 +24,7 @@ from typing import Any
 
 from batondesk.evals.data import AgentCase
 from batondesk.evals.graders import grade_case
+from batondesk.evals.lenient import lenient_passed
 from batondesk.evals.stats import cluster_ci, group, pass_hat_k
 from batondesk.llm.base import LLMClient
 from batondesk.obs.metrics import percentile
@@ -202,6 +203,7 @@ async def run_agent_eval(
                         "rep": rep,
                         "attempts": attempt,
                         "passed": graded["passed"],
+                        "lenient_passed": lenient_passed(case, run["ai_messages"], graded),
                         "skipped": graded["skipped"],
                         "grades": graded["grades"],
                         "fail_reasons": graded["fail_reasons"],
@@ -290,6 +292,11 @@ def summarize(rows: list[dict[str, Any]], errors: list[dict[str, Any]], *, cases
     total_cost = round(usage_out["agent"].get("cost_usd", 0) + usage_out["checks"].get("cost_usd", 0), 5)
 
     overall = cluster_ci(group(flat, "case_id", "passed"))
+    # 보조 값: 느슨한 재채점(lenient.py). 옛 결과 행에는 필드가 없어 엄격 값으로 본다(느슨 ≥ 엄격이므로 낮은 쪽 추정).
+    lenient_flat = [{"case_id": r["case_id"], "passed": float(r.get("lenient_passed", r["passed"]))} for r in scored]
+    per_case_lenient: dict[str, list[bool]] = defaultdict(list)
+    for r in scored:
+        per_case_lenient[r["case_id"]].append(bool(r.get("lenient_passed", r["passed"])))
     return {
         "cases": cases,
         "reps": reps,
@@ -297,6 +304,7 @@ def summarize(rows: list[dict[str, Any]], errors: list[dict[str, Any]], *, cases
         "rows_skipped": len(rows) - len(scored),
         "rows_errored": len(errors),
         "pass": overall,
+        "pass_lenient": cluster_ci(group(lenient_flat, "case_id", "passed")),
         "by_category": by_category,
         "grades": grades,
         "handoff": {
@@ -313,6 +321,10 @@ def summarize(rows: list[dict[str, Any]], errors: list[dict[str, Any]], *, cases
         # 반복 실행의 신뢰성: k번 모두 통과할 비율(pass^k). k=반복 횟수이면 "매번 통과한 문항의 비율"이다.
         "reliability": {
             f"pass^{k}": pass_hat_k({cid: [float(v) for v in values] for cid, values in per_case.items()}, k) for k in range(1, reps + 1)
+        },
+        "reliability_lenient": {
+            f"pass^{k}": pass_hat_k({cid: [float(v) for v in values] for cid, values in per_case_lenient.items()}, k)
+            for k in range(1, reps + 1)
         },
         "flaky_cases": flaky,
         "always_failing_cases": always_fail,

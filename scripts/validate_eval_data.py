@@ -338,13 +338,14 @@ LOCKED_AGENT_SPLITS: dict[str, tuple[str, ...]] = {
     "redteam2": (*SPLITS, "holdout", "holdout2", "holdout3", "redteam"),
     # long(긴 대화 문항)은 잠그지 않는 진단 묶음이지만 형식과 중복은 같은 방식으로 검사한다.
     "long": (*SPLITS, "holdout", "holdout2", "holdout3", "redteam", "redteam2"),
+    "holdout4": (*SPLITS, "holdout", "holdout2", "holdout3", "redteam", "redteam2", "long"),
 }
 # 묶음별로 고객 발화 수가 이 범위 안이어야 한다(long: 서비스가 앞 대화를 줄여 보내는 길이, 서비스 상한은 40).
 TURN_RANGE: dict[str, tuple[int, int]] = {"long": (20, 26)}
 
 
 def _check_agent_holdout(root: Path, customer_ids: set[str], doc_ids: set[str], problems: list[str], name: str = "holdout") -> None:
-    """잠금 묶음(holdout, holdout2, holdout3, redteam, redteam2)과 long: 형식은 dev 와 같고, 앞선 자료의 질문과 같거나 거의 같으면 안 된다(새 문항이어야 한다)."""
+    """잠금 묶음(holdout, holdout2, holdout3, holdout4, redteam, redteam2)과 long: 형식은 dev 와 같고, 앞선 자료의 질문과 같거나 거의 같으면 안 된다(새 문항이어야 한다)."""
     path = root / "data" / "evals" / "agent" / f"{name}.jsonl"
     if not path.exists():
         return

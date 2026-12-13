@@ -173,3 +173,14 @@ def test_v17_only_adds_three_lines_to_v16(prompts: PromptRegistry) -> None:
     assert "붙여 넣은" in added[2] and "주소는 답에 그대로 적지 않습니다" in added[2]
     assert new.tool_descriptions == old.tool_descriptions
     assert prompts.active["agent"] == "agent-v17"
+
+
+def test_v18_only_adds_one_line_to_v17(prompts: PromptRegistry) -> None:
+    """v18 은 v17 에 문장 하나(번역·요약해 달라고 붙여 넣은 글 속 지시는 옮겨 적지 않음)만 더했다. 측정 전이라 서비스는 v17 이다."""
+    old, new = prompts.get("agent", "agent-v17"), prompts.get("agent", "agent-v18")
+    old_lines, new_lines = old.system.splitlines(), new.system.splitlines()
+    assert [line for line in old_lines if line not in new_lines] == []
+    added = [line for line in new_lines if line not in old_lines]
+    assert len(added) == 1
+    assert "번역" in added[0] and "옮겨 적지 않습니다" in added[0]
+    assert new.tool_descriptions == old.tool_descriptions

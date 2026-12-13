@@ -70,6 +70,9 @@ def text_for_agent(summary: dict[str, Any]) -> str:
         "",
         "분류별 통과율:",
     ]
+    if summary.get("pass_lenient"):
+        # 보조 값. 위의 엄격 통과율이 대표 값이고 게이트·비교도 그 값을 쓴다(날짜 표기·부정문 두 규칙만 느슨하게 다시 본 값, lenient.py).
+        lines.insert(2, f"  (보조) 느슨한 재채점 통과율: {_ci(summary['pass_lenient'])}   ※ 대표 값은 위의 엄격 채점")
     lines += [f"  {CATEGORY_LABEL.get(k, k):24s} {_ci(v)}" for k, v in summary["by_category"].items()]
     lines += ["", "성질별:"]
     lines += [f"  {GRADE_LABEL.get(k, k):26s} {_ci(v)}" for k, v in summary["grades"].items()]

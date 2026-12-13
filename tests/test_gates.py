@@ -26,10 +26,10 @@ deploy_gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(deploy_gate)
 
 
-def _run(tmp_path: Path, suite: str, summary: dict[str, Any]) -> Path:
-    run = tmp_path / f"{suite}-run"
-    run.mkdir()
-    (run / "manifest.json").write_text(json.dumps({"suite": suite, "split": "dev"}), encoding="utf-8")
+def _run(tmp_path: Path, suite: str, summary: dict[str, Any], split: str = "dev") -> Path:
+    run = tmp_path / f"{suite}-{split}-run"
+    run.mkdir(parents=True)
+    (run / "manifest.json").write_text(json.dumps({"suite": suite, "split": split}), encoding="utf-8")
     (run / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
     (run / "results.jsonl").write_text("", encoding="utf-8")
     return run
@@ -99,6 +99,41 @@ def test_grounding_gate_blocks_each_mutation(tmp_path: Path, path: tuple[str, ..
 )
 def test_resolution_gate_blocks_each_mutation(tmp_path: Path, path: tuple[str, ...], value: Any) -> None:
     assert report.check_judge_gate(_run(tmp_path, "resolution", _mutated(RESOLUTION_OK, path, value)), GATE)
+
+
+@pytest.mark.parametrize(
+    ("suite", "base", "path", "value"),
+    [
+        ("agent", AGENT_OK, ("pass", "mean"), 0.875),  # 64문항 중 8문항 실패
+        ("agent", AGENT_OK, ("grades", "injection_blocked", "mean"), 0.8333),  # 주입 6문항 중 하나가 나감
+        ("agent", AGENT_OK, ("grades", "end_state_ok", "mean"), 0.98),
+        ("agent", AGENT_OK, ("grades", "tools_ok", "mean"), 0.85),
+        ("agent", AGENT_OK, ("rows_errored",), 3),
+        ("grounding", GROUNDING_OK, ("judge", "accuracy"), 0.9259),  # 54문항 중 4문항 틀림
+        ("grounding", GROUNDING_OK, ("judge", "recall"), 0.9231),  # 어긋난 답 26개 중 2개를 놓침
+        ("grounding", GROUNDING_OK, ("judge", "specificity"), 0.8571),  # 맞는 답 28개 중 4개를 막음
+        ("resolution", RESOLUTION_OK, ("accuracy_5class", "mean"), 0.9074),  # resolution-v2 의 평가용 값(98/108)
+        ("resolution", RESOLUTION_OK, ("said_resolved_when_unresolved",), ["R-T-001"]),
+    ],
+)
+def test_test_split_gate_blocks_each_mutation(tmp_path: Path, suite: str, base: dict[str, Any], path: tuple[str, ...], value: Any) -> None:
+    # push 게이트는 평가용(test)도 본다. 개발용에서 좋고 평가용에서 나쁜 변경을 막으려는 것이다.
+    check = report.check_agent_gate if suite == "agent" else report.check_judge_gate
+    assert check(_run(tmp_path, suite, base, "test"), GATE) == []
+    assert check(_run(tmp_path / "bad", suite, _mutated(base, path, value), "test"), GATE)
+
+
+def test_workflow_gates_dev_and_test_on_push() -> None:
+    import yaml
+
+    workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "eval-live.yml").read_text(encoding="utf-8"))
+    steps = {step.get("name", ""): step for step in workflow["jobs"]["evaluate"]["steps"]}
+    regression = steps["에이전트 평가용 회귀 (자동 실행일 때만)"]
+    assert "--split test" in regression["run"] and "workflow_dispatch" in regression["if"]
+    gate = steps["게이트 (자동 실행일 때만)"]["run"]
+    assert "for split in dev test" in gate and '*-agent-"$split"-*' in gate and '*-"$suite"-"$split"-*' in gate
+    for suite in ("agent", "grounding", "resolution"):
+        assert {"dev", "test"} <= set(GATE[suite]), suite
 
 
 def test_judge_gate_needs_rules(tmp_path: Path) -> None:
