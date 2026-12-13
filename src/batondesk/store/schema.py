@@ -215,6 +215,34 @@ CREATE TABLE IF NOT EXISTS turn_locks (
 )
 """
 
+# 계정 보안: 이메일(비밀번호 찾기용), 2단계 인증(TOTP) 비밀과 복구 코드, 비밀번호 재설정 토큰.
+# TOTP 비밀은 코드를 계산하는 데 다시 쓰므로 해시로 둘 수 없다. 복구 코드와 재설정 토큰은 SHA-256 해시만 둔다.
+# totp_last_step 은 이미 쓴 30초 구간이다(같은 코드를 두 번 받지 않으려고 둔다).
+ACCOUNT_SECURITY = """
+ALTER TABLE accounts ADD COLUMN email TEXT;
+ALTER TABLE accounts ADD COLUMN totp_secret TEXT;
+ALTER TABLE accounts ADD COLUMN totp_enabled_at TEXT;
+ALTER TABLE accounts ADD COLUMN totp_last_step INTEGER;
+ALTER TABLE accounts ADD COLUMN totp_pending_secret TEXT;
+ALTER TABLE accounts ADD COLUMN totp_pending_at TEXT;
+CREATE INDEX IF NOT EXISTS idx_accounts_email ON accounts (email);
+CREATE TABLE IF NOT EXISTS recovery_codes (
+    account_id TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    used_at TEXT,
+    PRIMARY KEY (account_id, code_hash)
+);
+CREATE TABLE IF NOT EXISTS password_resets (
+    token_hash TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_password_resets_account ON password_resets (account_id)
+"""
+
 # 1 은 버전 관리를 넣기 전부터 있던 스키마다. IF NOT EXISTS 라서, 버전 표 없이 만들어진 SQLite 파일에도 그대로 얹힌다.
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "baseline", BASELINE),
@@ -224,6 +252,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(5, "commerce_sandboxes", COMMERCE_SANDBOXES),
     Migration(6, "accounts", ACCOUNTS),
     Migration(7, "turn_locks", TURN_LOCKS),
+    Migration(8, "account_security", ACCOUNT_SECURITY),
 )
 
 SCHEMA_VERSION = MIGRATIONS[-1].version

@@ -38,6 +38,10 @@ JSON_COLUMNS = (
 )
 
 
+class StoreUnavailable(Exception):
+    """저장소에 닿지 못했다(연결이 끊겼고 다시 맺지도 못함). API 는 503 `store_unavailable` 로 답한다."""
+
+
 def utcnow() -> str:
     return datetime.now(tz=UTC).isoformat(timespec="milliseconds")
 
@@ -196,5 +200,5 @@ def open_database(settings: Settings) -> Store:
     if settings.database_url is not None:
         from batondesk.store.postgres import PostgresDatabase  # psycopg 는 Postgres 를 쓸 때만 읽는다
 
-        return PostgresDatabase(settings.database_url.get_secret_value())
+        return PostgresDatabase(settings.database_url.get_secret_value(), wait_s=settings.database_wait_seconds)
     return Database(settings.db_path)

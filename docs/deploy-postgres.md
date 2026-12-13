@@ -20,6 +20,7 @@
 | 이름 | 뜻 |
 |---|---|
 | `BATONDESK_DATABASE_URL` | Postgres 주소. 없으면 SQLite |
+| `BATONDESK_DATABASE_WAIT_SECONDS` | 요청 하나가 데이터베이스 연결을 얻으려고 기다리는 최대 시간(기본 15초). 넘으면 503 `store_unavailable` |
 | `BATONDESK_RETENTION_DAYS` | 이 기간 넘게 바뀌지 않은 대화를 지운다(기본 30일). 예시 기록은 지우지 않는다 |
 | `BATONDESK_ADMIN_PASSWORD` | 관리자 계정의 비밀번호. 바꾸면 그 계정의 로그인이 모두 끝난다. 비우면 관리자 계정이 꺼진다 |
 | `BATONDESK_ADMIN_USERNAME` | 관리자 계정의 아이디(기본 `admin`) |
@@ -32,6 +33,7 @@
 - 스키마는 번호를 매긴 변경 목록(`store/schema.py`)과 적용 기록 표 `schema_migrations` 로 관리한다. 앞으로만 간다.
 - Postgres 에서는 메시지 번호를 대화 줄을 `FOR UPDATE` 로 잡고 매기고, 인계 건은 조건을 붙인 한 문장으로 한 명만 맡는다.
 - 시각은 두 데이터베이스 모두 ISO 8601 문자열이다(`docs/design-decisions.md` D28).
+- 호스팅된 Postgres 는 쉬는 동안 연결을 끊는다. 풀은 연결을 빌려 줄 때마다 살아 있는지 보고(죽은 것을 만나면 놀던 나머지도 새로 맺는다), 30분 넘게 쓴 연결과 2분 넘게 논 연결(최소 1개 제외)을 미리 닫는다. 읽기는 연결이 끊겨 실패하면 한 번 다시 시도한다. 쓰기는 다시 시도하지 않는다. 그래도 안 되면 API 가 503 `store_unavailable` 로 답한다(`docs/design-decisions.md` D41).
 
 ## 확인한 것
 
@@ -42,4 +44,4 @@
 
 - 서버 두 대가 데이터베이스 하나를 쓰는 것은 테스트(`tests/test_multi_server.py`)와 CI 의 컨테이너 두 대(`scripts/two_instance_check.py`)로 확인했다. 공개 데모는 한 대로 돈다.
 - 데이터베이스 호출이 동기식이라 호출하는 동안 다른 요청이 기다린다.
-- 데이터베이스가 잠들었다 깨어날 때의 첫 요청, 무료 요금제의 한도, 동시 접속이 많을 때는 확인하지 못했다.
+- 끊긴 연결의 재연결은 로컬 Postgres 에서 `pg_terminate_backend` 와, 서버 앞의 중계기를 닫았다 여는 것으로 확인했다(`tests/test_store_resilience.py`). 잠드는 무료 요금제의 데이터베이스를 깨우는 첫 요청, 무료 요금제의 한도, 동시 접속이 많을 때는 확인하지 못했다.

@@ -217,7 +217,7 @@ async function run(name, viewport) {
   await page.waitForFunction(() => document.querySelectorAll("#chat-log .msg.customer:not(.pending)").length >= 2 && document.querySelector("#chat-status").classList.contains("hidden"));
   check(L("(d) 인계 중 고객 메시지에는 AI가 답하지 않음"), (await page.locator("#chat-log .msg.ai:not(#greeting)").count()) === 0);
   await shot(page, "08-chat-agent-reply");
-  // 인계 중에는 2초마다 새 메시지를 확인한다. 새 메시지가 없으면 읽던 자리를 그대로 둬야 한다
+  // 인계 중에는 새 메시지를 기다리는 요청이 계속 돌며 화면을 갱신한다. 새 메시지가 없으면 읽던 자리를 그대로 둬야 한다
   // (사용자 평가: "위에 있는 내용을 올려볼 때 자꾸만 밑으로 내려가서 보기가 힘든 점").
   const scrollable = await page.evaluate(() => {
     const box = document.querySelector("#chat-log");
@@ -680,6 +680,176 @@ async function run(name, viewport) {
   const missing = await docs.goto(`${BASE}/docs/없는-문서`);
   check(L("문서: 없는 주소는 404 와 돌아갈 길"), missing.status() === 404 && (await docs.locator('.home-lead a[href="/docs"]').count()) === 1);
   await docs.close();
+
+  // [long-poll-e2e] 인계 뒤 고객 화면은 기다리는 요청(wait=20) 하나를 걸어 두고, 상담원의 답이 오면 바로 받는다.
+  {
+    const lp = await context.newPage();
+    watch(lp, "long-poll");
+    const polls = [];
+    lp.on("request", (req) => {
+      const url = new URL(req.url());
+      if (/^\/v1\/conversations\/[^/]+$/.test(url.pathname) && url.searchParams.has("after_seq")) polls.push({ at: Date.now(), wait: url.searchParams.get("wait") });
+    });
+    await lp.goto(`${BASE}/chat?customer=C-1001`);
+    await lp.waitForSelector("#greeting");
+    const firstWait = lp.waitForRequest((req) => req.url().includes("wait=20"), { timeout: 8000 });
+    await lp.click("#btn-handoff");
+    await lp.waitForSelector("#chat-log .handoff-card");
+    await firstWait;
+    check(L("(l) 인계 뒤 고객 화면이 기다리는 요청(wait=20)으로 묻는다"), polls.length >= 1 && polls.every((p) => p.wait === "20"), JSON.stringify(polls));
+    const idleFrom = Date.now();
+    await lp.waitForTimeout(3500);
+    check(L("(l) 새 메시지가 없는 동안 2초마다 다시 묻지 않는다"), polls.filter((p) => p.at > idleFrom).length === 0, JSON.stringify(polls));
+    const lpConv = await lp.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find((k) => k.startsWith("bd.conv."))));
+    const lpHandoff = await lp.evaluate(async (cid) => {
+      const { handoffs } = await (await fetch("/v1/handoffs")).json();
+      return handoffs.find((h) => h.conversation_id === cid).id;
+    }, lpConv);
+    const sentAt = Date.now();
+    await lp.evaluate((id) => fetch(`/v1/handoffs/${id}/reply`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ agent_name: "민지", text: "긴 폴링으로 받는 답입니다." }) }), lpHandoff);
+    await lp.waitForSelector("#chat-log .msg.agent", { timeout: 4000 });
+    const arrived = Date.now() - sentAt;
+    check(L("(l) 상담원의 답이 오면 바로(1.5초 안에) 화면에 뜸"), arrived < 1500, `${arrived}ms`);
+    await lp.evaluate((id) => fetch(`/v1/handoffs/${id}/resolve`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ agent_name: "민지", note: "", return_to_ai: false }) }), lpHandoff);
+    await lp.waitForFunction(() => document.querySelector("#chat-log").textContent.includes("상담을 종료했습니다"), null, { timeout: 4000 });
+    const settled = polls.length;
+    await lp.waitForTimeout(2500);
+    check(L("(l) 상담이 끝나면 더 묻지 않는다"), polls.length === settled, `${settled} → ${polls.length}`);
+    await lp.close();
+  }
+
+  // ---- 계정 보안(account-security): 2단계 인증 켜기·로그인·끄기, 이메일, 비밀번호 찾기 화면 ----
+  {
+    const crypto = require("crypto");
+    const totp = (secret, atMs) => {
+      const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+      let bits = "";
+      for (const ch of secret.replace(/=+$/, "")) bits += alphabet.indexOf(ch).toString(2).padStart(5, "0");
+      const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+      const counter = Buffer.alloc(8);
+      counter.writeBigUInt64BE(BigInt(Math.floor(atMs / 30000)));
+      const h = crypto.createHmac("sha1", key).update(counter).digest();
+      const o = h[19] & 15;
+      const n = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+      return String(n % 1000000).padStart(6, "0");
+    };
+    const secErrors = [];
+    const secContext = await browser.newContext({ viewport, deviceScaleFactor: SCALE, locale: "ko-KR" });
+    // 가입·로그인 시도 한도는 접속 주소별이다. 다른 점검과 한도를 나누지 않게 이 컨텍스트만 다른 주소로 보이게 한다.
+    await secContext.setExtraHTTPHeaders({ "x-forwarded-for": name === "desktop" ? "198.51.100.21" : "198.51.100.22" });
+    const sec = await secContext.newPage();
+    // 일부러 틀리게 보낸 요청의 4xx 는 콘솔에 "Failed to load resource" 로 남는다. 스크립트 오류만 센다.
+    sec.on("pageerror", (err) => secErrors.push(err.message));
+    const secUser = `sec${name}${Date.now() % 100000}`;
+    const secPassword = "security flow password";
+
+    await sec.goto(`${BASE}/account`);
+    await sec.waitForSelector("#acct-login");
+    check(L("계정 보안: 로그인 전에는 로그인 버튼만 보임"), (await sec.locator("#acct-totp-panel").count()) === 0);
+    await sec.evaluate(async ([u, p]) => {
+      const r = await fetch("/v1/auth/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: u, password: p }) });
+      if (!r.ok) throw new Error(`signup ${r.status}`);
+    }, [secUser, secPassword]);
+    await sec.goto(`${BASE}/account`);
+    await sec.waitForSelector("#acct-totp-panel");
+    check(L("계정 보안: 2단계 인증은 꺼짐, 이메일은 등록 안 됨으로 시작"), (await sec.textContent("#acct-totp-state")) === "꺼짐" && (await sec.textContent("#acct-email-state")) === "등록 안 됨");
+    check(L("계정 보안: 서버가 요구하지 않으면 설정하라는 안내가 없음"), (await sec.locator("#acct-needed").count()) === 0);
+
+    // 이메일 저장(메일을 보내는 서버가 아니어도 주소는 저장할 수 있다)
+    await sec.fill("#acct-email", "Sec.Tester@Example.com");
+    await sec.fill("#acct-email-password", secPassword);
+    await sec.click("#acct-email-save");
+    await sec.waitForFunction(() => document.querySelector("#acct-email-state")?.textContent.startsWith("등록됨"));
+    check(L("계정 보안: 이메일은 가린 모양으로만 보임"), (await sec.textContent("#acct-email-state")) === "등록됨 · s***@example.com" && !(await sec.content()).includes("Sec.Tester"));
+    check(L("계정 보안: 메일을 못 보내는 서버라는 안내"), (await sec.textContent("#acct-email-panel")).includes("메일을 보내도록 설정되어 있지 않아"));
+
+    // 2단계 인증 켜기: 비밀번호 확인 → 비밀 키와 주소 표시 → 코드로 확인 → 복구 코드 한 번 표시
+    await sec.fill("#acct-totp-password", "틀린 비밀번호 입니다");
+    await sec.click("#acct-totp-start");
+    await sec.waitForFunction(() => document.querySelector("#acct-totp-error")?.textContent.length > 0);
+    check(L("계정 보안: 비밀번호가 틀리면 설정이 시작되지 않음"), (await sec.locator("#acct-totp-secret").count()) === 0);
+    await sec.fill("#acct-totp-password", secPassword);
+    await sec.click("#acct-totp-start");
+    await sec.waitForSelector("#acct-totp-secret");
+    const secret = (await sec.textContent("#acct-totp-secret")).trim();
+    const uri = (await sec.textContent("#acct-totp-uri")).trim();
+    check(L("계정 보안: 비밀 키(글자)와 otpauth 주소를 보여 줌"), /^[A-Z2-7]{32}$/.test(secret) && uri.startsWith("otpauth://totp/BatonDesk%3A") && uri.includes(`secret=${secret}`), uri.slice(0, 60));
+    check(L("계정 보안: 확인하기 전에는 꺼짐"), (await sec.textContent("#acct-totp-state")) === "꺼짐");
+    await noHScroll(sec, L("계정 보안(설정 중)"));
+    await smallTargets(sec, L("계정 보안(설정 중)"));
+    await shot(sec, "71-account-setup");
+    await sec.fill("#acct-totp-code", "12");
+    await sec.click("#acct-totp-enable");
+    await sec.waitForFunction(() => document.querySelector("#acct-totp-error")?.textContent.length > 0);
+    check(L("계정 보안: 틀린 코드는 오류 글과 함께 거절"), (await sec.textContent("#acct-totp-state")) === "꺼짐" && (await sec.locator("#acct-recovery").count()) === 0);
+    await sec.fill("#acct-totp-code", totp(secret, Date.now()));
+    await sec.click("#acct-totp-enable");
+    await sec.waitForSelector("#acct-recovery-codes li");
+    const codes = await sec.$$eval("#acct-recovery-codes code", (nodes) => nodes.map((n) => n.textContent.trim()));
+    check(L("계정 보안: 켜면 복구 코드 8개를 보여 줌"), codes.length === 8 && codes.every((c) => /^[a-z2-9]{5}-[a-z2-9]{5}$/.test(c)) && (await sec.textContent("#acct-totp-state")) === "켜짐", codes.length);
+    await noHScroll(sec, L("계정 보안(복구 코드)"));
+    await shot(sec, "72-account-recovery");
+    await sec.click("#acct-recovery-done");
+    await sec.waitForSelector("#acct-totp-disable-form");
+    check(L("계정 보안: 복구 코드는 확인을 누르면 사라지고 다시 열어도 없음"), (await sec.locator("#acct-recovery").count()) === 0 && !(await (async () => { await sec.reload(); await sec.waitForSelector("#acct-totp-panel"); return (await sec.content()).includes(codes[0]); })()));
+
+    // 로그인 창: 코드 칸은 서버가 요구한 뒤에 나타나고, 틀린 코드·맞는 코드를 구분한다
+    await sec.evaluate(() => fetch("/v1/auth/logout", { method: "POST" }));
+    await sec.goto(`${BASE}/chat`);
+    await sec.click("#btn-chat-login");
+    await sec.waitForSelector("#login-username");
+    check(L("로그인: 코드 칸은 처음에 숨겨져 있음"), !(await sec.locator("#login-totp-row").isVisible()));
+    check(L("로그인: 메일을 못 보내는 서버에서는 '비밀번호 찾기'가 보이지 않음"), !(await sec.locator("#login-forgot").isVisible()));
+    await sec.fill("#login-username", secUser);
+    await sec.fill("#login-password", secPassword);
+    await sec.click("#login-submit");
+    await sec.waitForSelector("#login-totp-row:not(.hidden)");
+    check(L("로그인: 비밀번호가 맞으면 인증 코드 칸이 나타나고 입력해 달라고 안내"), (await sec.textContent("#login-error")).includes("인증 코드"), await sec.textContent("#login-error"));
+    await shot(sec, "73-login-totp", false);
+    await sec.fill("#login-totp", "00000x");
+    await sec.click("#login-submit");
+    await sec.waitForFunction(() => document.querySelector("#login-error")?.textContent.includes("맞지 않"));
+    check(L("로그인: 틀린 코드는 거절하고 코드 칸을 그대로 둠"), (await sec.locator("#login-totp-row").isVisible()) && (await sec.locator("#login-username").inputValue()) === secUser);
+    await sec.fill("#login-totp", totp(secret, Date.now() + 30000));
+    await sec.click("#login-submit");
+    await sec.waitForSelector("#chat-account");
+    check(L("로그인: 맞는 코드로 로그인됨"), (await sec.textContent("#chat-account")).includes(secUser));
+
+    // 끄기: 복구 코드 한 개로 끈다(같은 30초 구간의 코드는 다시 쓸 수 없어서 복구 코드를 쓴다)
+    await sec.goto(`${BASE}/account`);
+    await sec.waitForSelector("#acct-totp-disable-form");
+    await sec.fill("#acct-totp-off-password", secPassword);
+    await sec.fill("#acct-totp-off-code", codes[0]);
+    await sec.click("#acct-totp-disable");
+    await sec.waitForFunction(() => document.querySelector("#acct-totp-state")?.textContent === "꺼짐");
+    check(L("계정 보안: 비밀번호와 복구 코드로 2단계 인증을 끔"), (await sec.locator("#acct-totp-start-form").count()) === 1);
+    await sec.evaluate(() => fetch("/v1/auth/logout", { method: "POST" }));
+    const again = await sec.evaluate(async ([u, p]) => (await fetch("/v1/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: u, password: p }) })).status, [secUser, secPassword]);
+    check(L("로그인: 끈 뒤에는 코드 없이 로그인됨"), again === 200);
+    await sec.evaluate(() => fetch("/v1/auth/logout", { method: "POST" }));
+
+    // 비밀번호 찾기 화면: 이 서버는 메일 설정이 없다. 메일 링크(/reset#token=…)로 열면 새 비밀번호 폼이 나오고 주소창의 토큰은 지워진다.
+    await sec.goto(`${BASE}/reset`);
+    await sec.waitForSelector("#reset-off");
+    check(L("비밀번호 찾기: 메일 설정이 없으면 폼 없이 안내만 보임"), (await sec.locator("#reset-request-form").count()) === 0 && (await sec.textContent("#reset-off")).includes("메일을 보내도록 설정되어 있지 않아"));
+    await sec.goto(`${BASE}/reset#token=not-a-real-token`);
+    await sec.waitForSelector("#reset-confirm-form");
+    check(L("비밀번호 찾기: 링크로 열면 새 비밀번호 폼이 나오고 주소창의 토큰은 지워짐"), !sec.url().includes("token") && !sec.url().includes("#"), sec.url());
+    await sec.fill("#reset-password", "another long password");
+    await sec.fill("#reset-password2", "different long password");
+    await sec.click("#reset-save");
+    check(L("비밀번호 찾기: 두 비밀번호가 다르면 보내지 않고 알림"), (await sec.textContent("#reset-error")).includes("같지 않습니다"));
+    await sec.fill("#reset-password2", "another long password");
+    await sec.click("#reset-save");
+    await sec.waitForFunction(() => document.querySelector("#reset-error")?.textContent.includes("링크"));
+    check(L("비밀번호 찾기: 맞지 않는 링크는 오류 글로 알림"), (await sec.locator("#reset-changed").count()) === 0);
+    await noHScroll(sec, L("비밀번호 찾기"));
+    await smallTargets(sec, L("비밀번호 찾기"));
+    await shot(sec, "74-reset", false);
+    check(L("계정 보안 화면: 스크립트 오류 없음"), secErrors.length === 0, secErrors.slice(0, 3).join(" || "));
+    await secContext.close();
+  }
+  // ---- /계정 보안 ----
 
   check(L("콘솔 오류 없음"), errors.length === 0, errors.slice(0, 5).join(" || "));
   await browser.close();

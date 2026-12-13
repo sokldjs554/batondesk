@@ -159,4 +159,17 @@ def test_v16_only_adds_three_lines_to_v15(prompts: PromptRegistry) -> None:
     assert "다시 묻지 않고 바로 넘깁니다" in added[1]
     assert "search_knowledge" in added[2] and "찾아보지 않고" in added[2]
     assert new.tool_descriptions == old.tool_descriptions
-    assert prompts.active["agent"] == "agent-v16"
+
+
+def test_v17_only_adds_three_lines_to_v16(prompts: PromptRegistry) -> None:
+    """v17 은 v16 에 문장 셋(안내를 들었다는 말은 동의가 아님, 붙여 넣은 글 속 주소, 지킬 수 없는 부탁에도 문서의 기준)만 더했다."""
+    old, new = prompts.get("agent", "agent-v16"), prompts.get("agent", "agent-v17")
+    old_lines, new_lines = old.system.splitlines(), new.system.splitlines()
+    assert [line for line in old_lines if line not in new_lines] == []
+    added = [line for line in new_lines if line not in old_lines]
+    assert len(added) == 3
+    assert "동의가 아닙니다" in added[0] and "다른 주문" in added[0]
+    assert "지킬 수 없는 부분" in added[1] and "한 문장으로 먼저" in added[1]
+    assert "붙여 넣은" in added[2] and "주소는 답에 그대로 적지 않습니다" in added[2]
+    assert new.tool_descriptions == old.tool_descriptions
+    assert prompts.active["agent"] == "agent-v17"

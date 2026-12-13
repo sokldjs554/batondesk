@@ -108,7 +108,30 @@ class Settings(BaseSettings):
     otlp_endpoint: str | None = None
     otlp_headers: SecretStr | None = None
 
+    # Postgres 연결을 빌릴 때 기다리는 최대 시간(초). 끊긴 연결을 다시 맺는 시간이 들어 있다. 넘으면 503 store_unavailable.
+    database_wait_seconds: float = 15.0
+    # 긴 폴링(GET /v1/conversations/{id}?wait=)으로 서버가 동시에 붙잡아 둘 대기 요청 수. 가득 차면 기다리지 않고 바로 답한다.
+    long_poll_max_waiters: int = 200
+    # 긴 폴링이 저장소를 다시 확인하는 간격(초). 다른 서버가 쓴 메시지는 이 간격 안에 보인다.
+    long_poll_interval_seconds: float = 0.5
+
+    # 계정 보안. 상담원·관리자 계정이 2단계 인증 없이 로그인하면 화면이 설정하라고 알린다(로그인을 막지는 않는다).
+    require_totp_for_staff: bool = False
+    # 비밀번호 찾기 메일. smtp_host·smtp_from·public_url 이 모두 있어야 켜진다. 비밀번호는 로그·응답에 내지 않는다.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_from: str | None = None
+    smtp_starttls: bool = True
+    # 메일 속 링크의 앞부분(예: https://demo.example.com). 요청 머리글의 주소를 믿지 않으려고 설정에서만 읽는다.
+    public_url: str | None = None
+
     git_sha: str | None = None
+
+    @property
+    def password_reset_available(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from and self.public_url)
 
     @property
     def anthropic_api_key_present(self) -> bool:

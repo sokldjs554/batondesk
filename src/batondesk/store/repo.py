@@ -289,7 +289,10 @@ class Repo:
 
     # ---- 계정·세션·감사 기록 -------------------------------------------------------
 
-    ACCOUNT_COLUMNS = "id, username, role, display_name, customer_id, trial, disabled, created_at, last_login_at"
+    ACCOUNT_COLUMNS = (
+        "id, username, role, display_name, customer_id, trial, disabled, created_at, last_login_at, email,"
+        " CASE WHEN totp_enabled_at IS NULL THEN 0 ELSE 1 END AS totp_enabled"
+    )
 
     def create_account(
         self,
@@ -301,12 +304,13 @@ class Repo:
         display_name: str,
         customer_id: str | None = None,
         trial: bool = False,
+        email: str | None = None,
     ) -> dict[str, Any] | None:
         """계정을 만든다. 같은 아이디가 이미 있으면 None."""
         inserted = self.db.execute(
-            "INSERT INTO accounts (id, username, password_hash, role, display_name, customer_id, trial, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (username) DO NOTHING",
-            (account_id, username, password_hash, role, display_name, customer_id, 1 if trial else 0, utcnow()),
+            "INSERT INTO accounts (id, username, password_hash, role, display_name, customer_id, trial, created_at, email)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (username) DO NOTHING",
+            (account_id, username, password_hash, role, display_name, customer_id, 1 if trial else 0, utcnow(), email),
         )
         return self.get_account(account_id) if inserted == 1 else None
 
@@ -351,7 +355,7 @@ class Repo:
         """살아 있는 세션의 계정. 세션이 끝났거나 계정이 꺼졌으면 None."""
         return self.db.one(
             "SELECT a.id, a.username, a.role, a.display_name, a.customer_id, a.trial, a.disabled, a.created_at, a.last_login_at,"
-            " s.expires_at FROM sessions s JOIN accounts a ON a.id = s.account_id"
+            " a.email, CASE WHEN a.totp_enabled_at IS NULL THEN 0 ELSE 1 END AS totp_enabled, s.expires_at FROM sessions s JOIN accounts a ON a.id = s.account_id"
             " WHERE s.token_hash = ? AND s.expires_at > ? AND a.disabled = 0",
             (token_hash, utcnow()),
         )
@@ -364,6 +368,97 @@ class Repo:
         if keep is None:
             return self.db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
         return self.db.execute("DELETE FROM sessions WHERE account_id = ? AND token_hash != ?", (account_id, keep))
+
+    # ---- 2단계 인증·비밀번호 재설정 -----------------------------------------------------
+
+    def accounts_by_email(self, email: str, *, limit: int = 5) -> list[dict[str, Any]]:
+        """이 주소를 가진 켜져 있는 계정. 같은 주소를 여러 계정이 쓸 수 있다(가입할 때 중복을 알려 주지 않으려고)."""
+        return self.db.all(
+            f"SELECT {self.ACCOUNT_COLUMNS} FROM accounts WHERE email = ? AND disabled = 0 ORDER BY created_at LIMIT ?", (email, limit)
+        )
+
+    def totp_state(self, account_id: str) -> dict[str, Any] | None:
+        return self.db.one(
+            "SELECT totp_secret, totp_enabled_at, totp_last_step, totp_pending_secret, totp_pending_at FROM accounts WHERE id = ?",
+            (account_id,),
+        )
+
+    def set_totp_pending(self, account_id: str, secret: str) -> None:
+        self.db.execute("UPDATE accounts SET totp_pending_secret = ?, totp_pending_at = ? WHERE id = ?", (secret, utcnow(), account_id))
+
+    def activate_totp(self, account_id: str, *, secret: str, step: int, recovery_hashes: list[str]) -> bool:
+        """확인을 마친 비밀을 켜고 복구 코드(해시)를 새로 둔다. 그 사이 비밀이 바뀌었거나 이미 켜져 있으면 False."""
+        now = utcnow()
+        with self.db.tx() as conn:
+            updated = conn.execute(
+                "UPDATE accounts SET totp_secret = ?, totp_enabled_at = ?, totp_last_step = ?, totp_pending_secret = NULL,"
+                " totp_pending_at = NULL WHERE id = ? AND totp_pending_secret = ? AND totp_enabled_at IS NULL RETURNING id",
+                (secret, now, step, account_id, secret),
+            ).fetchone()
+            if updated is None:
+                return False
+            conn.execute("DELETE FROM recovery_codes WHERE account_id = ?", (account_id,))
+            for code_hash in recovery_hashes:
+                conn.execute(
+                    "INSERT INTO recovery_codes (account_id, code_hash, created_at) VALUES (?, ?, ?)", (account_id, code_hash, now)
+                )
+        return True
+
+    def clear_totp(self, account_id: str) -> None:
+        with self.db.tx() as conn:
+            conn.execute(
+                "UPDATE accounts SET totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = NULL, totp_pending_secret = NULL,"
+                " totp_pending_at = NULL WHERE id = ?",
+                (account_id,),
+            )
+            conn.execute("DELETE FROM recovery_codes WHERE account_id = ?", (account_id,))
+
+    def claim_totp_step(self, account_id: str, step: int) -> bool:
+        """이 30초 구간을 처음 쓰는 것이면 기록하고 True. 같은 구간이나 더 앞 구간이면 False(같은 코드를 두 번 받지 않는다)."""
+        changed = self.db.execute(
+            "UPDATE accounts SET totp_last_step = ? WHERE id = ? AND (totp_last_step IS NULL OR totp_last_step < ?)",
+            (step, account_id, step),
+        )
+        return changed == 1
+
+    def use_recovery_code(self, account_id: str, code_hash: str) -> bool:
+        """안 쓴 복구 코드면 쓴 것으로 표시하고 True. 확인과 표시를 한 문장으로 해서 같은 코드를 두 번 받지 않는다."""
+        changed = self.db.execute(
+            "UPDATE recovery_codes SET used_at = ? WHERE account_id = ? AND code_hash = ? AND used_at IS NULL",
+            (utcnow(), account_id, code_hash),
+        )
+        return changed == 1
+
+    def recovery_codes_left(self, account_id: str) -> int:
+        row = self.db.one("SELECT COUNT(*) AS n FROM recovery_codes WHERE account_id = ? AND used_at IS NULL", (account_id,))
+        return int(row["n"]) if row else 0
+
+    def create_password_reset(self, account_id: str, token_hash: str, expires_at: str) -> None:
+        """재설정 토큰(해시)을 둔다. 그 계정의 앞선 토큰은 지운다(가장 나중에 받은 메일의 링크만 쓴다)."""
+        with self.db.tx() as conn:
+            conn.execute("DELETE FROM password_resets WHERE account_id = ?", (account_id,))
+            conn.execute(
+                "INSERT INTO password_resets (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                (token_hash, account_id, utcnow(), expires_at),
+            )
+
+    def live_password_reset(self, token_hash: str) -> str | None:
+        """쓰지 않았고 기한이 남은 토큰이면 그 계정의 번호."""
+        row = self.db.one(
+            "SELECT account_id FROM password_resets WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?", (token_hash, utcnow())
+        )
+        return str(row["account_id"]) if row else None
+
+    def claim_password_reset(self, token_hash: str) -> bool:
+        """토큰을 쓴 것으로 표시하고 True. 이미 썼거나 기한이 지났으면 False. 한 문장이라 두 요청이 같이 와도 하나만 된다."""
+        now = utcnow()
+        changed = self.db.execute(
+            "UPDATE password_resets SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?", (now, token_hash, now)
+        )
+        return changed == 1
+
+    def drop_password_resets(self, account_id: str) -> None:
+        self.db.execute("DELETE FROM password_resets WHERE account_id = ?", (account_id,))
 
     def add_audit(
         self, *, actor_id: str | None, actor: str, role: str, action: str, target: str | None = None, data: dict[str, Any] | None = None
@@ -413,6 +508,7 @@ class Repo:
     def prune_accounts(self, *, before: str) -> dict[str, int]:
         """끝난 세션을 지우고, `before` 가 있으면 그 전에 만들어져 남은 대화가 없는 체험 계정을 지운다."""
         sessions = self.db.execute("DELETE FROM sessions WHERE expires_at < ?", (utcnow(),))
+        self.db.execute("DELETE FROM password_resets WHERE expires_at < ?", (utcnow(),))
         trial = 0
         if before:
             old = self.db.all(
@@ -424,6 +520,8 @@ class Repo:
             for row in old:
                 with self.db.tx() as conn:
                     conn.execute("DELETE FROM sessions WHERE account_id = ?", (row["id"],))
+                    conn.execute("DELETE FROM recovery_codes WHERE account_id = ?", (row["id"],))
+                    conn.execute("DELETE FROM password_resets WHERE account_id = ?", (row["id"],))
                     conn.execute("DELETE FROM accounts WHERE id = ?", (row["id"],))
             trial = len(old)
         return {"sessions": sessions, "trial_accounts": trial}

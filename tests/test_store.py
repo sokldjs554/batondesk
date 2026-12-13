@@ -212,13 +212,16 @@ def test_database_url_is_a_secret_and_selects_postgres(monkeypatch: pytest.Monke
     settings = Settings(database_url="postgresql://u:pw@db.example.invalid/x", _env_file=None)  # type: ignore[call-arg]
     assert "pw" not in repr(settings) and "pw" not in str(settings.model_dump())
     opened: list[str] = []
+    options: list[dict[str, object]] = []
 
     class Fake:
-        def __init__(self, url: str) -> None:
+        def __init__(self, url: str, **kwargs: object) -> None:
             opened.append(url)
+            options.append(kwargs)
 
     monkeypatch.setattr("batondesk.store.postgres.PostgresDatabase", Fake)
     assert isinstance(open_database(settings), Fake) and opened == ["postgresql://u:pw@db.example.invalid/x"]
+    assert options == [{"wait_s": settings.database_wait_seconds}]
 
 
 def test_placeholder_translation_for_postgres() -> None:

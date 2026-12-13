@@ -16,9 +16,9 @@ from batondesk.api.docsite import create_docs_router
 from batondesk.api.routers import conversations, handoffs, knowledge, ops
 from batondesk.llm.base import LLMClient
 from batondesk.obs.logging import configure_logging, log_event
-from batondesk.service import ServiceError, SupportService
+from batondesk.service import STORE_UNAVAILABLE, ServiceError, SupportService
 from batondesk.settings import Settings, get_settings
-from batondesk.store.db import Store
+from batondesk.store.db import Store, StoreUnavailable
 
 DESCRIPTION = """
 고객 상담 AI 에이전트 **BatonDesk** 의 API입니다.
@@ -48,6 +48,8 @@ PAGES = {
     "/desk": "desk.html",
     "/ops": "ops.html",
     "/embed-demo": "embed-demo.html",
+    "/account": "account.html",  # 내 계정 보안: 이메일, 2단계 인증
+    "/reset": "reset.html",  # 비밀번호 찾기: 메일 요청, 메일 링크(/reset#token=…)로 새 비밀번호
     "/review": "review.html",  # 사람 검수: 평가용 문항을 정답 없이 보여 주고 사람이 판정한다(결과는 브라우저에만 남는다)
 }
 
@@ -88,6 +90,10 @@ def create_app(settings: Settings | None = None, *, llm: LLMClient | None = None
     @app.exception_handler(ServiceError)
     async def service_error(_: Request, exc: ServiceError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content={"error": {"code": exc.code, "message": exc.message}})
+
+    @app.exception_handler(StoreUnavailable)
+    async def store_unavailable(_: Request, exc: StoreUnavailable) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"error": {"code": STORE_UNAVAILABLE[0], "message": STORE_UNAVAILABLE[1]}})
 
     app.include_router(auth.router)
     app.include_router(auth.admin)

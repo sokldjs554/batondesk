@@ -17,7 +17,7 @@ const state = {
   rendered: new Set(),
   turns: new Map(),
   sending: false,
-  pollTimer: null,
+  poller: null,
   readOnly: false,
   embed: params.get("embed") === "1",
 };
@@ -111,6 +111,7 @@ const ERROR_COPY = {
   recorded_conversation: ["저장된 상담 기록입니다", "읽기 전용이라 메시지를 보낼 수 없습니다.", "new"],
   login_required: ["로그인이 필요합니다", "로그인한 뒤 다시 보내 주세요.", null],
   internal_error: ["처리 중 오류가 났습니다", "잠시 뒤에 다시 보내 주세요.", "retry"],
+  store_unavailable: ["데이터베이스에 잠시 연결하지 못했습니다", "메시지가 저장되지 않았을 수 있습니다. 잠시 뒤에 다시 보내 주세요.", "retry"],
 };
 
 // ---- 준비 -------------------------------------------------------------------------
@@ -483,7 +484,7 @@ function sync(messages) {
   }
   if (greeting && state.readOnly) greeting.remove();
   renderFeedback();
-  // 새 메시지가 없으면 읽던 자리를 그대로 둔다. 상담원에게 넘어간 뒤에는 2초마다 이 함수가 불리는데,
+  // 새 메시지가 없으면 읽던 자리를 그대로 둔다. 상담원에게 넘어간 뒤에는 메시지를 기다릴 때마다 이 함수가 불리는데,
   // 그때마다 맨 아래로 내려 지난 대화를 올려 볼 수 없었다(2026-12-04 사용자 평가에서 나온 불편).
   if (!appended) return;
   // 저장된 기록은 처음부터 읽는 것이라 맨 위에서, 진행 중인 대화는 맨 아래에서 시작한다.
@@ -558,6 +559,7 @@ function updateChrome() {
     const label = { customer: "고객", agent: "상담원", admin: "관리자" }[state.me.role] || state.me.role;
     sub.append(
       el("span", { class: "pill", id: "chat-account", text: `${label} 계정 ${state.me.account.username}` }),
+      document.body.classList.contains("embed") ? null : el("a", { class: "linkbtn", id: "btn-chat-account", href: "/account", text: "계정 보안" }),
       el("button", { class: "linkbtn", type: "button", id: "btn-chat-logout", onclick: logout, text: "로그아웃" }),
     );
   }
@@ -805,28 +807,130 @@ async function requestHandoff() {
 
 // ---- 인계 뒤: 상담원 메시지 받기 ---------------------------------------------------------
 
+// 서버에 "새 메시지가 올 때까지 기다렸다 답해 달라"고 한다(긴 폴링, GET ...?wait=초). 메시지가 오면 곧바로 받고,
+// 오지 않으면 LONG_POLL_WAIT_S 초 뒤 같은 모양으로 답이 와서 다시 묻는다.
+const LONG_POLL_WAIT_S = 20;
+const SHORT_POLL_MS = 2000; // 기다리지 않는 폴링 간격. 긴 폴링이 안 될 때와 서버가 기다리지 않고 바로 답할 때 쓴다
+const POLL_BACKOFF_MS = [2000, 4000, 8000, 15000]; // 연달아 실패할 때 다시 묻기 전에 두는 간격
+const LONG_POLL_FAILURES_BEFORE_SHORT = 2; // 긴 폴링이 이만큼 연달아 실패하면 이 화면에서는 짧은 폴링만 쓴다
+
 function startPolling() {
-  if (state.pollTimer || state.readOnly) return;
-  state.pollTimer = setInterval(poll, 2000);
+  if (state.poller || state.readOnly) return;
+  const poller = { stopped: false, controller: null, wake: null };
+  state.poller = poller;
+  pollLoop(poller);
 }
 
 function stopPolling() {
-  clearInterval(state.pollTimer);
-  state.pollTimer = null;
+  const poller = state.poller;
+  state.poller = null;
+  if (!poller) return;
+  poller.stopped = true;
+  if (poller.controller) poller.controller.abort();
+  if (poller.wake) poller.wake();
 }
 
-async function poll() {
-  if (!state.convId || state.sending) return;
+// 쉬는 동안에도 stopPolling 과 화면이 다시 보일 때 바로 깨어난다.
+function pollPause(poller, ms) {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      poller.wake = null;
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    poller.wake = done;
+  });
+}
+
+async function fetchView(path, signal) {
+  let res;
   try {
-    const view = await api(`/v1/conversations/${state.convId}?after_seq=${state.lastSeq}`);
+    res = await fetch(path, { headers: { ...authHeaders() }, signal });
+  } catch (error) {
+    if (error && error.name === "AbortError") throw error;
+    throw new ApiError(0, "network_error", "서버에 연결하지 못했습니다.");
+  }
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (!res.ok) {
+    const err = data && data.error;
+    throw new ApiError(res.status, (err && err.code) || `http_${res.status}`, (err && err.message) || `요청을 처리하지 못했습니다 (${res.status}).`);
+  }
+  return data;
+}
+
+async function pollLoop(poller) {
+  let failures = 0; // 연달아 실패한 횟수(성공하면 0)
+  let longFailures = 0; // 긴 폴링이 연달아 실패한 횟수
+  while (!poller.stopped) {
+    if (document.hidden) {
+      // 보이지 않는 탭은 묻지 않는다. 다시 보이면 visibilitychange 가 깨운다.
+      await pollPause(poller, 3600 * 1000);
+      continue;
+    }
+    if (!state.convId || state.sending) {
+      await pollPause(poller, 500);
+      continue;
+    }
+    const useLong = longFailures < LONG_POLL_FAILURES_BEFORE_SHORT;
+    const started = performance.now();
+    const controller = new AbortController();
+    poller.controller = controller;
+    let view = null;
+    try {
+      const wait = useLong ? `&wait=${LONG_POLL_WAIT_S}` : "";
+      view = await fetchView(`/v1/conversations/${state.convId}?after_seq=${state.lastSeq}${wait}`, controller.signal);
+    } catch (error) {
+      if (poller.stopped) return;
+      if (error && error.name === "AbortError") continue; // 탭이 가려져 끊었다. 맨 위에서 다시 보일 때까지 쉰다
+      if (error.status === 404) {
+        stopPolling();
+        return;
+      }
+      failures += 1;
+      if (useLong) longFailures += 1;
+      await pollPause(poller, POLL_BACKOFF_MS[Math.min(failures, POLL_BACKOFF_MS.length) - 1]);
+      continue;
+    } finally {
+      poller.controller = null;
+    }
+    if (poller.stopped) return;
+    failures = 0;
+    if (useLong) longFailures = 0;
+    const before = state.lastSeq;
     state.conv = view;
     sync(view.messages);
     updateChrome();
-    if (view.status !== "handed_off") stopPolling();
-  } catch (error) {
-    if (error.status === 404) stopPolling();
+    if (view.status !== "handed_off") {
+      stopPolling();
+      return;
+    }
+    // 새 메시지 없이 곧바로 온 답(서버의 대기 자리가 가득 찼거나 기다리지 않는 서버)은 짧은 폴링 간격을 지켜 다시 묻는다.
+    const elapsed = performance.now() - started;
+    if (state.lastSeq === before && elapsed < SHORT_POLL_MS) await pollPause(poller, SHORT_POLL_MS - elapsed);
   }
 }
+
+// 화면이 가려지면 기다리는 요청을 끊고, 다시 보이면 바로 이어 묻는다. 페이지를 떠날 때도 끊는다.
+document.addEventListener("visibilitychange", () => {
+  const poller = state.poller;
+  if (!poller) return;
+  if (document.hidden) {
+    if (poller.controller) poller.controller.abort();
+  } else if (poller.wake) {
+    poller.wake();
+  }
+});
+window.addEventListener("pagehide", () => stopPolling());
+window.addEventListener("pageshow", (event) => {
+  // 뒤로 가기로 되살아난 화면(bfcache)은 pagehide 에서 멈췄으므로 인계 중이면 다시 시작한다.
+  if (event.persisted && state.conv && state.conv.status === "handed_off" && !state.readOnly) startPolling();
+});
 
 // ---- 실행 과정 -----------------------------------------------------------------------
 

@@ -3994,3 +3994,106 @@ body.embed .chat-head .btn-s {
     grid-column: 2;
   }
 }
+
+/* ---- 계정 보안·비밀번호 찾기 ------------------------------------------------------- */
+
+.acct-page {
+  max-width: 640px;
+  margin: 0 auto;
+  padding-top: 12px;
+}
+
+.acct-head h1 {
+  margin-top: 8px;
+  font-size: var(--fs-3xl);
+}
+
+.acct-panel {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 18px 20px 20px;
+}
+
+.acct-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.acct-warn,
+.acct-ok {
+  margin-top: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--butter-line);
+  border-radius: var(--r-md);
+  background: var(--butter-tint);
+  color: var(--butter-deep);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.acct-ok {
+  border-color: var(--line-mid);
+  background: var(--primary-tint);
+  color: var(--primary-deep);
+}
+
+.secret-row {
+  display: grid;
+  gap: 6px;
+}
+
+.secret {
+  display: block;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--paper);
+  font-family: var(--mono);
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.secret-row .btn {
+  justify-self: start;
+}
+
+.recovery-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recovery-list code {
+  display: block;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--paper);
+  font-family: var(--mono);
+  font-size: var(--fs-md);
+  user-select: all;
+}
+
+a.linkbtn {
+  display: inline-flex;
+  align-items: center;
+}
+
+.viewer-warn {
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  background: var(--coral-tint);
+  color: var(--coral-deep);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+#login-forgot {
+  justify-self: start;
+}

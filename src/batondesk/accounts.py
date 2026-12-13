@@ -2,6 +2,8 @@
 
 - 비밀번호는 scrypt(표준 라이브러리 `hashlib.scrypt`)로 해시해 둔다. 계정마다 소금이 다르다.
 - 세션 토큰은 무작위 값이고, 저장소에는 그 SHA-256 만 둔다.
+- 2단계 인증은 TOTP(RFC 6238: HMAC-SHA1, 6자리, 30초, 앞뒤 한 구간 허용)를 표준 라이브러리만으로 계산한다.
+  복구 코드와 비밀번호 재설정 토큰은 무작위 값이고 저장소에는 SHA-256 만 둔다.
 - 역할은 셋이다. 고객(customer)은 자기 대화만, 상담원(agent)은 모든 대화와 인계 건을,
   관리자(admin)는 거기에 더해 계정 관리·감사 기록·검토 표시를 다룬다.
 """
@@ -15,8 +17,11 @@ import hashlib
 import hmac
 import re
 import secrets
+import struct
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
+from urllib.parse import quote
 
 Role = Literal["customer", "agent", "admin"]
 ROLES: tuple[Role, ...] = ("customer", "agent", "admin")
@@ -124,3 +129,126 @@ def new_account_id() -> str:
 def trial_credentials() -> tuple[str, str]:
     """체험 계정의 아이디와 비밀번호. 비밀번호는 만든 사람에게 한 번만 보여 준다."""
     return f"guest-{secrets.token_hex(4)}", secrets.token_urlsafe(12)
+
+
+# ---- 이메일 --------------------------------------------------------------------------
+
+EMAIL_MAX = 254
+EMAIL_RE = re.compile(r"^[a-z0-9._%+-]{1,64}@[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\.[a-z]{2,24}$")
+
+
+def normalize_email(raw: str) -> str:
+    """공백을 떼고 소문자로 맞춘다. 같은 주소를 대소문자만 달리 적어도 같은 값이 된다."""
+    return raw.strip().lower()
+
+
+def email_problem(email: str) -> str | None:
+    """`normalize_email` 을 거친 값을 검사한다. 줄바꿈·공백이 든 값(메일 머리글 주입)은 모양 검사에서 걸러진다."""
+    if len(email) > EMAIL_MAX or not EMAIL_RE.fullmatch(email):
+        return "이메일 주소 모양이 맞지 않습니다."
+    return None
+
+
+def mask_email(email: str) -> str:
+    """화면에 보일 때 쓰는 가린 모양: `h***@example.com`."""
+    local, _, domain = email.partition("@")
+    return f"{local[:1]}***@{domain}"
+
+
+def email_key(email: str) -> str:
+    """주소별 한도를 세는 키. 주소 자체를 한도 표에 두지 않는다."""
+    return hashlib.sha256(f"batondesk-email:{email}".encode()).hexdigest()[:24]
+
+
+# ---- 2단계 인증(TOTP, RFC 6238) ---------------------------------------------------------
+
+TOTP_DIGITS = 6
+TOTP_PERIOD = 30
+TOTP_WINDOW = 1  # 지금 구간 앞뒤로 이만큼의 구간까지 받는다(시계 어긋남)
+TOTP_ISSUER = "BatonDesk"
+RECOVERY_CODE_COUNT = 8
+RECOVERY_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # 헷갈리는 글자(i l o 0 1)를 뺐다
+
+
+def time_now() -> float:
+    """지금 시각(초). 시험에서 시계를 움직이려고 한 곳으로 모았다."""
+    return time.time()
+
+
+def new_totp_secret() -> str:
+    """160비트 무작위 비밀을 base32(패딩 없음)로. 인증 앱에 그대로 넣는다."""
+    return base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
+
+
+def _b32decode(secret: str) -> bytes:
+    cleaned = secret.replace(" ", "").upper()
+    return base64.b32decode(cleaned + "=" * (-len(cleaned) % 8))
+
+
+def hotp(secret: str, counter: int, digits: int = TOTP_DIGITS) -> str:
+    """RFC 4226: HMAC-SHA1 로 구한 값에서 동적 절단으로 `digits` 자리를 뽑는다."""
+    digest = hmac.new(_b32decode(secret), struct.pack(">Q", counter), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    number = struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF
+    return str(number % 10**digits).zfill(digits)
+
+
+def totp_step(at: float) -> int:
+    return int(at // TOTP_PERIOD)
+
+
+def totp_code(secret: str, at: float, digits: int = TOTP_DIGITS) -> str:
+    return hotp(secret, totp_step(at), digits)
+
+
+def clean_totp_code(raw: str) -> str | None:
+    """공백·가운데 줄을 뗀 6자리 숫자. 그런 모양이 아니면 None."""
+    cleaned = re.sub(r"[\s-]", "", raw)
+    return cleaned if re.fullmatch(rf"\d{{{TOTP_DIGITS}}}", cleaned) else None
+
+
+def totp_match(secret: str, code: str, at: float, *, window: int = TOTP_WINDOW) -> int | None:
+    """코드가 맞는 30초 구간 번호. 맞는 구간이 없으면 None. 모든 구간을 같은 방식으로 견준다."""
+    step, found = totp_step(at), None
+    for candidate in range(step - window, step + window + 1):
+        if hmac.compare_digest(hotp(secret, candidate), code) and found is None:
+            found = candidate
+    return found
+
+
+def otpauth_uri(secret: str, account_name: str, issuer: str = TOTP_ISSUER) -> str:
+    label = quote(f"{issuer}:{account_name}", safe="")
+    return (
+        f"otpauth://totp/{label}?secret={secret}&issuer={quote(issuer, safe='')}&algorithm=SHA1&digits={TOTP_DIGITS}&period={TOTP_PERIOD}"
+    )
+
+
+def new_recovery_codes(count: int = RECOVERY_CODE_COUNT) -> list[str]:
+    """`abcde-fghjk` 모양의 일회용 복구 코드(50비트). 만든 사람에게 한 번만 보여 준다."""
+    codes = []
+    for _ in range(count):
+        raw = "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(10))
+        codes.append(f"{raw[:5]}-{raw[5:]}")
+    return codes
+
+
+def clean_recovery_code(raw: str) -> str | None:
+    cleaned = re.sub(r"[\s-]", "", raw).lower()
+    return cleaned if len(cleaned) == 10 and all(ch in RECOVERY_ALPHABET for ch in cleaned) else None
+
+
+def recovery_hash(account_id: str, cleaned_code: str) -> str:
+    return hashlib.sha256(f"batondesk-recovery:{account_id}:{cleaned_code}".encode()).hexdigest()
+
+
+# ---- 비밀번호 재설정 토큰 ----------------------------------------------------------------
+
+RESET_TOKEN_MINUTES = 30
+
+
+def new_reset_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def reset_token_hash(token: str) -> str:
+    return hashlib.sha256(f"batondesk-reset:{token}".encode()).hexdigest()

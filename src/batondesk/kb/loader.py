@@ -51,6 +51,9 @@ def parse_doc(path: Path) -> KnowledgeDoc:
         isinstance(g, list) and len(g) >= 2 and all(isinstance(h, str) and h.strip() for h in g) for g in groups
     ):
         raise KnowledgeFormatError(f"{path}: read_together 는 절 제목 둘 이상으로 된 묶음의 목록이어야 합니다: {groups!r}")
+    superseded_by = meta.get("superseded_by")
+    if superseded_by is not None and not (isinstance(superseded_by, str) and superseded_by.strip()):
+        raise KnowledgeFormatError(f"{path}: superseded_by 는 문서 id 한 개여야 합니다: {superseded_by!r}")
     return KnowledgeDoc(
         doc_id=str(meta["id"]),
         title=str(meta["title"]),
@@ -64,11 +67,36 @@ def parse_doc(path: Path) -> KnowledgeDoc:
         with_tool=str(meta["with_tool"]) if meta.get("with_tool") else None,
         amends=tuple(amends),
         read_together=tuple(tuple(h.strip() for h in g) for g in groups),
+        superseded_by=superseded_by.strip() if superseded_by is not None else None,
     )
 
 
-def split_chunks(doc: KnowledgeDoc) -> list[Chunk]:
-    """`## ` 제목마다 한 청크. 제목 앞의 머리말이 있으면 첫 청크로 둔다."""
+def validate_supersession(docs: list[KnowledgeDoc]) -> None:
+    """superseded_by 가 없는 문서·자기 자신·고리를 가리키면 실패한다. 조용히 무시하면 낡은 문서가 계속 검색된다."""
+    by_id = {d.doc_id: d for d in docs}
+    for doc in docs:
+        target = doc.superseded_by
+        if target is None:
+            continue
+        if target == doc.doc_id:
+            raise KnowledgeFormatError(f"{doc.path}: superseded_by 가 자기 자신입니다: {target!r}")
+        if target not in by_id:
+            raise KnowledgeFormatError(f"{doc.path}: superseded_by 가 가리키는 문서가 없습니다: {target!r}")
+    for doc in docs:
+        chain = [doc.doc_id]
+        nxt = doc.superseded_by
+        while nxt is not None:
+            if nxt in chain:
+                raise KnowledgeFormatError(f"superseded_by 가 고리를 이룹니다: {' -> '.join([*chain, nxt])}")
+            chain.append(nxt)
+            nxt = by_id[nxt].superseded_by
+
+
+def split_chunks(doc: KnowledgeDoc, successor: KnowledgeDoc | None = None) -> list[Chunk]:
+    """`## ` 제목마다 한 청크. 제목 앞의 머리말이 있으면 첫 청크로 둔다.
+
+    doc 이 superseded_by 를 가지면 청크에 대신하는 문서(successor)의 시행 기간을 싣는다. successor 를 주지 않으면 기간 없이 언제나 대체된 것으로 본다.
+    """
     parts: list[tuple[str, str]] = []
     matches = list(_HEADING.finditer(doc.body))
     preamble = doc.body[: matches[0].start()].strip() if matches else doc.body.strip()
@@ -90,6 +118,9 @@ def split_chunks(doc: KnowledgeDoc) -> list[Chunk]:
             doc_type=doc.doc_type,
             effective_from=doc.effective_from,
             effective_to=doc.effective_to,
+            superseded_by=doc.superseded_by,
+            successor_from=successor.effective_from if successor is not None else None,
+            successor_to=successor.effective_to if successor is not None else None,
         )
         for n, (heading, text) in enumerate(parts, start=1)
     ]
@@ -101,4 +132,5 @@ def load_docs(kb_dir: Path) -> list[KnowledgeDoc]:
     dupes = {i for i in ids if ids.count(i) > 1}
     if dupes:
         raise KnowledgeFormatError(f"중복된 문서 id: {sorted(dupes)}")
+    validate_supersession(docs)
     return docs

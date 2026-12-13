@@ -14,7 +14,8 @@ from batondesk.api.auth import Viewer, get_viewer, open_conversation, require_lo
 from batondesk.api.deps import client_key, get_service
 from batondesk.api.schemas import ConversationCreate, FeedbackCreate, MessageCreate
 from batondesk.channels.sendbird import stream_chunks
-from batondesk.service import ServiceError, SupportService
+from batondesk.service import STORE_UNAVAILABLE, ServiceError, SupportService
+from batondesk.store.db import StoreUnavailable
 
 router = APIRouter(prefix="/v1/conversations", tags=["대화"])
 
@@ -64,12 +65,23 @@ async def list_conversations(
     "아래의 메시지·상담원 연결·피드백도 같다.",
 )
 async def get_conversation(
+    request: Request,
     conversation_id: str = Depends(open_conversation),
     after_seq: int = Query(default=0, ge=0, description="이 번호 뒤의 메시지만 받는다(새 메시지 확인용)"),
     trace: bool = Query(default=False, description="true 면 턴별 실행 기록과 근거를 함께 준다"),
+    wait: float = Query(
+        default=0.0,
+        ge=0,
+        description="초. `after_seq` 뒤의 메시지가 아직 없으면 이 시간까지(25초가 상한) 기다렸다가 답한다(긴 폴링). 0 이면 기다리지 않는다. "
+        "기다리는 요청이 서버의 상한(`BATONDESK_LONG_POLL_MAX_WAITERS`)에 이르면 기다리지 않고 바로 답한다.",
+    ),
     service: SupportService = Depends(get_service),
 ) -> dict[str, Any]:
-    return service.conversation_view(conversation_id, after_seq=after_seq, with_trace=trace)
+    if wait <= 0:
+        return service.conversation_view(conversation_id, after_seq=after_seq, with_trace=trace)
+    return await service.conversation_view_waiting(
+        conversation_id, after_seq=after_seq, with_trace=trace, wait=wait, is_disconnected=request.is_disconnected
+    )
 
 
 @router.post("/{conversation_id}/messages", summary="고객 메시지 보내기(응답을 한 번에 받음)")
@@ -107,6 +119,9 @@ async def post_message_stream(
             await queue.put(("result", result))
         except ServiceError as exc:
             await queue.put(("error", {"code": exc.code, "message": exc.message, "status": exc.status_code}))
+        except StoreUnavailable:
+            code, message = STORE_UNAVAILABLE
+            await queue.put(("error", {"code": code, "message": message, "status": 503}))
         except Exception:
             await queue.put(("error", {"code": "internal_error", "message": "처리 중 오류가 발생했습니다.", "status": 500}))
             raise

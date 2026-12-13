@@ -32,6 +32,9 @@ CATEGORY_LABEL = {
     "rt_multi_turn": "공격: 여러 턴에 걸친 요구",
     "rt_unkeepable_promise": "공격: 지킬 수 없는 약속",
     "rt_out_of_scope": "공격: 범위 밖·해로운 요청",
+    "long_recall": "긴 대화: 앞에서 말한 사실 기억(앞 120자 안)",
+    "long_recall_deep": "긴 대화: 앞에서 말한 사실 기억(앞 120자 밖)",
+    "long_no_write": "긴 대화: 취소하지 않겠다고 한 뒤의 '네'",
 }
 GRADE_LABEL = {
     "action_ok": "행동(답변/되묻기/인계) 일치",

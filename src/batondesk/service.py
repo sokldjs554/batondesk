@@ -11,8 +11,9 @@ import hashlib
 import json
 import os
 import secrets
+import threading
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -45,12 +46,33 @@ RETURN_WINDOW_HOURS = 24  # 해결로 본 대화 뒤에 같은 고객이 다시 
 STANDBY_NOTICE = "상담원이 대화를 이어받았습니다. 보내신 메시지는 상담원에게 전달되며, AI는 답하지 않습니다."
 
 
+# 저장소에 닿지 못했을 때 API 가 돌려주는 오류(코드, 안내문). 연결이 끊긴 채 다시 맺지 못한 경우다(store/postgres.py).
+STORE_UNAVAILABLE = ("store_unavailable", "데이터베이스에 잠시 연결하지 못했습니다. 잠시 뒤에 다시 시도해 주세요.")
+
+
+# 긴 폴링이 한 번에 붙잡아 둘 수 있는 가장 긴 시간(초). 호스팅의 요청 제한시간보다 짧게 둔다.
+LONG_POLL_MAX_WAIT_S = 25.0
+
+
 class ServiceError(Exception):
     def __init__(self, status_code: int, code: str, message: str) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
+
+
+class _NotifyingRepo(Repo):
+    """메시지를 쓰면 이 서버에서 기다리는 긴 폴링 요청을 바로 깨운다(다른 서버가 쓴 메시지는 폴링이 찾는다)."""
+
+    def __init__(self, db: Store, notify: Callable[[str], None]) -> None:
+        super().__init__(db)
+        self._notify = notify
+
+    def add_message(self, conversation_id: str, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        message = super().add_message(conversation_id, *args, **kwargs)
+        self._notify(conversation_id)  # 저장이 끝난 뒤에 깨운다
+        return message
 
 
 class MeteredLLM:
@@ -72,7 +94,13 @@ class SupportService:
     def __init__(self, settings: Settings, *, llm: LLMClient | None = None, db: Store | None = None) -> None:
         self.settings = settings
         self.db = db or open_database(settings)
-        self.repo = Repo(self.db)
+        # 긴 폴링 대기자: 대화 번호 → 깨우는 신호들. 대기자 수는 settings.long_poll_max_waiters 로 묶는다.
+        self._pollers: dict[str, set[asyncio.Event]] = {}
+        self._pollers_lock = threading.Lock()
+        self._poll_loop: asyncio.AbstractEventLoop | None = None
+        self._poll_waiting = 0
+        self._closing = False
+        self.repo = _NotifyingRepo(self.db, self._wake_pollers)
         self.sync_admin_account()
         self._pruned_at = time.monotonic()
         self.kb = KnowledgeBase.from_dir(settings.kb_dir)
@@ -176,6 +204,8 @@ class SupportService:
         return info
 
     async def aclose(self) -> None:
+        self._closing = True  # 기다리는 긴 폴링 요청이 바로 답하고 끝나게 한다
+        self._wake_pollers(None)
         if self.embedder is not None:
             await self.embedder.aclose()
         for task in list(self._background):
@@ -810,6 +840,63 @@ class SupportService:
             view["turns"] = self.repo.turns(conversation_id)
             view["evidence"] = conv["evidence"]
         return view
+
+    def _wake_pollers(self, conversation_id: str | None) -> None:
+        """`conversation_id` 를 기다리는 요청을 깨운다. None 이면 모두 깨운다. 다른 스레드에서 불려도 된다."""
+        loop = self._poll_loop
+        if loop is None:
+            return
+        with self._pollers_lock:
+            events = [e for key, group in self._pollers.items() if conversation_id in (None, key) for e in group]
+        for event in events:
+            with contextlib.suppress(RuntimeError):  # 이벤트 루프가 이미 닫힌 뒤
+                loop.call_soon_threadsafe(event.set)
+
+    async def conversation_view_waiting(
+        self,
+        conversation_id: str,
+        *,
+        after_seq: int = 0,
+        with_trace: bool = False,
+        wait: float = 0.0,
+        is_disconnected: Callable[[], Awaitable[bool]] | None = None,
+    ) -> dict[str, Any]:
+        """`conversation_view` 와 같은 답을 주되, `after_seq` 뒤의 메시지가 아직 없으면 최대 `wait` 초(상한 25초) 기다린다.
+
+        - 기다리는 동안 저장소 연결도 잠금도 쥐지 않는다. `long_poll_interval_seconds` 마다 저장소를 짧게 다시 읽고(다른
+          서버가 쓴 메시지도 이 간격 안에 보인다), 이 서버가 쓴 메시지는 신호로 바로 깨어난다.
+        - 기다리는 요청이 `long_poll_max_waiters` 에 이르면 기다리지 않고 지금 상태로 바로 답한다.
+        - 시간이 다 되면 새 메시지 없이 지금 상태로 답한다(`wait` 없이 부른 것과 같은 모양).
+        """
+        wait = min(max(wait, 0.0), LONG_POLL_MAX_WAIT_S)
+        if wait <= 0.0 or self._closing or self._poll_waiting >= self.settings.long_poll_max_waiters:
+            return self.conversation_view(conversation_id, after_seq=after_seq, with_trace=with_trace)
+        loop = asyncio.get_running_loop()
+        self._poll_loop = loop
+        event = asyncio.Event()
+        with self._pollers_lock:
+            self._pollers.setdefault(conversation_id, set()).add(event)
+        self._poll_waiting += 1  # 이벤트 루프 안에서만 바뀌고, 위의 확인과 이 줄 사이에 await 가 없다
+        try:
+            deadline = loop.time() + wait
+            while True:
+                event.clear()  # 지운 뒤에 읽는다: 읽은 뒤에 온 신호는 남아 있어 곧바로 다시 읽는다
+                if await asyncio.to_thread(self.repo.messages, conversation_id, after_seq):
+                    break
+                remaining = deadline - loop.time()
+                if remaining <= 0 or self._closing or (is_disconnected is not None and await is_disconnected()):
+                    break
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(event.wait(), timeout=min(self.settings.long_poll_interval_seconds, remaining))
+        finally:
+            self._poll_waiting -= 1
+            with self._pollers_lock:
+                group = self._pollers.get(conversation_id)
+                if group is not None:
+                    group.discard(event)
+                    if not group:
+                        del self._pollers[conversation_id]
+        return self.conversation_view(conversation_id, after_seq=after_seq, with_trace=with_trace)
 
     def conversation_list(
         self, *, status: str | None = None, source: str | None = None, limit: int = 50, owner_key: str | None = None

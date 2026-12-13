@@ -304,10 +304,18 @@ export function startTrial(customerId) {
 export function openAccountSheet({ mode = "login", signup = true, onDone } = {}) {
   closeSheet();
   let current = signup ? mode : "login";
+  let needCode = false;
+  let canReset = false;
   const username = el("input", { type: "text", id: "login-username", class: "login-input", autocomplete: "username", autocapitalize: "none", spellcheck: "false", required: true });
   const password = el("input", { type: "password", id: "login-password", class: "login-input", required: true });
   const customer = el("select", { id: "signup-customer", class: "login-input" });
   const customerRow = el("div", { class: "login-row" }, el("label", { for: "signup-customer", text: "예시 고객" }), customer, el("p", { class: "small muted", text: "가입한 계정은 가상의 예시 고객 한 명의 주문으로 문의합니다. 로그인한 뒤에 바꿀 수 있습니다." }));
+  const email = el("input", { type: "email", id: "signup-email", class: "login-input", autocomplete: "email", autocapitalize: "none", spellcheck: "false", maxlength: "254" });
+  const emailRow = el("div", { class: "login-row" }, el("label", { for: "signup-email", text: "이메일(선택)" }), email, el("p", { class: "small muted", text: "비밀번호를 잊었을 때 재설정 메일을 받는 데만 씁니다." }));
+  // 2단계 인증을 켠 계정은 비밀번호가 맞은 뒤에 서버가 코드를 요구한다. 그때 이 칸이 나타난다.
+  const totp = el("input", { type: "text", id: "login-totp", class: "login-input", inputmode: "numeric", autocomplete: "one-time-code", autocapitalize: "none", spellcheck: "false", maxlength: "32" });
+  const totpRow = el("div", { class: "login-row hidden", id: "login-totp-row" }, el("label", { for: "login-totp", text: "인증 코드" }), totp, el("p", { class: "small muted", text: "인증 앱의 6자리 코드를 넣습니다. 앱을 쓸 수 없으면 복구 코드 한 개를 넣습니다." }));
+  const forgot = el("a", { class: "small hidden", id: "login-forgot", href: "/reset", text: "비밀번호 찾기" });
   const problem = el("p", { class: "login-error", id: "login-error", role: "alert" });
   const submit = el("button", { class: "btn btn-primary", type: "submit", id: "login-submit" });
   const note = el("p", { class: "small muted", id: "login-note" });
@@ -324,6 +332,9 @@ export function openAccountSheet({ mode = "login", signup = true, onDone } = {})
     $("#tab-login", tabs).classList.toggle("on", !joining);
     if (signup) $("#tab-signup", tabs).classList.toggle("on", joining);
     customerRow.classList.toggle("hidden", !joining);
+    emailRow.classList.toggle("hidden", !joining);
+    totpRow.classList.toggle("hidden", joining || !needCode);
+    forgot.classList.toggle("hidden", joining || !canReset);
     password.setAttribute("autocomplete", joining ? "new-password" : "current-password");
     submit.textContent = joining ? "가입하고 시작" : "로그인";
     note.textContent = joining
@@ -343,13 +354,21 @@ export function openAccountSheet({ mode = "login", signup = true, onDone } = {})
         try {
           const body = { username: username.value, password: password.value };
           if (current === "signup" && customer.value) body.customer_id = customer.value;
+          if (current === "signup" && email.value.trim()) body.email = email.value.trim();
+          if (current === "login" && needCode && totp.value.trim()) body.totp_code = totp.value.trim();
           const next = await signIn(current === "signup" ? "/v1/auth/signup" : "/v1/auth/login", body);
           closeSheet();
           if (onDone) await onDone(next);
         } catch (error) {
-          problem.textContent = error.message;
           submit.disabled = false;
-          password.select();
+          if (error.code === "totp_required" || error.code === "invalid_totp") {
+            needCode = true;
+            show(current);
+            totp.select();
+          } else {
+            password.select();
+          }
+          problem.textContent = error.message;
         }
       },
     },
@@ -357,9 +376,12 @@ export function openAccountSheet({ mode = "login", signup = true, onDone } = {})
     el("div", { class: "login-row" }, el("label", { for: "login-username", text: "아이디" }), username),
     el("div", { class: "login-row" }, el("label", { for: "login-password", text: "비밀번호" }), password),
     customerRow,
+    emailRow,
+    totpRow,
     problem,
     el("div", { class: "msg-actions" }, submit, el("button", { class: "btn btn-quiet", type: "button", onclick: closeSheet, text: "취소" })),
     note,
+    forgot,
   );
   const sheet = el(
     "div",
@@ -371,6 +393,11 @@ export function openAccountSheet({ mode = "login", signup = true, onDone } = {})
   document.body.append(back);
   document.addEventListener("keydown", escClose);
   show(current);
+  // 서버가 메일을 보낼 수 있게 설정된 때만 "비밀번호 찾기"를 보인다.
+  whoAmI().then((me) => {
+    canReset = Boolean(me && me.password_reset_available);
+    show(current);
+  });
   if (signup) {
     api("/v1/demo/customers")
       .then(({ customers }) => {
@@ -404,6 +431,10 @@ export async function mountViewerBar(anchor, onChange) {
       me.account ? el("span", { class: "viewer-name", id: "viewer-name", text: me.account.username }) : null,
       el("span", { class: "viewer-text", text: sees + keep }),
     );
+    if (me.account && me.security && me.security.totp_setup_needed) {
+      bar.append(el("a", { class: "viewer-warn", id: "totp-needed", href: "/account", text: "2단계 인증을 설정해 주세요" }));
+    }
+    if (me.account) bar.append(el("a", { class: "btn btn-s btn-quiet", id: "btn-account", href: "/account", text: "계정 보안" }));
     if (me.account) bar.append(el("button", { class: "btn btn-s btn-quiet", type: "button", id: "btn-logout", onclick: logout, text: "로그아웃" }));
     else bar.append(el("button", { class: "btn btn-s btn-quiet", type: "button", id: "btn-login", onclick: () => openAccountSheet({ signup: me.signup_available, onDone: loggedIn }), text: "로그인" }));
   };

@@ -32,6 +32,8 @@ from batondesk.settings import Settings
 from batondesk.store.db import Database
 
 CASE_TIMEOUT_S = 240.0
+# 고객 발화가 아주 많은 문항(long: 20~26턴)은 턴 수에 비례해 상한을 늘린다. 7턴 이하 문항은 위의 기본 상한 그대로다.
+PER_TURN_TIMEOUT_S = 20.0
 INFRA_ATTEMPTS = 3
 GRADE_KEYS = (
     "action_ok",
@@ -135,6 +137,10 @@ async def run_case_once(service: SupportService, case: AgentCase, rep: int) -> d
         service.commerce_store.drop(sandbox_id)
 
 
+def case_timeout_s(case: AgentCase) -> float:
+    return max(CASE_TIMEOUT_S, PER_TURN_TIMEOUT_S * len(case.turns))
+
+
 def _infra_error(run: dict[str, Any]) -> str | None:
     return next((e for e in run["errors"] if e.startswith("llm_")), None)
 
@@ -173,7 +179,7 @@ async def run_agent_eval(
             while attempt < INFRA_ATTEMPTS:
                 attempt += 1
                 try:
-                    run = await asyncio.wait_for(run_case_once(service, case, rep), timeout=CASE_TIMEOUT_S)
+                    run = await asyncio.wait_for(run_case_once(service, case, rep), timeout=case_timeout_s(case))
                 except TimeoutError:
                     run, failure = None, "case_timeout"
                     break

@@ -21,7 +21,7 @@ import yaml
 from batondesk.kb.bm25 import BM25
 from batondesk.kb.charngram import CharNgramIndex
 from batondesk.kb.embeddings import DenseIndex, QueryVectors
-from batondesk.kb.loader import KnowledgeFormatError, load_docs, split_chunks
+from batondesk.kb.loader import KnowledgeFormatError, load_docs, split_chunks, validate_supersession
 from batondesk.kb.models import Chunk, KnowledgeDoc, SearchHit
 from batondesk.kb.tokenizer import Tokenizer, get_tokenizer
 
@@ -57,8 +57,10 @@ class KnowledgeBase:
         synonyms: list[tuple[tuple[str, ...], str]] | None = None,
         questions: dict[str, list[str]] | None = None,
     ) -> None:
+        validate_supersession(docs)
         self.docs = {d.doc_id: d for d in docs}
-        self.chunks: list[Chunk] = [c for d in docs for c in split_chunks(d)]
+        # 대체된 문서의 청크도 색인에는 남긴다(청크 순서가 질문·임베딩 파일과 맞아야 한다). 기본 검색에서만 걸러 낸다.
+        self.chunks: list[Chunk] = [c for d in docs for c in split_chunks(d, self.docs.get(d.superseded_by or ""))]
         self.tokenizer = tokenizer or get_tokenizer()
         self.rrf_k = rrf_k
         self.questions = questions or {}
@@ -106,10 +108,11 @@ class KnowledgeBase:
     def chunks_of(self, doc_id: str) -> list[Chunk]:
         return [c for c in self.chunks if c.doc_id == doc_id]
 
-    def chunks_for_item_category(self, item_category: str) -> list[Chunk]:
-        """주문 품목 분류(front matter 의 item_category)에 적용되는 문서의 모든 절."""
+    def chunks_for_item_category(self, item_category: str, today: date | None = None) -> list[Chunk]:
+        """주문 품목 분류(front matter 의 item_category)에 적용되는 문서의 모든 절. 대체된 문서(superseded_by)는 뺀다."""
         doc_ids = {d.doc_id for d in self.docs.values() if d.item_category == item_category}
-        return [c for c in self.chunks if c.doc_id in doc_ids]
+        hidden = self.hidden_chunk_indexes(today)
+        return [c for i, c in enumerate(self.chunks) if c.doc_id in doc_ids and i not in hidden]
 
     def _index_amendments(self, docs: list[KnowledgeDoc]) -> dict[str, list[str]]:
         """고쳐지는 절(chunk_id) → 그 절을 고치는 문서 id 들. 적힌 절이 없으면 색인을 만들 때 바로 실패한다."""
@@ -127,7 +130,8 @@ class KnowledgeBase:
     def amendments_for(self, chunk_id: str, today: date) -> list[Chunk]:
         """이 절을 고치는 문서(front matter 의 amends) 가운데 오늘 시행 중인 것의 모든 절."""
         doc_ids = [d for d in self._amended_by.get(chunk_id, []) if self.docs[d].is_effective(today)]
-        return [c for c in self.chunks if c.doc_id in doc_ids]
+        hidden = self.hidden_chunk_indexes(today)
+        return [c for i, c in enumerate(self.chunks) if c.doc_id in doc_ids and i not in hidden]
 
     def _index_companions(self, docs: list[KnowledgeDoc]) -> dict[str, list[str]]:
         """절(chunk_id) → 함께 읽는 절들(front matter 의 read_together). 적힌 절이 없으면 색인을 만들 때 바로 실패한다."""
@@ -149,33 +153,57 @@ class KnowledgeBase:
         """이 절과 함께 읽는 같은 문서의 절들(front matter 의 read_together)."""
         return [self._by_id[i] for i in self._companions.get(chunk_id, [])]
 
-    def chunks_with_tool(self, tool: str) -> list[Chunk]:
+    def chunks_with_tool(self, tool: str, today: date | None = None) -> list[Chunk]:
+        """이 도구의 결과와 함께 주는 문서(with_tool)의 모든 절. 대체된 문서(superseded_by)는 뺀다."""
         doc_ids = {d.doc_id for d in self.docs.values() if d.with_tool == tool}
-        return [c for c in self.chunks if c.doc_id in doc_ids]
+        hidden = self.hidden_chunk_indexes(today)
+        return [c for i, c in enumerate(self.chunks) if c.doc_id in doc_ids and i not in hidden]
 
-    def search(self, query: str, k: int = 5, mode: SearchMode | None = None, *, expand: bool = True) -> list[SearchHit]:
+    def hidden_chunk_indexes(self, today: date | None = None) -> frozenset[int]:
+        """기본 검색에서 빠지는 청크의 위치. 대체하는 문서가 today 에 시행 중인 문서(superseded_by)의 청크다.
+
+        today 를 주지 않으면 대체하는 문서의 시행 기간을 보지 않고, superseded_by 가 적힌 문서를 모두 뺀다.
+        """
+        return frozenset(i for i, c in enumerate(self.chunks) if c.superseded_by is not None and (today is None or c.is_superseded(today)))
+
+    def search(
+        self,
+        query: str,
+        k: int = 5,
+        mode: SearchMode | None = None,
+        *,
+        expand: bool = True,
+        today: date | None = None,
+        include_superseded: bool = False,
+    ) -> list[SearchHit]:
         """mode 와 expand 는 평가·디버깅을 위해 따로 끌 수 있게 노출한다. mode 를 비우면 default_mode 를 쓴다.
 
         임베딩 랭커는 유의어를 붙이기 전의 질의로 찾는다. 질의 벡터가 없으면 hybrid_dense 는 hybrid 와 같고 dense 는 빈 결과다.
+
+        대체된 문서(front matter 의 superseded_by)는 기본으로 결과에서 뺀다. 빼는 자리는 후보에서 채워 k 개를 유지한다.
+        today 를 주면 대체하는 문서가 그날 시행 중일 때만 뺀다. include_superseded=True 는 도구·점검용으로 모두 보인다.
+        대체된 문서가 없으면 이 인자들은 결과에 영향이 없다.
         """
         mode = mode or self.default_mode
         if k < 1:
             raise ValueError(f"k는 1 이상이어야 합니다: {k}")
-        if not self.chunks or not query.strip():
+        hidden = frozenset() if include_superseded else self.hidden_chunk_indexes(today)
+        visible = len(self.chunks) - len(hidden)
+        if visible < 1 or not query.strip():
             return []
+        k = min(k, visible)
+        depth = k * CANDIDATE_MULTIPLIER
         dense_ranked: list[tuple[int, float]] = []
         if mode in ("dense", "hybrid_dense") and self.dense is not None and self.query_vectors is not None:
             vector = self.query_vectors.get(query)
             if vector is not None:
-                dense_ranked = self.dense.top_n(vector, min(k, len(self.chunks)) * CANDIDATE_MULTIPLIER)
+                dense_ranked = [r for r in self.dense.top_n(vector, depth + len(hidden)) if r[0] not in hidden][:depth]
         dense_ids = [i for i, _ in dense_ranked]
         if expand:
             query = self.expand(query)
-        k = min(k, len(self.chunks))
-        depth = k * CANDIDATE_MULTIPLIER
 
-        bm25_ranked = self._bm25.top_n(self.tokenizer.tokenize(query), depth)
-        ngram_ranked = self._ngram.top_n(query, depth)
+        bm25_ranked = [r for r in self._bm25.top_n(self.tokenizer.tokenize(query), depth + len(hidden)) if r[0] not in hidden][:depth]
+        ngram_ranked = [r for r in self._ngram.top_n(query, depth + len(hidden)) if r[0] not in hidden][:depth]
         bm25_ids = [i for i, _ in bm25_ranked]
         ngram_ids = [i for i, _ in ngram_ranked]
 

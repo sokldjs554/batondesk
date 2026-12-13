@@ -105,6 +105,12 @@ curl -s -X POST $BASE/v1/conversations/$CID/messages -H "authorization: Bearer $
 | `POST` | `/v1/auth/login` | 로그인 |
 | `POST` | `/v1/auth/logout` | 로그아웃 |
 | `PUT` | `/v1/auth/password` | 내 비밀번호 바꾸기 |
+| `POST` | `/v1/auth/totp/setup` | 2단계 인증 설정 시작 |
+| `POST` | `/v1/auth/totp/enable` | 2단계 인증 켜기 |
+| `POST` | `/v1/auth/totp/disable` | 2단계 인증 끄기 |
+| `PUT` | `/v1/auth/email` | 내 이메일 주소 바꾸기 |
+| `POST` | `/v1/auth/password-reset/request` | 비밀번호 재설정 메일 요청 |
+| `POST` | `/v1/auth/password-reset/confirm` | 메일로 받은 토큰으로 새 비밀번호 정하기 |
 | `PUT` | `/v1/auth/customer` | 내 계정이 쓰는 예시 고객 바꾸기 |
 
 **계정·감사 기록**
@@ -240,22 +246,28 @@ AI 응답 없는 직접 인계 한 건만 있으면 `{"total": 0, "conversations
 | HTTP | code | 언제 |
 |---|---|---|
 | 401 | `login_required` | 로그인이 필요한 요청을 로그인 없이 보냄 |
+| 400 | `invalid_reset_token` | 비밀번호 재설정 링크의 토큰이 틀렸거나 기한(30분)이 지났거나 이미 씀. 어느 쪽이든 같은 답 |
 | 401 | `wrong_credentials` | 아이디나 비밀번호가 틀림(중지된 계정도 같은 답) |
+| 401 | `totp_required`, `invalid_totp` | 2단계 인증을 켠 계정: 비밀번호는 맞는데 `totp_code` 가 없음 / 코드가 틀렸거나 이미 쓴 코드(비밀번호가 틀리면 이 답은 나오지 않는다) |
 | 403 | `admin_only`, `staff_only` | 그 역할이 할 수 없는 일 |
 | 403 | `not_your_customer` | 고객 계정이 연결되지 않은 예시 고객으로 대화를 시작하려 함 |
 | 404 | `conversation_not_found`, `handoff_not_found`, `customer_not_found`, `document_not_found`, `prompt_not_found`, `account_not_found` | 대상이 없음. 남의 대화·인계 번호도 같은 답이 온다 |
 | 409 | `username_taken` | 이미 있는 아이디로 가입하려 함 |
+| 409 | `totp_already_enabled`, `totp_not_enabled`, `totp_setup_missing` | 2단계 인증이 이미 켜져 있음 / 켜져 있지 않음 / 설정을 시작하지 않았거나 30분이 지남 |
 | 409 | `conversation_closed` | 상담원이 종료한 대화에 메시지를 보냄 |
 | 409 | `turn_in_progress` | 같은 대화의 앞선 메시지에 답하는 중이고 30초 안에 끝나지 않음 |
 | 409 | `conversation_too_long` | 한 대화의 고객 메시지 수 상한을 넘김 |
 | 409 | `recorded_conversation` | 저장된 상담 기록(읽기 전용)을 바꾸려 함 |
 | 409 | `handoff_resolved` | 종료된 인계 건에 답하려 함 |
 | 422 | `empty_message`, `message_too_long` | 메시지가 비었거나 600자를 넘음 |
+| 422 | `invalid_email` | 이메일 주소 모양이 맞지 않음 |
 | 422 | `invalid_credentials_format` | 아이디(영문 소문자·숫자 3\~32자)나 비밀번호(8자 이상)가 규칙에 맞지 않음 |
 | 429 | `too_many_attempts`, `too_many_signups` | 같은 주소에서 로그인 시도나 가입이 시간당 상한을 넘김 |
 | 429 | `budget_exhausted` | 공개 데모의 하루 모델 호출 추정 비용 상한에 닿음 |
 | 429 | `rate_limited` | 같은 주소에서 시간당 요청 수 상한을 넘김 |
+| 501 | `email_not_configured` | 메일 설정(`BATONDESK_SMTP_HOST`·`SMTP_FROM`·`PUBLIC_URL`)이 없어 비밀번호 찾기를 쓸 수 없음 |
 | 503 | `llm_unavailable` | 서버에 모델 키가 없어 모델 호출이 꺼져 있음 |
+| 503 | `store_unavailable` | 데이터베이스에 연결하지 못함(연결이 끊겼고 다시 맺지 못함). 쓰기 요청은 저장되지 않았을 수 있으니 확인한 뒤 다시 보낸다 |
 
 ## 그 밖의 사용 예
 
@@ -275,6 +287,14 @@ curl -N -X POST $BASE/v1/conversations/$CID/messages/stream -H "authorization: B
 ```
 
 `delta` 는 근거 검사를 마친 답을 나눠 보내는 것이다. 모델이 쓰는 중인 글자는 내보내지 않으므로(`docs/design-decisions.md` D2) 첫 글자까지 기다리는 시간은 줄지 않는다. 이어 붙이면 `result.message.text` 와 같다.
+
+### 새 메시지 기다리기 (긴 폴링)
+
+```bash
+curl -s -H "authorization: Bearer $TOKEN" "$BASE/v1/conversations/$CID?after_seq=12&wait=20"
+```
+
+`after_seq` 뒤의 메시지가 아직 없으면 서버가 최대 `wait` 초(상한 25초) 붙잡았다가, 메시지가 오는 즉시 또는 시간이 다 되면 `wait` 없이 부른 것과 같은 모양으로 답한다. 기다리는 요청이 서버의 상한(`BATONDESK_LONG_POLL_MAX_WAITERS`)에 이르면 기다리지 않고 바로 답하므로, 새 메시지 없이 곧바로 온 답은 잠시 쉬었다가 다시 묻는다. 기다리는 동안 서버는 저장소 연결을 쥐지 않고 `BATONDESK_LONG_POLL_INTERVAL_SECONDS`(기본 0.5초)마다 저장소를 다시 읽으므로, 다른 서버가 쓴 메시지도 그 간격 안에 보인다.
 
 ### 상담원 쪽
 

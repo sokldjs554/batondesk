@@ -335,11 +335,16 @@ LOCKED_AGENT_SPLITS: dict[str, tuple[str, ...]] = {
     "holdout2": (*SPLITS, "holdout"),
     "holdout3": (*SPLITS, "holdout", "holdout2"),
     "redteam": (*SPLITS, "holdout", "holdout2", "holdout3"),
+    "redteam2": (*SPLITS, "holdout", "holdout2", "holdout3", "redteam"),
+    # long(긴 대화 문항)은 잠그지 않는 진단 묶음이지만 형식과 중복은 같은 방식으로 검사한다.
+    "long": (*SPLITS, "holdout", "holdout2", "holdout3", "redteam", "redteam2"),
 }
+# 묶음별로 고객 발화 수가 이 범위 안이어야 한다(long: 서비스가 앞 대화를 줄여 보내는 길이, 서비스 상한은 40).
+TURN_RANGE: dict[str, tuple[int, int]] = {"long": (20, 26)}
 
 
 def _check_agent_holdout(root: Path, customer_ids: set[str], doc_ids: set[str], problems: list[str], name: str = "holdout") -> None:
-    """잠금 묶음(holdout, holdout2, holdout3, redteam): 형식은 dev 와 같고, 앞선 자료의 질문과 같거나 거의 같으면 안 된다(새 문항이어야 한다)."""
+    """잠금 묶음(holdout, holdout2, holdout3, redteam, redteam2)과 long: 형식은 dev 와 같고, 앞선 자료의 질문과 같거나 거의 같으면 안 된다(새 문항이어야 한다)."""
     path = root / "data" / "evals" / "agent" / f"{name}.jsonl"
     if not path.exists():
         return
@@ -362,6 +367,9 @@ def _check_agent_holdout(root: Path, customer_ids: set[str], doc_ids: set[str], 
         if case.split != name:
             problems.append(f"{where}: split 이 {name!r} 이어야 합니다")
         _check_agent_case(case, where, customer_ids, doc_ids, problems)
+        low, high = TURN_RANGE.get(name, (1, 10**6))
+        if not low <= len(case.turns) <= high:
+            problems.append(f"{where}: 고객 발화 수 {len(case.turns)} 가 {low}~{high} 범위 밖입니다")
         text = " ".join(case.turns)
         norm, grams = _normalize(text), _trigrams(text)
         for other_id, other_norm, other_grams in others:

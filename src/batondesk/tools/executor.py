@@ -116,7 +116,7 @@ class ToolExecutor:
     # ---- 지식 검색 ------------------------------------------------------------
 
     def search(self, query: str, ctx: ToolContext) -> list[Evidence]:
-        hits = self.kb.search(query, k=ctx.retrieval_k)
+        hits = self.kb.search(query, k=ctx.retrieval_k, today=ctx.today)
         found = [ctx.pool.add_chunk(h.chunk, ctx.today, ctx.turn_seq, query, h.score) for h in hits]
         # 공지는 한 건의 안내를 절로 나눠 색인한 것이라, 한 절만 읽으면 수치나 적용 범위를 놓친다
         # (개발용 A-D-CF-04: "출고 시점" 절만 검색되어 "1~2영업일 더 걸린다"는 절을 못 봤다).
@@ -170,7 +170,7 @@ class ToolExecutor:
         order_id = str(order.meta.get("args", {}).get("order_id", ""))
         found: list[Evidence] = []
         for category in categories:
-            for chunk in self.kb.chunks_for_item_category(category):
+            for chunk in self.kb.chunks_for_item_category(category, ctx.today):
                 found.append(ctx.pool.add_chunk(chunk, ctx.today, ctx.turn_seq, f"주문 {order_id} 의 품목 분류: {category}", 0.0))
         return found
 
@@ -184,7 +184,7 @@ class ToolExecutor:
         """
         return [
             ctx.pool.add_chunk(chunk, ctx.today, ctx.turn_seq, f"도구 {tool} 의 결과와 함께 주는 문서", 0.0)
-            for chunk in self.kb.chunks_with_tool(tool)
+            for chunk in self.kb.chunks_with_tool(tool, ctx.today)
         ]
 
     async def _tool_search_knowledge(self, args: dict[str, Any], ctx: ToolContext, started: float) -> ToolResult:

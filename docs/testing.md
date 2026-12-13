@@ -18,6 +18,7 @@ pip install -e ".[dev]"
 | 프롬프트 잠금 | `batondesk prompts check` | 없음 |
 | 평가 자료 | `python scripts/validate_eval_data.py`, `python -m batondesk.evals check-frozen` | 없음 |
 | 채점기 기준선 | `python -m batondesk.evals baselines --split test` | 없음 |
+| 문서 일관성 | `python scripts/check_kb_consistency.py` (읽기 전용 보고서, 문서를 못 읽을 때만 종료 코드 1) | 없음 |
 | 검색 게이트 | `python -m batondesk.evals retrieval --split test --gate eval_results/gate.json` | 없음 |
 | 화면 점검 | `tests/e2e/run.sh` | 없음 |
 | 배포 이미지 | `docker build -t batondesk . && docker run -p 8000:8000 batondesk` | 없음 |
@@ -29,13 +30,14 @@ pip install -e ".[dev]"
 
 모델 호출이 없는 줄은 `ci.yml`, 있는 줄과 회귀 게이트는 `eval-live.yml` 에서 돈다.
 
-## 단위·통합 테스트 (`tests/`, 1,086건)
+## 단위·통합 테스트 (`tests/`, 1,211건)
 
-실제 모델 대신 정해 둔 응답을 돌려주는 대역(`QueueLLM`)을 쓴다. 답변 품질은 말해 주지 않는다. 저장소를 쓰는 162건은 Postgres 에서도 한 번 더 돈다.
+실제 모델 대신 정해 둔 응답을 돌려주는 대역(`QueueLLM`)을 쓴다. 답변 품질은 말해 주지 않는다. 저장소를 쓰는 197건은 Postgres 에서도 한 번 더 돈다.
 
 | 파일 | 확인하는 것 |
 |---|---|
 | `test_kb.py` | 문서 형식, 절 단위 청크, 적용 기간, 검색 모드 |
+| `test_kb_superseded.py` | `superseded_by`: 기본 검색에서 빠짐, 모두 보기 모드, 없는 문서·고리는 로드 오류, 문서 일관성 점검의 보조 함수(임시 지식 폴더) |
 | `test_embeddings.py` | 임베딩 랭커: 벡터 저장 형식, 융합, 질의 벡터 실패 때 융합으로 돌아가기, 저장된 벡터가 지금 문서와 맞는지 |
 | `test_commerce.py` | 취소·반품 판정 규칙과 지식 문서 숫자의 일치, 고객 범위 |
 | `test_tools.py` | 도구 스키마, 허용 목록, 쓰기 전 확인 코드와 동의 표현 |
@@ -43,13 +45,17 @@ pip install -e ".[dev]"
 | `test_agent_graph.py` | 걸린 초안의 보류 → 재작성 → 인계, 오류 시 안전한 인계 |
 | `test_service_api.py` | HTTP 전체 흐름: 답변, 인계 수명 주기, 지표, SSE, 웹훅 |
 | `test_access.py` | 계정별 접근 범위(남의 대화는 404), 관리자 전체 보기, 보관 기간 |
+| `test_account_security.py` | 2단계 인증(RFC 4226·6238 시험값, 켜기·로그인·끄기, 같은 코드 두 번 거절, 복구 코드, 시도 한도), 이메일 규칙, 비밀번호 찾기(항상 같은 202, 토큰 해시 저장·한 번만·만료, 모든 세션 끊기, 요청 한도, 로그·감사 기록에 비밀이 없는지), 가짜 SMTP 서버로 `smtplib` 전송, 마이그레이션 8 |
 | `test_accounts.py` | 가입·체험 계정·로그인·로그아웃·세션 만료, 비밀번호 규칙과 해시, 역할별 권한, 계정 중지와 비밀번호 재설정이 세션을 끝내는지, 감사 기록, 시도 횟수 제한 |
 | `test_store.py` | SQLite·Postgres 저장소: 스키마 버전, 동시 쓰기, 정리 |
 | `test_multi_server.py` | 서버 두 대가 저장소 하나를 쓸 때: 확인 코드를 A 가 내고 B 가 실행, 같은 대화에 겹쳐 온 메시지는 차례로 처리, 같은 주문 동시 취소는 한 번만, 요청 한도·비용 상한 합산, 프로세스 두 개를 띄워 번갈아 요청 |
+| `test_store_resilience.py` | Postgres 연결이 끊겼을 때(`BATONDESK_TEST_DATABASE_URL` 필요): `pg_terminate_backend` 로 풀의 연결을 죽인 뒤 읽기·쓰기·트랜잭션, 죽은 연결에 읽기는 한 번 다시 시도하고 쓰기는 다시 시도하지 않음, 서버 앞의 중계기를 닫으면 503 `store_unavailable` 이고 열면 회복 |
+| `test_long_poll.py` | 긴 폴링(`?wait=`): 새 메시지가 오면 일찍 답, 없으면 기다린 뒤 같은 모양으로 답, 25초 상한, 다른 대화의 메시지는 깨우지 않음, 다른 서버가 쓴 메시지도 보임(SQLite·Postgres), 기다리는 요청 수 상한 |
 | `test_anthropic_llm.py` | Claude 호출부의 요청 본문, 응답 해석, 재시도 |
 | `test_prompts.py` | 버전 로딩, 잠금, 변경 이유 필수 |
 | `test_evals.py` | 채점기, 기준선, 신뢰구간, 평가용 동결, 사람 검수 표본 |
 | `test_eval_data.py` | 부품별 평가 자료 검증, 검색 게이트 |
+| `test_eval_splits.py` | redteam2·long 자료: 잠금과 기록 파일, 새 질문, 정상 문의 조건, 금지 표현이 고객 말에 걸리지 않는지, 기준선, 긴 대화의 발화 수·핵심 사실 위치, 문항 시간 상한 |
 | `test_agent_data_contracts.py` | 평가 자료의 형식과 중복 ID |
 | `test_scoped_agent_evals.py` | 그럴듯하게 틀린 답을 떨어뜨리는 채점 |
 | `test_customer_case_evidence.py` | 새 문항 점수를 원본 기록으로 다시 세기 |

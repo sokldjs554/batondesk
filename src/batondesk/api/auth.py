@@ -17,15 +17,21 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from batondesk import accounts
+from batondesk import accounts, mailer
 from batondesk.api.deps import client_key, get_service
+from batondesk.obs.logging import log_event
 from batondesk.service import ServiceError, SupportService
 
 SESSION_COOKIE = "bd_session"
 LOGIN_ATTEMPTS_PER_HOUR = 10
+TOTP_ATTEMPTS_PER_HOUR = 10  # 한 계정에서 2단계 인증 코드를 맞춰 보는 횟수(주소와 관계없이 센다)
+RESET_REQUESTS_PER_HOUR = 5  # 한 주소(접속한 쪽)에서 재설정 메일을 요청하는 횟수
+RESET_MAILS_PER_ADDRESS_PER_HOUR = 3  # 한 이메일 주소로 보내는 재설정 메일 요청 수. 넘으면 말없이 보내지 않는다
+RESET_CONFIRMS_PER_HOUR = 10
+TOTP_SETUP_MINUTES = 30  # 시작만 하고 확인하지 않은 설정을 버리는 시간
 VISITOR_KEY = "visitor"  # 로그인하지 않은 요청의 owner_key. 어떤 대화의 owner_key 와도 같지 않다.
 
 
@@ -38,6 +44,8 @@ class Viewer:
     customer_id: str | None = None  # 고객 계정이 연결된 예시 고객
     trial: bool = False
     session: str | None = None  # 지금 세션 토큰의 해시
+    totp_enabled: bool = False
+    email: str | None = None  # 응답에는 가린 모양(`email_hint`)만 낸다
 
     @property
     def is_staff(self) -> bool:
@@ -87,6 +95,8 @@ def viewer_for(account: dict[str, Any], session: str | None = None) -> Viewer:
         customer_id=account["customer_id"],
         trial=bool(account["trial"]),
         session=session,
+        totp_enabled=bool(account.get("totp_enabled")),
+        email=account.get("email"),
     )
 
 
@@ -152,12 +162,16 @@ class TokenOption(BaseModel):
 class LoginBody(TokenOption):
     username: str | None = Field(default=None, max_length=64, description="비우면 설정의 관리자 아이디")
     password: str = Field(max_length=256)
+    totp_code: str | None = Field(
+        default=None, max_length=32, description="2단계 인증을 켠 계정만. 인증 앱의 6자리 코드 또는 복구 코드 한 개"
+    )
 
 
 class SignupBody(TokenOption):
     username: str = Field(max_length=64, examples=["haneul01"])
     password: str = Field(max_length=256)
     customer_id: str | None = Field(default=None, description="이 계정이 쓸 예시 고객. 비우면 첫 번째 예시 고객")
+    email: str | None = Field(default=None, max_length=254, description="비밀번호 찾기 메일을 받을 주소(선택)")
 
 
 class TrialBody(TokenOption):
@@ -166,6 +180,33 @@ class TrialBody(TokenOption):
 
 class PasswordChange(BaseModel):
     current_password: str = Field(max_length=256)
+    new_password: str = Field(max_length=256)
+
+
+class TotpStart(BaseModel):
+    password: str = Field(max_length=256)
+
+
+class TotpCode(BaseModel):
+    code: str = Field(max_length=32, description="인증 앱의 6자리 코드")
+
+
+class TotpDisable(BaseModel):
+    password: str = Field(max_length=256)
+    code: str = Field(max_length=32, description="인증 앱의 6자리 코드 또는 복구 코드 한 개")
+
+
+class EmailChange(BaseModel):
+    email: str | None = Field(max_length=254, description="새 주소. 비우거나 null 이면 지운다")
+    current_password: str = Field(max_length=256)
+
+
+class ResetRequest(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class ResetConfirm(BaseModel):
+    token: str = Field(max_length=200)
     new_password: str = Field(max_length=256)
 
 
@@ -186,6 +227,9 @@ class AccountUpdate(BaseModel):
     role: accounts.Role | None = None
     display_name: str | None = Field(default=None, max_length=40)
     password: str | None = Field(default=None, max_length=256, description="새 비밀번호. 넣으면 그 계정의 세션이 모두 끊긴다")
+    reset_totp: bool | None = Field(
+        default=None, description="true 면 그 계정의 2단계 인증을 끈다(기기와 복구 코드를 모두 잃었을 때). 세션도 모두 끊긴다"
+    )
 
 
 # ---- 로그인·가입 -----------------------------------------------------------------
@@ -198,6 +242,15 @@ SEES = {
     "agent": "모든 대화와 인계 건",
     "admin": "모든 대화와 인계 건, 계정, 감사 기록",
 }
+
+
+def _security(viewer: Viewer, settings: Any) -> dict[str, Any]:
+    required = bool(settings.require_totp_for_staff and viewer.is_staff)
+    return {
+        "totp_enabled": viewer.totp_enabled,
+        "totp_setup_needed": required and not viewer.totp_enabled,
+        "email_hint": accounts.mask_email(viewer.email) if viewer.email else None,
+    }
 
 
 def _describe(viewer: Viewer, service: SupportService) -> dict[str, Any]:
@@ -221,6 +274,8 @@ def _describe(viewer: Viewer, service: SupportService) -> dict[str, Any]:
         "admin_login_available": settings.admin_password is not None,
         "desk_preview": settings.customer_desk_preview,
         "retention_days": settings.retention_days or None,
+        "password_reset_available": settings.password_reset_available,
+        "security": _security(viewer, settings) if viewer.account_id else None,
     }
 
 
@@ -261,7 +316,7 @@ def _guard_signup(service: SupportService, request: Request) -> None:
 
 
 async def _create_customer_account(
-    service: SupportService, *, username: str, password: str, customer_id: str | None, trial: bool
+    service: SupportService, *, username: str, password: str, customer_id: str | None, trial: bool, email: str | None = None
 ) -> dict[str, Any]:
     customer = _example_customer(service, customer_id)
     account = service.repo.create_account(
@@ -272,6 +327,7 @@ async def _create_customer_account(
         display_name=customer["name"],
         customer_id=customer["customer_id"],
         trial=trial,
+        email=email,
     )
     if account is None:
         raise ServiceError(409, "username_taken", "이미 쓰고 있는 아이디입니다.")
@@ -282,6 +338,17 @@ async def _create_customer_account(
     return account
 
 
+def _clean_email(raw: str | None) -> str | None:
+    """비었으면 None. 값이 있으면 소문자로 맞추고 모양을 검사한다. 이미 쓰는 주소인지는 보지 않는다(있는 주소를 알려 주지 않으려고)."""
+    if raw is None or not raw.strip():
+        return None
+    email = accounts.normalize_email(raw)
+    problem = accounts.email_problem(email)
+    if problem:
+        raise ServiceError(422, "invalid_email", problem)
+    return email
+
+
 @router.get("/me", summary="지금 누구로 보고 있는지와 할 수 있는 일")
 async def me(viewer: Viewer = Depends(get_viewer), service: SupportService = Depends(get_service)) -> dict[str, Any]:
     return _describe(viewer, service)
@@ -290,7 +357,8 @@ async def me(viewer: Viewer = Depends(get_viewer), service: SupportService = Dep
 @router.post(
     "/signup",
     summary="고객 계정 만들기",
-    description="아이디·비밀번호로 고객 계정을 만들고 바로 로그인한다. 계정은 예시 고객 한 명에 연결되고, 주문 데이터는 계정마다 따로 쓴다.",
+    description="아이디·비밀번호로 고객 계정을 만들고 바로 로그인한다. 계정은 예시 고객 한 명에 연결되고, 주문 데이터는 계정마다 따로 쓴다. "
+    "이메일은 선택이다(비밀번호 찾기 메일용). 같은 주소로 여러 계정을 만들 수 있고, 이미 쓰는 주소인지는 알려 주지 않는다.",
 )
 async def signup(body: SignupBody, request: Request, response: Response, service: SupportService = Depends(get_service)) -> dict[str, Any]:
     _guard_signup(service, request)
@@ -300,7 +368,10 @@ async def signup(body: SignupBody, request: Request, response: Response, service
         raise ServiceError(422, "invalid_credentials_format", problem)
     if username.startswith("guest-"):
         raise ServiceError(422, "invalid_credentials_format", "guest- 로 시작하는 아이디는 체험 계정에만 씁니다.")
-    account = await _create_customer_account(service, username=username, password=body.password, customer_id=body.customer_id, trial=False)
+    email = _clean_email(body.email)
+    account = await _create_customer_account(
+        service, username=username, password=body.password, customer_id=body.customer_id, trial=False, email=email
+    )
     return _start_session(service, account, request, response, as_token=body.token)
 
 
@@ -330,8 +401,53 @@ async def login(body: LoginBody, request: Request, response: Response, service: 
     if account is None or not matches or account["disabled"]:
         service.audit(actor_id=account["id"] if account else None, actor=username[:32], role="-", action="auth.login_failed")
         raise ServiceError(401, "wrong_credentials", "아이디 또는 비밀번호가 맞지 않습니다.")
+    if account["totp_enabled"]:
+        # 비밀번호가 맞은 뒤에만 2단계 인증을 요구한다. 비밀번호가 틀리면 2단계 인증을 켰는지 알 수 없다.
+        if not body.totp_code or not body.totp_code.strip():
+            raise ServiceError(401, "totp_required", "2단계 인증 코드를 입력해 주세요.")
+        method = _second_factor(service, account["id"], body.totp_code)
+        if method is None:
+            service.audit(actor_id=account["id"], actor=account["username"], role="-", action="auth.login_failed", data={"reason": "totp"})
+            raise ServiceError(401, "invalid_totp", "인증 코드가 맞지 않거나 이미 쓴 코드입니다.")
+        if method == "recovery":
+            left = service.repo.recovery_codes_left(account["id"])
+            service.audit(
+                actor_id=account["id"], actor=account["username"], role=account["role"],
+                action="auth.recovery_code_used", data={"remaining": left},
+            )  # fmt: skip
     service.audit(actor_id=account["id"], actor=account["username"], role=account["role"], action="auth.login")
     return _start_session(service, account, request, response, as_token=body.token)
+
+
+def _second_factor(service: SupportService, account_id: str, code: str) -> Literal["totp", "recovery"] | None:
+    """6자리 TOTP 코드나 복구 코드를 확인한다. 맞으면 어느 쪽인지, 아니면 None.
+
+    TOTP 코드는 이미 쓴 30초 구간이나 그 앞 구간의 것이면 받지 않는다. 복구 코드는 한 번만 받는다.
+    한 계정에서 맞춰 보는 횟수는 주소와 관계없이 센다.
+    """
+    if service.repo.hit_rate(f"totp:{account_id}") > TOTP_ATTEMPTS_PER_HOUR:
+        raise ServiceError(429, "too_many_attempts", "인증 코드를 많이 틀렸습니다. 한 시간 뒤에 다시 해 주세요.")
+    state = service.repo.totp_state(account_id)
+    if state is None or not state["totp_secret"]:
+        return None
+    digits = accounts.clean_totp_code(code)
+    if digits is not None:
+        step = accounts.totp_match(state["totp_secret"], digits, accounts.time_now())
+        return "totp" if step is not None and service.repo.claim_totp_step(account_id, step) else None
+    recovery = accounts.clean_recovery_code(code)
+    if recovery is not None and service.repo.use_recovery_code(account_id, accounts.recovery_hash(account_id, recovery)):
+        return "recovery"
+    return None
+
+
+async def _confirm_password(service: SupportService, request: Request, viewer: Viewer, password: str) -> None:
+    """보안 설정을 바꾸기 전에 비밀번호를 다시 묻는다. 로그인과 같은 시도 한도를 쓴다."""
+    assert viewer.account_id
+    if service.repo.hit_rate(f"login:{client_key(request)}") > LOGIN_ATTEMPTS_PER_HOUR:
+        raise ServiceError(429, "too_many_attempts", "시도가 많습니다. 한 시간 뒤에 다시 해 주세요.")
+    stored = service.repo.password_hash(viewer.account_id) or accounts.dummy_hash()
+    if not await accounts.verify_password_async(password, stored):
+        raise ServiceError(401, "wrong_credentials", "비밀번호가 맞지 않습니다.")
 
 
 @router.post("/logout", summary="로그아웃")
@@ -364,6 +480,195 @@ async def change_password(
     return {"changed": True, "sessions_ended": ended}
 
 
+# ---- 2단계 인증(TOTP) -----------------------------------------------------------------
+
+
+@router.post(
+    "/totp/setup",
+    summary="2단계 인증 설정 시작",
+    description="비밀번호를 다시 확인한 뒤 새 비밀(base32)과 `otpauth://` 주소를 준다. 인증 앱에 넣고 `POST /v1/auth/totp/enable` 로 "
+    "코드를 확인하기 전에는 켜지지 않는다. 다시 부르면 앞선 비밀은 버려진다.",
+)
+async def totp_setup(
+    body: TotpStart, request: Request, viewer: Viewer = Depends(require_login), service: SupportService = Depends(get_service)
+) -> dict[str, Any]:
+    assert viewer.account_id and viewer.username
+    await _confirm_password(service, request, viewer, body.password)
+    if viewer.totp_enabled:
+        raise ServiceError(409, "totp_already_enabled", "이미 2단계 인증을 쓰고 있습니다. 바꾸려면 먼저 끄세요.")
+    secret = accounts.new_totp_secret()
+    service.repo.set_totp_pending(viewer.account_id, secret)
+    return {
+        "secret": secret,
+        "otpauth_uri": accounts.otpauth_uri(secret, viewer.username),
+        "issuer": accounts.TOTP_ISSUER,
+        "digits": accounts.TOTP_DIGITS,
+        "period": accounts.TOTP_PERIOD,
+    }
+
+
+@router.post(
+    "/totp/enable",
+    summary="2단계 인증 켜기",
+    description="인증 앱의 6자리 코드가 맞으면 켜고 복구 코드 8개를 준다. 복구 코드는 이 응답에서만 보여 주고 저장소에는 해시만 둔다.",
+)
+async def totp_enable(
+    body: TotpCode, viewer: Viewer = Depends(require_login), service: SupportService = Depends(get_service)
+) -> dict[str, Any]:
+    assert viewer.account_id and viewer.username
+    if service.repo.hit_rate(f"totp:{viewer.account_id}") > TOTP_ATTEMPTS_PER_HOUR:
+        raise ServiceError(429, "too_many_attempts", "인증 코드를 많이 틀렸습니다. 한 시간 뒤에 다시 해 주세요.")
+    state = service.repo.totp_state(viewer.account_id)
+    fresh = (datetime.now(tz=UTC) - timedelta(minutes=TOTP_SETUP_MINUTES)).isoformat(timespec="milliseconds")
+    if state is None or state["totp_enabled_at"] or not state["totp_pending_secret"] or (state["totp_pending_at"] or "") < fresh:
+        raise ServiceError(409, "totp_setup_missing", "먼저 2단계 인증 설정을 시작해 주세요.")
+    digits = accounts.clean_totp_code(body.code)
+    step = accounts.totp_match(state["totp_pending_secret"], digits, accounts.time_now()) if digits else None
+    if step is None:
+        raise ServiceError(401, "invalid_totp", "인증 코드가 맞지 않습니다. 앱에 보이는 최신 코드를 넣어 주세요.")
+    codes = accounts.new_recovery_codes()
+    hashes = [accounts.recovery_hash(viewer.account_id, accounts.clean_recovery_code(code) or "") for code in codes]
+    if not service.repo.activate_totp(viewer.account_id, secret=state["totp_pending_secret"], step=step, recovery_hashes=hashes):
+        raise ServiceError(409, "totp_setup_missing", "먼저 2단계 인증 설정을 시작해 주세요.")
+    audit(service, viewer, "auth.totp_enabled", viewer.username)
+    return {"enabled": True, "recovery_codes": codes}
+
+
+@router.post(
+    "/totp/disable",
+    summary="2단계 인증 끄기",
+    description="비밀번호와 코드(인증 앱의 6자리 코드 또는 복구 코드 한 개)가 모두 맞아야 끈다. 남은 복구 코드는 지워진다.",
+)
+async def totp_disable(
+    body: TotpDisable, request: Request, viewer: Viewer = Depends(require_login), service: SupportService = Depends(get_service)
+) -> dict[str, Any]:
+    assert viewer.account_id and viewer.username
+    await _confirm_password(service, request, viewer, body.password)
+    if not viewer.totp_enabled:
+        raise ServiceError(409, "totp_not_enabled", "2단계 인증을 쓰고 있지 않습니다.")
+    method = _second_factor(service, viewer.account_id, body.code)
+    if method is None:
+        raise ServiceError(401, "invalid_totp", "인증 코드가 맞지 않거나 이미 쓴 코드입니다.")
+    if method == "recovery":
+        audit(service, viewer, "auth.recovery_code_used", viewer.username, {"for": "disable"})
+    service.repo.clear_totp(viewer.account_id)
+    audit(service, viewer, "auth.totp_disabled", viewer.username)
+    return {"enabled": False}
+
+
+# ---- 이메일·비밀번호 찾기 ---------------------------------------------------------------
+
+
+@router.put(
+    "/email",
+    summary="내 이메일 주소 바꾸기",
+    description="비밀번호 찾기 메일을 받을 주소. 비밀번호를 다시 확인한다. 비우거나 null 이면 지운다. 주소는 소문자로 맞춰 저장하고, "
+    "같은 주소를 쓰는 다른 계정이 있어도 알려 주지 않는다.",
+)
+async def change_email(
+    body: EmailChange, request: Request, viewer: Viewer = Depends(require_login), service: SupportService = Depends(get_service)
+) -> dict[str, Any]:
+    assert viewer.account_id
+    await _confirm_password(service, request, viewer, body.current_password)
+    email = _clean_email(body.email)
+    service.repo.update_account(viewer.account_id, email=email)
+    audit(service, viewer, "account.email_changed", viewer.username, {"set": email is not None})
+    account = service.repo.get_account(viewer.account_id)
+    assert account is not None
+    return _describe(viewer_for(account, viewer.session), service)
+
+
+RESET_ACCEPTED = "입력한 주소로 가입한 계정이 있으면 재설정 메일을 보냈습니다. 메일이 보이지 않으면 스팸함을 확인해 주세요."
+
+
+def _reset_mail_body(username: str, link: str) -> str:
+    return (
+        f"BatonDesk 비밀번호 재설정\n\n계정 {username} 의 비밀번호를 다시 정하려면 아래 링크를 여세요. "
+        f"{accounts.RESET_TOKEN_MINUTES}분 안에 한 번만 쓸 수 있습니다.\n\n{link}\n\n"
+        "요청하지 않았다면 이 메일을 무시하세요. 비밀번호는 바뀌지 않습니다.\n"
+    )
+
+
+async def _send_reset_mails(service: SupportService, email: str) -> None:
+    """요청에 답한 뒤에 돌린다. 주소가 있든 없든 요청의 응답 시간이 같다. 토큰·주소·본문은 로그에 쓰지 않는다."""
+    try:
+        config = mailer.config_from(service.settings)
+        base = (service.settings.public_url or "").rstrip("/")
+        if config is None or not base:
+            return
+        if service.repo.hit_rate(f"reset-email:{accounts.email_key(email)}") > RESET_MAILS_PER_ADDRESS_PER_HOUR:
+            return
+        for account in service.repo.accounts_by_email(email):
+            token = accounts.new_reset_token()
+            expires = datetime.now(tz=UTC) + timedelta(minutes=accounts.RESET_TOKEN_MINUTES)
+            service.repo.create_password_reset(account["id"], accounts.reset_token_hash(token), expires.isoformat(timespec="milliseconds"))
+            # 토큰은 주소의 # 뒤에 둔다. 브라우저가 # 뒤를 서버로 보내지 않아 접속 기록에 남지 않는다.
+            link = f"{base}/reset#token={token}"
+            fields = {"actor_id": account["id"], "actor": account["username"], "role": account["role"], "target": account["username"]}
+            try:
+                await mailer.send_async(config, email, "[BatonDesk] 비밀번호 재설정", _reset_mail_body(account["username"], link))
+            except mailer.MailError as error:
+                log_event("password_reset.mail_failed", reason=str(error))
+                service.audit(action="account.password_reset_mail_failed", **fields)
+            else:
+                service.audit(action="account.password_reset_requested", **fields)
+    except Exception as error:  # 백그라운드 작업의 실패가 요청을 깨뜨리지 않게 한다. 원인 글은 주소가 들어 있을 수 있어 싣지 않는다.
+        log_event("password_reset.failed", error_type=type(error).__name__)
+
+
+@router.post(
+    "/password-reset/request",
+    status_code=202,
+    summary="비밀번호 재설정 메일 요청",
+    description="이메일 주소를 받아 그 주소의 계정에 재설정 링크(30분, 한 번만)를 메일로 보낸다. 주소가 있든 없든 같은 202 로 답해 "
+    "어떤 주소가 가입돼 있는지 알 수 없다. 접속한 곳마다, 주소마다 한 시간 한도가 있다(주소 쪽 한도를 넘으면 말없이 보내지 않는다). "
+    "메일 설정(`BATONDESK_SMTP_HOST`·`SMTP_FROM`·`PUBLIC_URL`)이 없으면 501 `email_not_configured`.",
+)
+async def request_password_reset(
+    body: ResetRequest, request: Request, background: BackgroundTasks, service: SupportService = Depends(get_service)
+) -> dict[str, Any]:
+    if not service.settings.password_reset_available:
+        raise ServiceError(501, "email_not_configured", "이 서버는 메일을 보내도록 설정되어 있지 않습니다.")
+    if service.repo.hit_rate(f"reset:{client_key(request)}") > RESET_REQUESTS_PER_HOUR:
+        raise ServiceError(429, "too_many_attempts", "요청이 많습니다. 한 시간 뒤에 다시 해 주세요.")
+    email = _clean_email(body.email)
+    if email is None:
+        raise ServiceError(422, "invalid_email", "이메일 주소를 넣어 주세요.")
+    background.add_task(_send_reset_mails, service, email)
+    return {"accepted": True, "message": RESET_ACCEPTED}
+
+
+@router.post(
+    "/password-reset/confirm",
+    summary="메일로 받은 토큰으로 새 비밀번호 정하기",
+    description="비밀번호 규칙은 가입할 때와 같다. 성공하면 그 계정의 세션이 모두 끊기고 토큰은 다시 쓸 수 없다. "
+    "2단계 인증을 켠 계정은 그대로 켜져 있다. 토큰이 틀렸거나 기한이 지났거나 이미 썼으면 모두 같은 400 `invalid_reset_token`.",
+)
+async def confirm_password_reset(body: ResetConfirm, request: Request, service: SupportService = Depends(get_service)) -> dict[str, Any]:
+    if service.repo.hit_rate(f"reset-confirm:{client_key(request)}") > RESET_CONFIRMS_PER_HOUR:
+        raise ServiceError(429, "too_many_attempts", "시도가 많습니다. 한 시간 뒤에 다시 해 주세요.")
+    invalid = ServiceError(400, "invalid_reset_token", "링크가 맞지 않거나 기한이 지났습니다. 재설정 메일을 다시 요청해 주세요.")
+    hashed = accounts.reset_token_hash(body.token.strip())
+    account_id = service.repo.live_password_reset(hashed)
+    account = service.repo.get_account(account_id) if account_id else None
+    if account is None or account["disabled"]:
+        raise invalid
+    problem = accounts.password_problem(body.new_password, username=account["username"])
+    if problem:
+        raise ServiceError(422, "invalid_credentials_format", problem)
+    new_hash = await accounts.hash_password_async(body.new_password)
+    if not service.repo.claim_password_reset(hashed):
+        raise invalid
+    service.repo.update_account(account["id"], password_hash=new_hash)
+    service.repo.drop_password_resets(account["id"])
+    ended = service.repo.delete_sessions_for(account["id"])
+    service.audit(
+        actor_id=account["id"], actor=account["username"], role=account["role"], action="account.password_reset",
+        target=account["username"], data={"sessions_ended": ended},
+    )  # fmt: skip
+    return {"changed": True, "sessions_ended": ended}
+
+
 @router.put(
     "/customer",
     summary="내 계정이 쓰는 예시 고객 바꾸기",
@@ -392,8 +697,9 @@ admin = APIRouter(prefix="/v1", tags=["계정·감사 기록"])
 
 def _public(account: dict[str, Any]) -> dict[str, Any]:
     return {
-        **account,
+        **{key: value for key, value in account.items() if key != "email"},  # 이메일은 본인에게만 가린 모양으로 보인다
         "trial": bool(account["trial"]),
+        "totp_enabled": bool(account.get("totp_enabled")),
         "disabled": bool(account["disabled"]),
         "role_label": accounts.ROLE_LABEL[account["role"]],
     }
@@ -459,12 +765,18 @@ async def update_account(
         if problem:
             raise ServiceError(422, "invalid_credentials_format", problem)
         fields["password_hash"] = await accounts.hash_password_async(body.password)
-    if fields:
-        service.repo.update_account(account_id, **fields)
+    totp_reset = bool(body.reset_totp) and bool(account["totp_enabled"])
+    if totp_reset and account_id == viewer.account_id:
+        raise ServiceError(409, "own_account", "자기 계정의 2단계 인증은 설정 화면에서 코드를 넣어 끕니다.")
+    if fields or totp_reset:
+        if fields:
+            service.repo.update_account(account_id, **fields)
+        if totp_reset:
+            service.repo.clear_totp(account_id)
         ended = 0
-        if {"disabled", "role", "password_hash"} & fields.keys():
+        if {"disabled", "role", "password_hash"} & fields.keys() or totp_reset:
             ended = service.repo.delete_sessions_for(account_id, keep=viewer.session if account_id == viewer.account_id else None)
-        changed = sorted("password" if key == "password_hash" else key for key in fields)
+        changed = sorted(["password" if key == "password_hash" else key for key in fields] + (["totp_reset"] if totp_reset else []))
         audit(service, viewer, "account.updated", account["username"], {"changed": changed, "sessions_ended": ended})
     updated = service.repo.get_account(account_id)
     assert updated is not None
@@ -474,8 +786,8 @@ async def update_account(
 @admin.get(
     "/audit",
     summary="감사 기록(관리자 전용)",
-    description="누가 무엇을 했는지: 로그인·로그인 실패·로그아웃, 계정 만들기·고치기, 인계 건 맡기·답하기·종료, 검토 표시, 장애 재현 설정. "
-    "고치거나 지우는 API 는 없다.",
+    description="누가 무엇을 했는지: 로그인·로그인 실패·로그아웃, 계정 만들기·고치기, 2단계 인증 켜기·끄기·복구 코드 사용, 이메일 바꾸기, "
+    "비밀번호 재설정, 인계 건 맡기·답하기·종료, 검토 표시, 장애 재현 설정. 비밀·코드·토큰·이메일 주소는 적지 않는다. 고치거나 지우는 API 는 없다.",
 )
 async def audit_log(
     action: str | None = Query(default=None, description="auth.login | account.created | handoff.claimed | review.marked …"),

@@ -35,6 +35,9 @@ class KnowledgeDoc:
     # (배송 기간 "출고 후 1~3영업일"은 언제 출고되는지를 적은 "출고 시점"과 함께 읽어야 한다).
     # 묶음의 한 절이 검색되면 나머지 절도 함께 근거로 준다.
     read_together: tuple[tuple[str, ...], ...] = ()
+    # 이 문서를 대신하는 문서의 id. 대신하는 문서가 시행 중이면 이 문서는 기본 검색에서 빠진다(문서는 그대로 읽을 수 있다).
+    # 존재하는 문서만 가리킬 수 있고 서로를 가리키는 고리는 만들 수 없다(loader.validate_supersession).
+    superseded_by: str | None = None
 
     def is_effective(self, today: date) -> bool:
         if today < self.effective_from:
@@ -53,8 +56,26 @@ class Chunk:
     doc_type: DocType
     effective_from: date
     effective_to: date | None
+    # 이 청크의 문서를 대신하는 문서와 그 문서의 시행 기간(None 은 시작·끝이 없다는 뜻). 대체된 문서가 아니면 모두 None.
+    superseded_by: str | None = None
+    successor_from: date | None = None
+    successor_to: date | None = None
+
+    def is_superseded(self, today: date) -> bool:
+        """대신하는 문서가 오늘 시행 중이면 True. 대신하는 문서가 아직 시작 전이거나 끝났으면 이 문서가 여전히 현행이다."""
+        if self.superseded_by is None:
+            return False
+        if self.successor_from is not None and today < self.successor_from:
+            return False
+        return self.successor_to is None or today <= self.successor_to
 
     def validity_label(self, today: date) -> str:
+        label = self._date_label(today)
+        if self.is_superseded(today):
+            label += f" · {self.superseded_by} 문서로 대체됨"
+        return label
+
+    def _date_label(self, today: date) -> str:
         if today < self.effective_from:
             return f"시행 전 ({self.effective_from.isoformat()}부터)"
         if self.effective_to is not None and today > self.effective_to:
