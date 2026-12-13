@@ -173,13 +173,19 @@ def clauses_of(text: str) -> list[str]:
     return [c.strip() for c in _CLAUSE_SPLIT.split(text) if c and c.strip()]
 
 
-def collect_occurrences(docs: list[KnowledgeDoc]) -> list[FactOccurrence]:
-    """문서마다 절(청크 제목 아래의 문장·쉼표 단위)에서 금액·기간을 뽑는다. 같은 표현의 사실은 한 건으로 묶는다."""
+def collect_occurrences(docs: list[KnowledgeDoc], today: date | None = None) -> list[FactOccurrence]:
+    """문서마다 절(청크 제목 아래의 문장·쉼표 단위)에서 금액·기간을 뽑는다. 같은 표현의 사실은 한 건으로 묶는다.
+
+    today 를 주면 그날 대체된 절(superseded_by, superseded_sections)은 뺀다. 검색에서 빠진 절의 값은 어긋남으로 세지 않는다.
+    """
     from batondesk.kb.loader import split_chunks
 
+    by_id = {d.doc_id: d for d in docs}
     found: list[FactOccurrence] = []
     for doc in docs:
-        for chunk in split_chunks(doc):
+        for chunk in split_chunks(doc, by_id.get(doc.superseded_by or "")):
+            if today is not None and chunk.is_superseded(today):
+                continue
             for clause in clauses_of(chunk.text):
                 by_surface: dict[str, list[str]] = defaultdict(list)
                 for fact, surface in extract_facts(clause).items():
@@ -283,7 +289,7 @@ def find_inactive_successors(docs: list[KnowledgeDoc], today: date) -> list[tupl
 
 
 def build_report(docs: list[KnowledgeDoc], today: date) -> Report:
-    occurrences = collect_occurrences(docs)
+    occurrences = collect_occurrences(docs, today)
     return Report(
         today=today,
         documents=len(docs),

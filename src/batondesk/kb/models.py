@@ -38,6 +38,8 @@ class KnowledgeDoc:
     # 이 문서를 대신하는 문서의 id. 대신하는 문서가 시행 중이면 이 문서는 기본 검색에서 빠진다(문서는 그대로 읽을 수 있다).
     # 존재하는 문서만 가리킬 수 있고 서로를 가리키는 고리는 만들 수 없다(loader.validate_supersession).
     superseded_by: str | None = None
+    # 문서의 일부 절만 대체된 경우 그 절 제목들. 비어 있으면 문서 전체가 대체된 것이다. superseded_by 와 함께만 쓴다.
+    superseded_sections: tuple[str, ...] = ()
 
     def is_effective(self, today: date) -> bool:
         if today < self.effective_from:

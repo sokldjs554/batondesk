@@ -52,7 +52,7 @@
       "chunk_hit@3": 0.75,
       "chunk_hit@5": 0.9,
       "doc_hit@5": 0.95,
-      "chunk_mrr@10": 0.728,
+      "chunk_mrr@10": 0.7363,
       "gold_chunk_recall@5": 0.8333,
       "chunk_hit@5_by_kind": {
         "colloquial": 1.0,
@@ -67,7 +67,7 @@
       "chunk_hit@3": 0.85,
       "chunk_hit@5": 0.9,
       "doc_hit@5": 1.0,
-      "chunk_mrr@10": 0.7433,
+      "chunk_mrr@10": 0.7458,
       "gold_chunk_recall@5": 0.8917,
       "chunk_hit@5_by_kind": {
         "colloquial": 1.0,
@@ -82,7 +82,7 @@
       "chunk_hit@3": 0.55,
       "chunk_hit@5": 0.75,
       "doc_hit@5": 0.95,
-      "chunk_mrr@10": 0.5163,
+      "chunk_mrr@10": 0.5225,
       "gold_chunk_recall@5": 0.6833,
       "chunk_hit@5_by_kind": {
         "colloquial": 0.4,

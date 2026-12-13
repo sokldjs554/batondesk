@@ -153,13 +153,51 @@ def test_other_lookups_skip_superseded_documents(tmp_path: Path) -> None:
     assert [c.doc_id for c in base.chunks_for_item_category("fresh", TODAY)] == ["new"]
 
 
-def test_real_kb_has_no_superseded_documents(kb: KnowledgeBase) -> None:
-    """kb/ 의 문서에 superseded_by 를 적는 것은 문서 담당자의 결정이다. 적기 전에는 검색 결과가 전과 같다."""
-    assert all(d.superseded_by is None for d in kb.docs.values())
-    assert kb.hidden_chunk_indexes() == frozenset()
-    assert [h.chunk.chunk_id for h in kb.search("제주 추가 배송비", k=5)] == [
-        h.chunk.chunk_id for h in kb.search("제주 추가 배송비", k=5, today=TODAY, include_superseded=True)
+def test_only_the_listed_sections_are_replaced(tmp_path: Path) -> None:
+    """superseded_sections: 문서의 낡은 절만 검색에서 빠지고, 아직 맞는 절은 그대로 검색된다."""
+    front = "id: faq\ntitle: FAQ\ncategory: 배송\ndoc_type: faq\neffective_from: 2025-06-01\nsuperseded_by: new\nsuperseded_sections:\n  - 무료배송 기준"
+    (tmp_path / "faq.md").write_text(
+        f"---\n{front}\n---\n## 무료배송 기준\n30,000원 이상 무료배송입니다.\n\n## 묶음 주문 배송비\n한 번에 결제하면 배송비는 한 번입니다.\n",
+        encoding="utf-8",
+    )
+    _write(tmp_path, "new", body="50,000원 이상 주문하면 무료배송입니다.")
+    base = _kb(tmp_path)
+    old, kept = base.chunks_of("faq")
+    assert old.is_superseded(TODAY) and not kept.is_superseded(TODAY)
+    assert kept.superseded_by is None and kept.validity_label(TODAY) == "현행 (2025-06-01부터)"
+    assert [base.chunks[i].chunk_id for i in base.hidden_chunk_indexes(TODAY)] == ["faq#1"]
+    assert "faq#1" not in [h.chunk.chunk_id for h in base.search("무료배송 기준", k=5, today=TODAY)]
+    assert "faq#2" in [h.chunk.chunk_id for h in base.search("묶음 주문 배송비 한 번", k=5, today=TODAY)]
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        ("superseded_sections:\n  - 무료배송 기준", "superseded_by 와 함께"),
+        ("superseded_by: new\nsuperseded_sections: 무료배송 기준", "절 제목의 목록"),
+        ("superseded_by: new\nsuperseded_sections:\n  - 없는 절", "가리키는 절이 없습니다"),
+    ],
+)
+def test_superseded_sections_must_name_real_sections_next_to_superseded_by(tmp_path: Path, extra: str, message: str) -> None:
+    _write(tmp_path, "a", extra=extra, body="본문")
+    _write(tmp_path, "new", body="새 본문")
+    with pytest.raises(KnowledgeFormatError, match=message):
+        _kb(tmp_path)
+
+
+def test_real_kb_hides_only_the_stale_free_shipping_answer(kb: KnowledgeBase) -> None:
+    """kb/ 에서 대체 처리된 것은 FAQ 의 낡은 무료배송 기준(30,000원) 한 절뿐이다(2026-12-13, sokldjs554 의 결정)."""
+    assert {d.doc_id: (d.superseded_by, d.superseded_sections) for d in kb.docs.values() if d.superseded_by} == {
+        "faq-shipping-fee": ("shipping-policy", ("무료배송 기준이 어떻게 되나요?",))
+    }
+    assert [kb.chunks[i].chunk_id for i in kb.hidden_chunk_indexes(TODAY)] == ["faq-shipping-fee#1"]
+    found = [h.chunk.chunk_id for h in kb.search("무료배송은 얼마 이상 사야 되나요?", k=5, today=TODAY)]
+    assert "shipping-policy#2" in found and "faq-shipping-fee#1" not in found
+    assert "faq-shipping-fee#1" in [
+        h.chunk.chunk_id for h in kb.search("무료배송은 얼마 이상 사야 되나요?", k=5, today=TODAY, include_superseded=True)
     ]
+    # 아직 맞는 절(한 번에 결제하면 배송비는 한 번)은 그대로 검색된다.
+    assert "faq-shipping-fee#2" in [h.chunk.chunk_id for h in kb.search("여러 개 한꺼번에 결제하면 배송비를 따로 받나요", k=5, today=TODAY)]
 
 
 # ---- scripts/check_kb_consistency.py ------------------------------------------------------------------------------
@@ -197,6 +235,17 @@ def test_consistency_script_finds_conflicts_and_lower_authority_values(tmp_path:
     assert [(i.occurrence.doc_id, i.occurrence.surface) for i in report.lower_authority] == [("faq-shipping", "30,000원")]
     text = script.format_report(report)
     assert "faq-shipping" in text and "30,000원" in text and "50,000원" in text
+
+
+def test_consistency_script_leaves_out_replaced_sections(kb_dir: Path) -> None:
+    """대체 처리된 절의 값(30,000원)은 검색에서 빠지므로 어긋남으로 세지 않는다."""
+    script = _script()
+    report = script.build_report(load_docs(kb_dir), TODAY)
+    assert report.conflicts == [] and report.lower_authority == []
+    before = script.build_report(load_docs(kb_dir), date(2025, 12, 31))
+    assert [(c.a[0].doc_id, c.b[0].doc_id) for c in before.conflicts] == [("faq-old", "policy-new")], (
+        "대신하는 문서가 시행되기 전에는 그대로 센다"
+    )
 
 
 def test_consistency_script_lists_ended_documents_without_superseded_by(tmp_path: Path) -> None:

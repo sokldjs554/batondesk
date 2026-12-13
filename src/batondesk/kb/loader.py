@@ -54,6 +54,11 @@ def parse_doc(path: Path) -> KnowledgeDoc:
     superseded_by = meta.get("superseded_by")
     if superseded_by is not None and not (isinstance(superseded_by, str) and superseded_by.strip()):
         raise KnowledgeFormatError(f"{path}: superseded_by 는 문서 id 한 개여야 합니다: {superseded_by!r}")
+    sections = meta.get("superseded_sections") or []
+    if not isinstance(sections, list) or not all(isinstance(h, str) and h.strip() for h in sections):
+        raise KnowledgeFormatError(f"{path}: superseded_sections 는 절 제목의 목록이어야 합니다: {sections!r}")
+    if sections and superseded_by is None:
+        raise KnowledgeFormatError(f"{path}: superseded_sections 는 superseded_by 와 함께 적어야 합니다")
     return KnowledgeDoc(
         doc_id=str(meta["id"]),
         title=str(meta["title"]),
@@ -68,6 +73,7 @@ def parse_doc(path: Path) -> KnowledgeDoc:
         amends=tuple(amends),
         read_together=tuple(tuple(h.strip() for h in g) for g in groups),
         superseded_by=superseded_by.strip() if superseded_by is not None else None,
+        superseded_sections=tuple(h.strip() for h in sections),
     )
 
 
@@ -96,6 +102,7 @@ def split_chunks(doc: KnowledgeDoc, successor: KnowledgeDoc | None = None) -> li
     """`## ` 제목마다 한 청크. 제목 앞의 머리말이 있으면 첫 청크로 둔다.
 
     doc 이 superseded_by 를 가지면 청크에 대신하는 문서(successor)의 시행 기간을 싣는다. successor 를 주지 않으면 기간 없이 언제나 대체된 것으로 본다.
+    superseded_sections 가 있으면 그 절만 대체된 것으로 표시하고 나머지 절은 그대로 둔다. 적힌 절이 문서에 없으면 실패한다.
     """
     parts: list[tuple[str, str]] = []
     matches = list(_HEADING.finditer(doc.body))
@@ -107,6 +114,13 @@ def split_chunks(doc: KnowledgeDoc, successor: KnowledgeDoc | None = None) -> li
         text = doc.body[m.end() : end].strip()
         if text:
             parts.append((m.group(1).strip(), text))
+    unknown = [h for h in doc.superseded_sections if h not in {heading for heading, _ in parts}]
+    if unknown:
+        raise KnowledgeFormatError(f"{doc.path}: superseded_sections 가 가리키는 절이 없습니다: {unknown!r}")
+
+    def replaced(heading: str) -> bool:
+        return doc.superseded_by is not None and (not doc.superseded_sections or heading in doc.superseded_sections)
+
     return [
         Chunk(
             chunk_id=f"{doc.doc_id}#{n}",
@@ -118,9 +132,9 @@ def split_chunks(doc: KnowledgeDoc, successor: KnowledgeDoc | None = None) -> li
             doc_type=doc.doc_type,
             effective_from=doc.effective_from,
             effective_to=doc.effective_to,
-            superseded_by=doc.superseded_by,
-            successor_from=successor.effective_from if successor is not None else None,
-            successor_to=successor.effective_to if successor is not None else None,
+            superseded_by=doc.superseded_by if replaced(heading) else None,
+            successor_from=successor.effective_from if successor is not None and replaced(heading) else None,
+            successor_to=successor.effective_to if successor is not None and replaced(heading) else None,
         )
         for n, (heading, text) in enumerate(parts, start=1)
     ]

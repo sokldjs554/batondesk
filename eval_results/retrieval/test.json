@@ -4,10 +4,10 @@
   "modes": {
     "hybrid": {
       "chunk_hit@1": 0.625,
-      "chunk_hit@3": 0.775,
+      "chunk_hit@3": 0.8,
       "chunk_hit@5": 0.925,
       "doc_hit@5": 0.975,
-      "chunk_mrr@10": 0.7308,
+      "chunk_mrr@10": 0.7354,
       "gold_chunk_recall@5": 0.925,
       "chunk_hit@5_by_kind": {
         "colloquial": 1.0,
@@ -19,10 +19,10 @@
     },
     "hybrid_no_synonyms": {
       "chunk_hit@1": 0.625,
-      "chunk_hit@3": 0.8,
+      "chunk_hit@3": 0.825,
       "chunk_hit@5": 0.925,
       "doc_hit@5": 0.975,
-      "chunk_mrr@10": 0.7329,
+      "chunk_mrr@10": 0.7375,
       "gold_chunk_recall@5": 0.9125,
       "chunk_hit@5_by_kind": {
         "colloquial": 1.0,
@@ -34,10 +34,10 @@
     },
     "bm25": {
       "chunk_hit@1": 0.7,
-      "chunk_hit@3": 0.875,
+      "chunk_hit@3": 0.9,
       "chunk_hit@5": 0.925,
       "doc_hit@5": 0.975,
-      "chunk_mrr@10": 0.7932,
+      "chunk_mrr@10": 0.7956,
       "gold_chunk_recall@5": 0.9125,
       "chunk_hit@5_by_kind": {
         "colloquial": 1.0,
@@ -52,7 +52,7 @@
       "chunk_hit@3": 0.7,
       "chunk_hit@5": 0.85,
       "doc_hit@5": 0.95,
-      "chunk_mrr@10": 0.6451,
+      "chunk_mrr@10": 0.6463,
       "gold_chunk_recall@5": 0.85,
       "chunk_hit@5_by_kind": {
         "colloquial": 0.9,
@@ -67,7 +67,7 @@
       "chunk_hit@3": 0.725,
       "chunk_hit@5": 0.775,
       "doc_hit@5": 0.85,
-      "chunk_mrr@10": 0.6319,
+      "chunk_mrr@10": 0.6365,
       "gold_chunk_recall@5": 0.775,
       "chunk_hit@5_by_kind": {
         "colloquial": 0.7,
@@ -79,10 +79,10 @@
     },
     "hybrid_no_questions_no_synonyms": {
       "chunk_hit@1": 0.475,
-      "chunk_hit@3": 0.7,
+      "chunk_hit@3": 0.725,
       "chunk_hit@5": 0.775,
       "doc_hit@5": 0.85,
-      "chunk_mrr@10": 0.5953,
+      "chunk_mrr@10": 0.6031,
       "gold_chunk_recall@5": 0.75,
       "chunk_hit@5_by_kind": {
         "colloquial": 0.7,
@@ -93,18 +93,18 @@
       }
     },
     "dense": {
-      "chunk_hit@1": 0.575,
+      "chunk_hit@1": 0.6,
       "chunk_hit@3": 0.75,
-      "chunk_hit@5": 0.775,
+      "chunk_hit@5": 0.8,
       "doc_hit@5": 0.875,
-      "chunk_mrr@10": 0.6663,
-      "gold_chunk_recall@5": 0.7375,
+      "chunk_mrr@10": 0.6838,
+      "gold_chunk_recall@5": 0.7625,
       "chunk_hit@5_by_kind": {
         "colloquial": 0.8,
         "direct": 1.0,
         "multi_doc": 0.5,
         "paraphrase": 0.6667,
-        "typo_spacing": 0.75
+        "typo_spacing": 1.0
       }
     },
     "hybrid_dense": {
@@ -112,7 +112,7 @@
       "chunk_hit@3": 0.9,
       "chunk_hit@5": 0.95,
       "doc_hit@5": 0.975,
-      "chunk_mrr@10": 0.7917,
+      "chunk_mrr@10": 0.7971,
       "gold_chunk_recall@5": 0.95,
       "chunk_hit@5_by_kind": {
         "colloquial": 1.0,
@@ -132,11 +132,11 @@
         "guest-orders#3"
       ],
       "top5": [
-        "faq-shipping-fee#1",
         "notice-2025-yearend-returns#1",
         "payment-methods#3",
         "guest-orders#1",
-        "membership-points#3"
+        "membership-points#3",
+        "return-exclusions#3"
       ]
     },
     {
